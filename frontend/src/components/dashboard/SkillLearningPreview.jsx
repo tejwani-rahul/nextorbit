@@ -1,0 +1,120 @@
+import { useNavigate } from 'react-router-dom';
+import { BookOpen, ArrowRight } from 'lucide-react';
+
+const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
+  const navigate = useNavigate();
+
+  // Determine badge color based on level
+  const getLevelColor = (level) => {
+    switch(level) {
+      case 'beginner': return 'bg-green-100 text-green-700';
+      case 'intermediate': return 'bg-yellow-100 text-yellow-700';
+      case 'advanced': return 'bg-red-100 text-red-700';
+      default: return 'bg-slate-100 text-slate-700';
+    }
+  };
+  
+  // Determine progress bar color
+  const getProgressColor = (level) => {
+    switch(level) {
+      case 'beginner': return 'bg-green-500';
+      case 'intermediate': return 'bg-yellow-500';
+      case 'advanced': return 'bg-red-500';
+      default: return 'bg-emerald-500';
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
+
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-sm uppercase tracking-[0.3em] text-gray-500">Skill Learning</h2>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate('/skills')}
+            className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1"
+          >
+            Browse
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      
+      {/* Course List */}
+      {inProgressCourses && inProgressCourses.length > 0 ? (
+        <div className="space-y-4">
+          {inProgressCourses.slice(0, 2).map((levelItem) => {
+            // Backend now returns LEVEL items (each level is a separate course)
+            const skill = levelItem.skill;
+            if (!skill) return null;
+            
+            const skillName = skill.name || 'Unknown Skill';
+            const levelDisplayName = levelItem.levelDisplayName || levelItem.level; // 'Beginner', 'Intermediate', 'Advanced'
+            const progressPercentage = levelItem.progressPercentage || 0;
+            const skillId = skill._id || skill.id;
+            
+            return (
+              <div key={levelItem._id} className="bg-white rounded-2xl shadow-sm p-5 space-y-3 border border-slate-100">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <h4 className="text-lg font-semibold text-gray-800">{skillName}</h4>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className={`text-xs font-medium px-2 py-1 rounded-full ${getLevelColor(levelItem.level)}`}>
+                        {levelDisplayName}
+                      </span>
+                      {skill.category && (
+                        <span className="text-xs text-gray-500">• {skill.category}</span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="text-sm font-medium text-gray-500">{progressPercentage}%</span>
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div 
+                    className={`h-full rounded-full transition-all duration-300 ${getProgressColor(levelItem.level)}`}
+                    style={{ width: `${progressPercentage}%` }} 
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-gray-500">
+                    {levelItem.completedTopics} / {levelItem.totalTopics} topics completed
+                  </span>
+                  <button 
+                    onClick={() => navigate(`/skills/${skillId}?level=${levelItem.level}`)}
+                    className="px-3 py-2 rounded-full text-sm text-gray-900 bg-slate-100 hover:bg-slate-200 transition"
+                  >
+                    Resume Course
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {inProgressCourses.length > 2 && (
+            <button
+              onClick={() => navigate('/progress')}
+              className="w-full py-3 text-center text-sm text-indigo-600 hover:text-indigo-700 font-medium hover:bg-indigo-50 rounded-xl transition"
+            >
+              View {inProgressCourses.length - 2} more course{inProgressCourses.length - 2 > 1 ? 's' : ''}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="bg-white border-2 border-dashed border-slate-300 rounded-[32px] p-8 text-center">
+          <div className="w-15 h-14 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-4">
+            <BookOpen className="w-10 h-10 text-slate-400" />
+          </div>
+          <p className="text-gray-600 mb-6">You have not enrolled in any courses yet.</p>
+          <button
+            onClick={() => navigate('/skills')}
+            className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-full hover:shadow-lg hover:scale-105 transition-all"
+          >
+            Browse Courses
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SkillLearningPreview;

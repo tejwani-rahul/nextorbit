@@ -1,0 +1,212 @@
+const User = require('../models/User');
+
+/**
+ * Sync Clerk User to MongoDB
+ * 
+ * Called after Clerk authentication completes.
+ * Stores ONLY user metadata in MongoDB (not authentication data).
+ */
+exports.syncUser = async (req, res) => {
+  try {
+    console.log('[SYNC] Received request body:', req.body);
+    
+    // Extract Clerk user ID from authenticated request
+    const auth = await req.auth();
+    let clerkUserId = auth?.userId;
+
+    // Fallback: If clerkMiddleware didn't decode the token, manually extract from JWT
+    if (!clerkUserId && req.headers.authorization) {
+      try {
+        const token = req.headers.authorization.replace('Bearer ', '');
+        const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+        clerkUserId = payload.sub; // User ID is in the 'sub' claim
+      } catch (jwtError) {
+        console.error('[SYNC] Failed to decode JWT:', jwtError.message);
+      }
+    }
+
+    console.log('[SYNC] Clerk User ID:', clerkUserId);
+
+    if (!clerkUserId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authenticated. Please sign in.',
+      });
+    }
+
+    // Get user data from request body (sent by frontend after Clerk auth)
+    const { fullName, email, profilePhoto, signInMethod } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email is required.',
+      });
+    }
+
+    // Find or create user in MongoDB
+    let user = await User.findOne({ clerkUserId });
+
+    if (user) {
+      // Update existing user
+      user.fullName = fullName || user.fullName;
+      user.email = email;
+      user.profilePhoto = profilePhoto || user.profilePhoto;
+      user.signInMethod = signInMethod || user.signInMethod;
+      await user.save();
+      
+      console.log(`[SYNC] Updated user: ${email} (${signInMethod})`);
+    } else {
+      // Create new user
+      user = await User.create({
+        clerkUserId,
+        fullName: fullName || email.split('@')[0],
+        email,
+        profilePhoto: profilePhoto || '',
+        signInMethod: signInMethod || 'unknown',
+      });
+      
+      console.log(`[SYNC] Created user: ${email} (${signInMethod})`);
+    }
+
+    // Prevent browser caching to avoid 304 responses on signup/signin
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');  
+    
+    return res.status(200).json({
+      success: true,
+      user: user.toJSON(),
+    });
+  } catch (error) {
+    console.error('[SYNC] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to sync user.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Get Current User from MongoDB
+ * 
+ * Returns MongoDB user data for the authenticated Clerk user.
+ */
+exports.getCurrentUser = async (req, res) => {
+  try {
+    const auth = await req.auth();
+    let clerkUserId = auth?.userId;
+
+    // Fallback: manually extract from JWT if clerkMiddleware didn't decode
+    if (!clerkUserId && req.headers.authorization) {
+      try {
+        const token = req.headers.authorization.replace('Bearer ', '');
+        const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+        clerkUserId = payload.sub;
+      } catch (jwtError) {
+        console.error('[GET USER] Failed to decode JWT:', jwtError.message);
+      }
+    }
+
+    if (!clerkUserId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authenticated. Please sign in.',
+      });
+    }
+
+    const user = await User.findOne({ clerkUserId });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found. Please sync your account.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: user.toJSON(),
+    });
+  } catch (error) {
+    console.error('[GET USER] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to get user.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Update User Profile
+ * 
+ * Updates user profile (fullName, profilePhoto) in MongoDB.
+ * Frontend should also update Clerk profile separately.
+ */
+exports.updateUserProfile = async (req, res) => {
+  try {
+    const auth = await req.auth();
+    let clerkUserId = auth?.userId;
+
+    // Fallback: manually extract from JWT if clerkMiddleware didn't decode
+    if (!clerkUserId && req.headers.authorization) {
+      try {
+        const token = req.headers.authorization.replace('Bearer ', '');
+        const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+        clerkUserId = payload.sub;
+      } catch (jwtError) {
+        console.error('[UPDATE PROFILE] Failed to decode JWT:', jwtError.message);
+      }
+    }
+
+    if (!clerkUserId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authenticated. Please sign in.',
+      });
+    }
+
+    const { fullName, email, profilePhoto } = req.body;
+
+    if (!fullName && !email && !profilePhoto) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one field (fullName, email, or profilePhoto) is required.',
+      });
+    }
+
+    const user = await User.findOne({ clerkUserId });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    // Update fields (these should match what's updated in Clerk)
+    if (fullName) user.fullName = fullName;
+    if (email) user.email = email;
+    if (profilePhoto) user.profilePhoto = profilePhoto;
+
+    await user.save();
+
+    console.log(`[UPDATE PROFILE] Updated user: ${user.email} - Fields: ${Object.keys(req.body).join(', ')}`);
+
+    return res.status(200).json({
+      success: true,
+      user: user.toJSON(),
+      message: 'Profile updated successfully',
+    });
+  } catch (error) {
+    console.error('[UPDATE PROFILE] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to get user.',
+      error: error.message,
+    });
+  }
+};
+

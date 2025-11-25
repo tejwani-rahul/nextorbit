@@ -1,0 +1,30 @@
+import { configureStore } from '@reduxjs/toolkit';
+import authReducer from './slices/authSlice';
+import userMetadataReducer from './slices/userMetadataSlice';
+import skillsReducer from './slices/skillsSlice';
+import enrollmentReducer from './slices/enrollmentSlice';
+import progressReducer from './slices/progressSlice';
+import levelEnrollmentReducer from './slices/levelEnrollmentSlice';
+import learningReducer from './slices/learningSlice';
+import userProfileReducer from './slices/userProfileSlice';
+import settingsReducer from './slices/settingsSlice';
+
+export const store = configureStore({
+  reducer: {
+    auth: authReducer,
+    userMetadata: userMetadataReducer,
+    skills: skillsReducer,
+    enrollment: enrollmentReducer,
+    progress: progressReducer,
+    levelEnrollment: levelEnrollmentReducer,
+    learning: learningReducer,
+    userProfile: userProfileReducer,
+    settings: settingsReducer,
+  },
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware({
+      serializableCheck: false,
+    }),
+});
+
+export default store;

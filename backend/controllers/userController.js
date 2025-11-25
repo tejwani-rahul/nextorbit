@@ -1,0 +1,376 @@
+const Enrollment = require('../models/Enrollment');
+const User = require('../models/User');
+
+/**
+ * User Controller for Clerk-Authenticated Users
+ * 
+ * Note: All auth operations (password, email, profile) are handled by Clerk.
+ * This controller manages only app-specific data.
+ */
+
+// @desc    Update user preferences
+// @route   PUT /api/user/preferences
+// @access  Private
+exports.updateUserPreferences = async (req, res) => {
+  try {
+    const { preferences } = req.body;
+    const { id: clerkUserId } = req.clerkUser;
+    
+    const user = await User.findOne({ clerkUserId });
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found. Please sync your account first.',
+      });
+    }
+
+    // Update preferences
+    if (preferences) {
+      user.preferences = { ...user.preferences, ...preferences };
+      await user.save();
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        user: user.toJSON(),
+      },
+    });
+  } catch (error) {
+    console.error('[UPDATE PREFERENCES] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update preferences',
+    });
+  }
+};
+
+// @desc    Get user's skill learning progress (OLD SYSTEM - Enrollment model)
+// @route   GET /api/user/progress/:clerkUserId
+// @access  Private
+exports.getUserSkillProgress = async (req, res) => {
+  try {
+    const { clerkUserId } = req.params;
+    const { id: authClerkUserId } = req.clerkUser;
+    
+    // Ensure user can only access their own progress
+    if (authClerkUserId !== clerkUserId) {
+      return res.status(403).json({ success: false, message: 'Unauthorized access' });
+    }
+    
+    // Find MongoDB user
+    const user = await User.findOne({ clerkUserId });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    
+    // Fetch all enrollments with skill details
+    const enrollments = await Enrollment.find({ userId: user._id })
+      .populate('skillId')
+      .sort({ lastAccessedAt: -1 });
+    
+    // Format progress data
+    const progressData = enrollments.map(enrollment => {
+      const skill = enrollment.skillId;
+      const totalTopics = skill.roadmap.reduce((sum, level) => sum + level.topics.length, 0);
+      
+      // Get level info
+      const beginnerLevel = skill.roadmap.find(l => l.name === 'beginner');
+      const intermediateLevel = skill.roadmap.find(l => l.name === 'intermediate');
+      const advancedLevel = skill.roadmap.find(l => l.name === 'advanced');
+      
+      const beginnerTopicIds = beginnerLevel ? beginnerLevel.topics.map(t => t.id) : [];
+      const intermediateTopicIds = intermediateLevel ? intermediateLevel.topics.map(t => t.id) : [];
+      const advancedTopicIds = advancedLevel ? advancedLevel.topics.map(t => t.id) : [];
+      
+      const completedBeginnerCount = enrollment.completedTopics.filter(id => beginnerTopicIds.includes(id)).length;
+      const completedIntermediateCount = enrollment.completedTopics.filter(id => intermediateTopicIds.includes(id)).length;
+      const completedAdvancedCount = enrollment.completedTopics.filter(id => advancedTopicIds.includes(id)).length;
+      
+      return {
+        _id: enrollment._id,
+        skill: {
+          _id: skill._id,
+          name: skill.name,
+          slug: skill.slug,
+          image: skill.image,
+          icon: skill.icon,
+          category: skill.category,
+        },
+        currentLevel: enrollment.currentLevel,
+        progressPercentage: enrollment.progressPercentage,
+        status: enrollment.status,
+        completedTopics: enrollment.completedTopics.length,
+        totalTopics,
+        levelProgress: {
+          beginner: {
+            completed: completedBeginnerCount,
+            total: beginnerTopicIds.length,
+            percentage: beginnerTopicIds.length > 0 ? Math.round((completedBeginnerCount / beginnerTopicIds.length) * 100) : 0
+          },
+          intermediate: {
+            completed: completedIntermediateCount,
+            total: intermediateTopicIds.length,
+            percentage: intermediateTopicIds.length > 0 ? Math.round((completedIntermediateCount / intermediateTopicIds.length) * 100) : 0
+          },
+          advanced: {
+            completed: completedAdvancedCount,
+            total: advancedTopicIds.length,
+            percentage: advancedTopicIds.length > 0 ? Math.round((completedAdvancedCount / advancedTopicIds.length) * 100) : 0
+          }
+        },
+        enrolledAt: enrollment.enrolledAt,
+        lastAccessedAt: enrollment.lastAccessedAt,
+      };
+    });
+    
+    res.status(200).json({ 
+      success: true, 
+      data: progressData 
+    });
+  } catch (error) {
+    console.error('[GET PROGRESS] Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch skill progress' });
+  }
+};
+
+// @desc    Get user's learning progress (NEW SYSTEM - SkillEnrollment model)
+// @route   GET /api/user/learning-progress/:clerkUserId
+// @access  Private
+// NOTE: Returns FLATTENED array where each ENROLLED LEVEL is a separate item
+exports.getUserLearningProgress = async (req, res) => {
+  try {
+    const { clerkUserId } = req.params;
+    const { id: authClerkUserId } = req.clerkUser;
+    
+    // Ensure user can only access their own progress
+    if (authClerkUserId !== clerkUserId) {
+      return res.status(403).json({ success: false, message: 'Unauthorized access' });
+    }
+    
+    const SkillEnrollment = require('../models/SkillEnrollment');
+    
+    // Find MongoDB user
+    const user = await User.findOne({ clerkUserId });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    
+    // Fetch all SkillEnrollments with skill details
+    const enrollments = await SkillEnrollment.find({ userId: user._id })
+      .populate('skillId')
+      .sort({ lastAccessedAt: -1 });
+    
+    // FLATTEN: Each enrolled level becomes a separate "sub-course" item
+    const subCourses = [];
+    const specializations = [];
+    
+    enrollments.forEach(enrollment => {
+      const skill = enrollment.skillId;
+      
+      // Track enrollment status for specialization calculation
+      const enrolledLevels = [];
+      const completedLevels = [];
+      
+      // Process each level (beginner, intermediate, advanced)
+      ['beginner', 'intermediate', 'advanced'].forEach(levelName => {
+        const levelData = enrollment.levels[levelName];
+        
+        // Only include enrolled levels
+        if (!levelData.enrolled) return;
+        
+        enrolledLevels.push(levelName);
+        
+        // Calculate progress for this level
+        const topics = enrollment.progress[levelName] || [];
+        const completed = topics.filter(t => t.completed).length;
+        const progressPercentage = topics.length > 0 
+          ? Math.round((completed / topics.length) * 100) 
+          : 0;
+        
+        // Determine status for this level
+        // IMPORTANT: If enrolled, it's always at least "in-progress" (even if 0% complete)
+        let status = 'not-started';
+        if (levelData.completed || progressPercentage === 100) {
+          status = 'completed';
+          completedLevels.push(levelName);
+        } else if (levelData.enrolled) {
+          // If enrolled but not completed, it's in-progress (even at 0%)
+          status = 'in-progress';
+        }
+        
+        // Create sub-course name (e.g., "Python - Beginner")
+        const subCourseName = `${skill.name} - ${levelName.charAt(0).toUpperCase() + levelName.slice(1)}`;
+        
+        // Create sub-course item (treated as separate course)
+        subCourses.push({
+          _id: `${enrollment._id}_${levelName}`, // Unique ID for sub-course
+          enrollmentId: enrollment._id, // Original enrollment ID
+          skillId: skill._id, // Parent skill ID for grouping
+          skillName: skill.name, // Parent skill name
+          courseName: subCourseName, // Full sub-course name
+          skill: {
+            _id: skill._id,
+            name: skill.name,
+            slug: skill.slug,
+            image: skill.image,
+            icon: skill.icon,
+            category: skill.category,
+          },
+          level: levelName, // 'beginner', 'intermediate', or 'advanced'
+          levelDisplayName: levelName.charAt(0).toUpperCase() + levelName.slice(1), // 'Beginner', 'Intermediate', 'Advanced'
+          enrolled: levelData.enrolled,
+          completed: levelData.completed,
+          enrolledAt: levelData.enrolledAt,
+          completedAt: levelData.completedAt,
+          progress: topics, // Topic completion array for this level
+          progressPercentage,
+          status,
+          completedTopics: completed,
+          totalTopics: topics.length,
+          lastAccessedAt: enrollment.lastAccessedAt,
+          createdAt: enrollment.createdAt,
+          isSubCourse: true, // Flag to identify sub-courses
+          specializationId: skill._id, // Link to potential specialization
+        });
+      });
+      
+      // Check if all three levels are completed - create specialization
+      if (enrolledLevels.length === 3 && completedLevels.length === 3) {
+        // All sub-courses completed - create specialization entry
+        const allTopics = [
+          ...(enrollment.progress.beginner || []),
+          ...(enrollment.progress.intermediate || []),
+          ...(enrollment.progress.advanced || [])
+        ];
+        const allCompletedTopics = allTopics.filter(t => t.completed).length;
+        
+        // Find the last completed date among all levels
+        const completedDates = [
+          enrollment.levels.beginner.completedAt,
+          enrollment.levels.intermediate.completedAt,
+          enrollment.levels.advanced.completedAt
+        ].filter(Boolean);
+        
+        const specializationCompletedAt = completedDates.length > 0 
+          ? new Date(Math.max(...completedDates.map(d => new Date(d))))
+          : null;
+        
+        specializations.push({
+          _id: `${enrollment._id}_specialization`,
+          enrollmentId: enrollment._id,
+          skillId: skill._id,
+          skillName: skill.name,
+          courseName: `${skill.name} Specialization`, // Specialization name
+          skill: {
+            _id: skill._id,
+            name: skill.name,
+            slug: skill.slug,
+            image: skill.image,
+            icon: skill.icon,
+            category: skill.category,
+          },
+          type: 'specialization',
+          completed: true,
+          completedAt: specializationCompletedAt,
+          progressPercentage: 100,
+          status: 'completed',
+          completedTopics: allCompletedTopics,
+          totalTopics: allTopics.length,
+          subCourses: ['beginner', 'intermediate', 'advanced'], // Sub-courses included
+          lastAccessedAt: enrollment.lastAccessedAt,
+          createdAt: enrollment.createdAt,
+          isSpecialization: true, // Flag to identify specializations
+        });
+      }
+    });
+    
+    // Combine sub-courses and specializations
+    const allCourses = [...subCourses, ...specializations];
+    
+    // Sort by last accessed/completed (most recent first)
+    allCourses.sort((a, b) => {
+      const dateA = new Date(a.completedAt || a.lastAccessedAt || a.createdAt);
+      const dateB = new Date(b.completedAt || b.lastAccessedAt || b.createdAt);
+      return dateB - dateA;
+    });
+    
+    res.status(200).json({ 
+      success: true, 
+      data: allCourses, // Array of sub-courses and specializations
+      summary: {
+        totalSubCourses: subCourses.length,
+        completedSubCourses: subCourses.filter(c => c.completed).length,
+        inProgressSubCourses: subCourses.filter(c => c.status === 'in-progress').length,
+        specializations: specializations.length,
+      }
+    });
+  } catch (error) {
+    console.error('[GET LEARNING PROGRESS] Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch learning progress' });
+  }
+};
+
+// @desc    Delete user account (from MongoDB only - Clerk deletion happens in frontend)
+// @route   DELETE /api/user/delete
+// @access  Private
+exports.deleteUserAccount = async (req, res) => {
+  try {
+    const { id: clerkUserId } = req.clerkUser;
+    
+    // Find the user
+    const user = await User.findOne({ clerkUserId });
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+    }
+
+    // Delete all user-related data from MongoDB
+    const SkillEnrollment = require('../models/SkillEnrollment');
+    
+    // Delete all enrollments (old system)
+    await Enrollment.deleteMany({ userId: user._id });
+    
+    // Delete all skill enrollments (new level-based system)
+    await SkillEnrollment.deleteMany({ userId: user._id });
+    
+    // Delete the user from MongoDB
+    await User.deleteOne({ clerkUserId });
+
+    // Delete user from Clerk using Clerk Backend API
+    try {
+      const clerkResponse = await fetch(`https://api.clerk.com/v1/users/${clerkUserId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${process.env.CLERK_SECRET_KEY}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!clerkResponse.ok) {
+        const errorText = await clerkResponse.text();
+        console.error('[DELETE USER] Clerk deletion failed:', errorText);
+        // Don't fail the entire request - MongoDB data is already deleted
+      }
+    } catch (clerkError) {
+      console.error('[DELETE USER] Clerk API error:', clerkError);
+      // Continue - MongoDB deletion succeeded
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Account deleted successfully',
+    });
+  } catch (error) {
+    console.error('[DELETE USER] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete account',
+    });
+  }
+};
+
