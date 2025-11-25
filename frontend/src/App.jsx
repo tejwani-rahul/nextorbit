@@ -1,0 +1,170 @@
+import { Route, Routes } from 'react-router-dom';
+import { ProtectedRoute, PublicOnlyRoute } from './components/auth/ProtectedRoute';
+import AuthInitializer from './components/auth/AuthInitializer';
+
+// Public Pages
+import LandingPage from './landingpage/LandingPage';
+import SignInPage from './pages/SignInPage';
+import SignUpPage from './pages/SignUpPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import SSOCallbackPage from './pages/SSOCallbackPage';
+
+// Protected Pages
+import Dashboard from './components/dashboard/Dashboard';
+import CareerCounseling from './components/career/CareerCounseling';
+import SkillLearning from './components/skills/SkillLearning';
+import CourseDetail from './components/skills/CourseDetail';
+import CourseOverview from './components/skills/CourseOverview';
+import LevelLearning from './components/skills/LevelLearning';
+import SkillProgress from './components/progress/SkillProgress';
+import Settings from './components/settings/Settings';
+
+// Error Pages
+import NotFoundPage from './pages/NotFoundPage';
+
+/**
+ * NextOrbit App Routing
+ * 
+ * Authentication Flow:
+ * - Clerk handles all authentication (sign-in, sign-up, OAuth, verification)
+ * - MongoDB stores user metadata synced via useAuth hook
+ * - Redux manages global auth state
+ * 
+ * Route Protection:
+ * - PublicOnlyRoute: Redirects authenticated users to dashboard
+ * - ProtectedRoute: Redirects unauthenticated users to sign-in
+ * 
+ * Features:
+ * - Automatic MongoDB sync on authentication
+ * - Forgot password handled by Clerk
+ * - Google OAuth supported
+ * - Email verification built-in
+ */
+
+export default function App() {
+  return (
+    <>
+      {/* Global auth initializer - handles MongoDB sync */}
+      <AuthInitializer />
+      
+      <Routes>
+      {/* 
+        Public Routes 
+        Redirects to dashboard if already signed in
+      */}
+      <Route
+        path="/"
+        element={
+          <PublicOnlyRoute>
+            <LandingPage />
+          </PublicOnlyRoute>
+        }
+      />
+
+      {/* 
+        Authentication Routes 
+        Custom UI with Clerk backend - Redirects to dashboard if already signed in
+      */}
+      <Route
+        path="/sign-in"
+        element={
+          <PublicOnlyRoute>
+            <SignInPage />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route
+        path="/sign-up"
+        element={
+          <PublicOnlyRoute>
+            <SignUpPage />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={<ForgotPasswordPage />}
+      />
+      <Route
+        path="/sso-callback"
+        element={<SSOCallbackPage />}
+      />
+
+      {/* 
+        Protected Routes 
+        Requires authentication, redirects to sign-in if not authenticated
+      */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/career-counseling"
+        element={
+          <ProtectedRoute>
+            <CareerCounseling />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/skills"
+        element={
+          <ProtectedRoute>
+            <SkillLearning />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/skills/:id"
+        element={
+          <ProtectedRoute>
+            <CourseOverview />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/skills/:id/learn"
+        element={
+          <ProtectedRoute>
+            <LevelLearning />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/skills/:id/old"
+        element={
+          <ProtectedRoute>
+            <CourseDetail />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/progress"
+        element={
+          <ProtectedRoute>
+            <SkillProgress />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <Settings />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* 
+        Catch-all 404 Route 
+        Must be last - catches any undefined routes
+      */}
+      <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </>
+  );
+}
