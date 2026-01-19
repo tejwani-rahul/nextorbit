@@ -111,6 +111,14 @@ export default function App() {
         }
       />
       <Route
+        path="/career-counseling/:chatId"
+        element={
+          <ProtectedRoute>
+            <CareerCounseling />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/skills"
         element={
           <ProtectedRoute>

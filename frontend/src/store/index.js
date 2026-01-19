@@ -8,6 +8,7 @@ import levelEnrollmentReducer from './slices/levelEnrollmentSlice';
 import learningReducer from './slices/learningSlice';
 import userProfileReducer from './slices/userProfileSlice';
 import settingsReducer from './slices/settingsSlice';
+import chatReducer from './slices/chatSlice';
 
 export const store = configureStore({
   reducer: {
@@ -20,6 +21,7 @@ export const store = configureStore({
     learning: learningReducer,
     userProfile: userProfileReducer,
     settings: settingsReducer,
+    chat: chatReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

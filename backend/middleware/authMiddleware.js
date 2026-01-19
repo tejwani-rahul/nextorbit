@@ -47,6 +47,7 @@ const authMiddleware = async (req, res, next) => {
     // Attach both to request
     req.clerkUser = clerkUser;
     req.user = dbUser; // May be null if not synced yet
+    req.userId = dbUser?._id?.toString(); // Use MongoDB user ID for consistency
 
     return next();
   } catch (error) {
