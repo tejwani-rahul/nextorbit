@@ -32,7 +32,7 @@ const CareerCounseling = () => {
     error
   } = useSelector((state) => state.chat);
 
-  const { isStreaming, streamingContent, sendMessage: sendStreamingMessage } = useChatStream({
+  const { isStreaming, streamingContent, sendMessage: sendStreamingMessage, isWaitingForResponse } = useChatStream({
     onChatCreated: (chatId) => {
       justCreatedChatRef.current = chatId;
     }
@@ -479,6 +479,26 @@ const CareerCounseling = () => {
                   </div>
                 ))}
 
+                {/* AI Typing Indicator - Shows while waiting for response */}
+                {isWaitingForResponse && (
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white shadow-sm">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 max-w-[85%] md:max-w-[75%] flex justify-start">
+                      <div className="relative rounded-2xl px-4 py-3 bg-white border border-slate-200 shadow-sm text-gray-800">
+                        <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
+                        <div className="flex items-center gap-1.5 py-1">
+                          <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-2.5 h-2.5 bg-purple-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* AI Streaming Response - Shows when content is being streamed */}
                 {isStreaming && streamingContent && (
                   <div className="flex items-start gap-3">
                     <div className="flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white shadow-sm">

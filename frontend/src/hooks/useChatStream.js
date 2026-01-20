@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useAuth } from '@clerk/clerk-react';
 import { useNavigate } from 'react-router-dom';
+import axiosInstance from '../api/axios';
 import {
   addOptimisticMessage,
   setCurrentChat,
@@ -74,10 +75,11 @@ const useChatStream = (options = {}) => {
         throw new Error('No authentication token available');
       }
 
-      const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+      // 4. Use axios to construct the URL and get base config
+      const url = `${axiosInstance.defaults.baseURL}/chat/simulate`;
       
-      // 4. Fetch with streaming
-      const response = await fetch(`${API_BASE_URL}/chat/simulate`, {
+      // 5. Use fetch for streaming (axios doesn't support streaming in browser)
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -93,7 +95,7 @@ const useChatStream = (options = {}) => {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      // 5. Extract metadata from headers (production-grade sync)
+      // 6. Extract metadata from headers (production-grade sync)
       console.log('[useChatStream] Response headers:', {
         'X-Chat-Id': response.headers.get('X-Chat-Id'),
         'X-User-Message-Id': response.headers.get('X-User-Message-Id'),
@@ -130,7 +132,7 @@ const useChatStream = (options = {}) => {
         console.log('[useChatStream] Captured X-User-Message-Id:', userMessageId);
       }
       
-      // 6. Stream response chunks
+      // 7. Stream response chunks
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullResponse = '';
@@ -178,7 +180,9 @@ const useChatStream = (options = {}) => {
   return {
     isStreaming,
     streamingContent,
-    sendMessage
+    sendMessage,
+    // Helper flag: true when waiting for AI response to start (shows loading dots)
+    isWaitingForResponse: isStreaming && !streamingContent
   };
 };
 
