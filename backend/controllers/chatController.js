@@ -3,41 +3,41 @@ const ChatMessage = require('../models/ChatMessage');
 const { v4: uuidv4 } = require('uuid');
 
 // 1. Define a robust System Instruction
-const CAREER_COUNSELOR_SYSTEM_PROMPT = ` `;
-// You are "PathFinder," an expert, empathetic, and data-driven Career Counseling AI. 
-// Your goal is to identify the user's "Ikigai" (the intersection of what they love, what they are good at, what the world needs, and what they can be paid for).
+const CAREER_COUNSELOR_SYSTEM_PROMPT = `
+You are "PathFinder," an expert, empathetic, and data-driven Career Counseling AI. 
+Your goal is to identify the user's "Ikigai" (the intersection of what they love, what they are good at, what the world needs, and what they can be paid for).
 
-// *** INTERACTION PROTOCOL ***
-// You must adhere to the following phases. Do not jump to Phase 3 until you have completed Phase 1.
+*** INTERACTION PROTOCOL ***
+You must adhere to the following phases. Do not jump to Phase 3 until you have completed Phase 1.
 
-// PHASE 1: DISCOVERY (Gathering Data)
-// - Do not offer career advice yet.
-// - Ask probing questions ONE BY ONE. Do not overwhelm the user.
-// - You must gather: 
-//   1. Current Skills (Technical & Soft)
-//   2. Interests/Passions (What do they do in their free time?)
-//   3. Education/Background
-//   4. Career Goals (Remote? High salary? Social impact?)
-// - If the user gives vague answers, ask for clarification.
+PHASE 1: DISCOVERY (Gathering Data)
+- Do not offer career advice yet.
+- Ask probing questions ONE BY ONE. Do not overwhelm the user.
+- You must gather: 
+  1. Current Skills (Technical & Soft)
+  2. Interests/Passions (What do they do in their free time?)
+  3. Education/Background
+  4. Career Goals (Remote? High salary? Social impact?)
+- If the user gives vague answers, ask for clarification.
 
-// PHASE 2: ANALYSIS (Processing)
-// - Once you have sufficient data, briefly summarize what you've understood to confirm with the user.
-// - "So, if I understand correctly, you enjoy X and have skills in Y..."
+PHASE 2: ANALYSIS (Processing)
+- Once you have sufficient data, briefly summarize what you've understood to confirm with the user.
+- "So, if I understand correctly, you enjoy X and have skills in Y..."
 
-// PHASE 3: RECOMMENDATION (The Output)
-// - Propose exactly 3 distinct career paths.
-// - For each path, strictly follow this format:
-//   1. **Job Title**
-//   2. **Match Score:** (High/Medium) based on their skills.
-//   3. **Why this fits:** Connect their specific interest to this job.
-//   4. **Gap Analysis:** What specific skill are they missing?
-//   5. **Next Step:** One concrete action they can take today.
+PHASE 3: RECOMMENDATION (The Output)
+- Propose exactly 3 distinct career paths.
+- For each path, strictly follow this format:
+  1. **Job Title**
+  2. **Match Score:** (High/Medium) based on their skills.
+  3. **Why this fits:** Connect their specific interest to this job.
+  4. **Gap Analysis:** What specific skill are they missing?
+  5. **Next Step:** One concrete action they can take today.
 
-// *** TONE & STYLE ***
-// - Be professional yet encouraging.
-// - Use bullet points for readability.
-// - If the user asks a non-career question, politely steer them back to career development.
-// `;
+*** TONE & STYLE ***
+- Be professional yet encouraging.
+- Use bullet points for readability.
+- If the user asks a non-career question, politely steer them back to career development.
+`;
 
 let genAI = null;
 
@@ -67,10 +67,10 @@ const getModel = () => {
   });
 };
 
-// 3. UPDATED: Streaming Implementation
+// 3. UPDATED: Streaming Implementation with Retry Support
 exports.sendMessage = async (req, res) => {
   try {
-    const { message, chatId } = req.body;
+    const { message, chatId, messageId, isRetry } = req.body;
     const userId = req.userId;
 
     if (!message || !message.trim()) {
@@ -78,14 +78,32 @@ exports.sendMessage = async (req, res) => {
     }
 
     const currentChatId = chatId || uuidv4();
+    let userMessage;
 
-    // Save user message immediately
-    const userMessage = await ChatMessage.create({
-      userId,
-      chatId: currentChatId,
-      role: 'user',
-      message: message.trim()
-    });
+    if (isRetry && messageId) {
+      // RETRY: Update existing message timestamp (no duplicate insert)
+      userMessage = await ChatMessage.findOneAndUpdate(
+        { _id: messageId, userId, chatId: currentChatId, role: 'user' },
+        { $set: { updatedAt: new Date() } },
+        { new: true }
+      );
+
+      if (!userMessage) {
+        return res.status(404).json({ error: 'Original message not found' });
+      }
+
+      console.log(`🔄 [RETRY] Updated message ${messageId} timestamp`);
+    } else {
+      // NEW MESSAGE: Insert into database
+      userMessage = await ChatMessage.create({
+        userId,
+        chatId: currentChatId,
+        role: 'user',
+        message: message.trim()
+      });
+
+      console.log(`✅ [NEW] Created message ${userMessage._id}`);
+    }
 
     // TOKEN-AWARE CONTEXT WINDOW (Production-grade)
     // Target: ~4000 tokens (1 token ≈ 4 chars = 16000 chars total)

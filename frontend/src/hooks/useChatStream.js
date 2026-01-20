@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../api/axios';
 import {
   addOptimisticMessage,
+  updateMessageStatus,
+  retryMessage,
   setCurrentChat,
   getAllChats,
   clearError
@@ -40,7 +42,7 @@ const useChatStream = (options = {}) => {
    * Send a message with industrial-grade streaming
    * 
    * Flow:
-   * 1. Add user message optimistically to Redux
+   * 1. Add user message optimistically to Redux with status: 'sending'
    * 2. Initialize streaming state
    * 3. Fetch with streaming response
    * 4. Capture X-Chat-Id and X-User-Message-Id from headers
@@ -48,17 +50,35 @@ const useChatStream = (options = {}) => {
    * 6. When complete, add AI message optimistically to Redux
    * 7. Update chat context if new chat
    * 8. Refresh chat list (no getChatHistory - trust optimistic update)
+   * 9. Mark user message as 'success' or 'failed'
    * 
    * @param {string} messageText - The user's message
-   * @returns {Promise<void>}
+   * @param {Object} options - Send options
+   * @param {string} options.retryMessageId - If retrying, the existing message ID
+   * @returns {Promise<string>} - Returns the message ID
    */
-  const sendMessage = useCallback(async (messageText) => {
-    if (!messageText?.trim() || isStreaming) return;
+  const sendMessage = useCallback(async (messageText, options = {}) => {
+    if (!messageText?.trim() || isStreaming) return null;
 
     const trimmedMessage = messageText.trim();
+    const { retryMessageId } = options;
 
-    // 1. Optimistic Update: Add user message to Redux immediately
-    dispatch(addOptimisticMessage(trimmedMessage));
+    // 1. Optimistic Update: Add/update user message in Redux
+    let messageId = retryMessageId;
+    
+    if (retryMessageId) {
+      // Retry: Update existing message status
+      dispatch(retryMessage({ id: retryMessageId }));
+    } else {
+      // New message: Add optimistically with temp ID
+      messageId = `temp-${Date.now()}`;
+      dispatch(addOptimisticMessage({
+        id: messageId,
+        message: trimmedMessage,
+        role: 'user',
+        status: 'sending'
+      }));
+    }
 
     // 2. Initialize streaming state
     setIsStreaming(true);
@@ -76,7 +96,7 @@ const useChatStream = (options = {}) => {
       }
 
       // 4. Use axios to construct the URL and get base config
-      const url = `${axiosInstance.defaults.baseURL}/chat/simulate`;
+      const url = `${axiosInstance.defaults.baseURL}/chat/message`;
       
       // 5. Use fetch for streaming (axios doesn't support streaming in browser)
       const response = await fetch(url, {
@@ -87,7 +107,9 @@ const useChatStream = (options = {}) => {
         },
         body: JSON.stringify({ 
           message: trimmedMessage, 
-          chatId: currentChatId 
+          chatId: currentChatId,
+          messageId: retryMessageId, // Pass messageId for retry (backend will UPDATE instead of INSERT)
+          isRetry: !!retryMessageId
         })
       });
 
@@ -130,6 +152,12 @@ const useChatStream = (options = {}) => {
       
       if (userMessageId) {
         console.log('[useChatStream] Captured X-User-Message-Id:', userMessageId);
+        // Update message with server ID
+        dispatch(updateMessageStatus({ 
+          id: messageId, 
+          serverId: userMessageId 
+        }));
+        messageId = userMessageId; // Use server ID from now on
       }
       
       // 7. Stream response chunks
@@ -148,24 +176,38 @@ const useChatStream = (options = {}) => {
         setStreamingContent(fullResponse);
       }
 
-      // 7. Stream finished - Optimistic Bridge
-      // Add AI message to Redux BEFORE clearing stream (prevents flash)
+      // 8. Stream finished - Mark user message as success
+      dispatch(updateMessageStatus({ 
+        id: messageId, 
+        status: 'success' 
+      }));
+
+      // 9. Add AI message to Redux BEFORE clearing stream (prevents flash)
       dispatch(addOptimisticMessage({
         role: 'AI',
         message: fullResponse,
+        status: 'success',
         timestamp: new Date().toISOString()
       }));
 
-      // 8. Clear streaming state
+      // 10. Clear streaming state
       setIsStreaming(false);
       setStreamingContent('');
 
-      // 9. Refresh chat list in background (no getChatHistory - trust optimistic update)
+      // 11. Refresh chat list in background (no getChatHistory - trust optimistic update)
       console.log('[useChatStream] Refreshing chat list');
       await dispatch(getAllChats());
 
+      return messageId; // Return message ID for reference
+
     } catch (error) {
       console.error('[useChatStream] Error:', error);
+      
+      // Mark message as failed
+      dispatch(updateMessageStatus({ 
+        id: messageId, 
+        status: 'failed' 
+      }));
       
       // Cleanup on error
       setIsStreaming(false);
@@ -177,10 +219,20 @@ const useChatStream = (options = {}) => {
     }
   }, [currentChatId, dispatch, getToken, isStreaming, navigate, onChatCreated]);
 
+  /**
+   * Retry a failed message
+   * @param {string} failedMessageId - The ID of the failed message
+   * @param {string} messageText - The original message text
+   */
+  const retryFailedMessage = useCallback(async (failedMessageId, messageText) => {
+    return await sendMessage(messageText, { retryMessageId: failedMessageId });
+  }, [sendMessage]);
+
   return {
     isStreaming,
     streamingContent,
     sendMessage,
+    retryFailedMessage,
     // Helper flag: true when waiting for AI response to start (shows loading dots)
     isWaitingForResponse: isStreaming && !streamingContent
   };

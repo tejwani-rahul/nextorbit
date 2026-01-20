@@ -164,7 +164,7 @@ const chatSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
-    // Add optimistic message (supports both user and AI messages)
+    // Add optimistic message (supports both user and AI messages with status)
     addOptimisticMessage: (state, action) => {
       // Support both string (user message) and full message object
       const payload = action.payload;
@@ -172,19 +172,43 @@ const chatSlice = createSlice({
       if (typeof payload === 'string') {
         // Legacy: simple string for user message
         state.messages.push({
+          id: `temp-${Date.now()}`,
           role: 'user',
           message: payload,
           timestamp: new Date().toISOString(),
+          status: 'sending',
           isOptimistic: true
         });
       } else {
         // New: full message object for both user and AI
         state.messages.push({
+          id: payload.id || `temp-${Date.now()}`,
           role: payload.role || 'user',
           message: payload.message || payload,
           timestamp: payload.timestamp || new Date().toISOString(),
+          status: payload.status || 'sending',
           isOptimistic: true
         });
+      }
+    },
+    // Update message status (sending → success/failed)
+    updateMessageStatus: (state, action) => {
+      const { id, status, serverId } = action.payload;
+      const message = state.messages.find(m => m.id === id);
+      if (message) {
+        message.status = status;
+        if (serverId) {
+          message.id = serverId; // Replace temp ID with server ID
+        }
+      }
+    },
+    // Retry failed message (reuse same message, no duplicate)
+    retryMessage: (state, action) => {
+      const { id } = action.payload;
+      const message = state.messages.find(m => m.id === id);
+      if (message && message.status === 'failed') {
+        message.status = 'sending';
+        message.timestamp = new Date().toISOString();
       }
     },
     // Remove optimistic message
@@ -346,6 +370,8 @@ export const {
   clearCurrentChat,
   clearError,
   addOptimisticMessage,
+  updateMessageStatus,
+  retryMessage,
   removeOptimisticMessage,
   initStreamingMessage,
   appendStreamChunk,
