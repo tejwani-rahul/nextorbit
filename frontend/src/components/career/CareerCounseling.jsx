@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, User as UserIcon, Sparkles, Plus, Trash2, MessageSquare, Loader2 } from 'lucide-react';
+import { Send, User as UserIcon, Sparkles, Plus, Trash2, MessageSquare, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
 import { useUser } from '@clerk/clerk-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -32,7 +32,7 @@ const CareerCounseling = () => {
     error
   } = useSelector((state) => state.chat);
 
-  const { isStreaming, streamingContent, sendMessage: sendStreamingMessage, isWaitingForResponse } = useChatStream({
+  const { isStreaming, streamingContent, sendMessage: sendStreamingMessage, retryFailedMessage, isWaitingForResponse } = useChatStream({
     onChatCreated: (chatId) => {
       justCreatedChatRef.current = chatId;
     }
@@ -435,45 +435,65 @@ const CareerCounseling = () => {
             {messages.length > 0 && (
               <div className="px-4 py-6 space-y-4 max-w-4xl mx-auto" aria-live="polite">
                 {messages.map((message, index) => (
-                  <div
-                    key={message.id || `msg-${index}`}
-                    className={`flex items-start gap-3 ${
-                      message.role === 'user' ? 'flex-row-reverse' : 'flex-row'
-                    }`}
-                  >
+                  <div key={message.id || `msg-${index}`}>
                     <div
-                      className={`flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm ${
-                        message.role === 'user'
-                          ? 'bg-gradient-to-br from-gray-800 to-gray-900 text-white'
-                          : 'bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white'
+                      className={`flex items-start gap-3 ${
+                        message.role === 'user' ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
-                      {message.role === 'user' ? (
-                        <UserIcon className="w-4 h-4" />
-                      ) : (
-                        <Sparkles className="w-5 h-5" />
-                      )}
-                    </div>
+                      <div
+                        className={`flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm ${
+                          message.role === 'user'
+                            ? 'bg-gradient-to-br from-gray-800 to-gray-900 text-white'
+                            : 'bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white'
+                        }`}
+                      >
+                        {message.role === 'user' ? (
+                          <UserIcon className="w-4 h-4" />
+                        ) : (
+                          <Sparkles className="w-5 h-5" />
+                        )}
+                      </div>
 
-                    <div className={`flex-1 max-w-[85%] md:max-w-[75%] ${message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}`}>
-                      <div className={`relative rounded-2xl px-4 py-3 ${
-                        message.role === 'user'
-                          ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white'
-                          : 'bg-white border border-slate-200 shadow-sm text-gray-800'
-                      }`}>
-                        {message.role === 'AI' && (
-                          <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
-                        )}
-                        <div className="text-[15px] leading-7 whitespace-pre-wrap break-words">
-                          {message.message}
-                        </div>
-                        {message.timestamp && (
-                          <div className={`text-xs mt-1 ${
-                            message.role === 'user' ? 'text-blue-100' : 'text-gray-400'
-                          }`}>
-                            {new Date(message.timestamp).toLocaleTimeString()}
+                      <div className={`flex-1 max-w-[85%] md:max-w-[75%] ${message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}`}>
+                        <div className="flex flex-col gap-2">
+                          <div className={`relative rounded-2xl px-4 py-3 ${
+                            message.role === 'user'
+                              ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white'
+                              : 'bg-white border border-slate-200 shadow-sm text-gray-800'
+                          } ${message.status === 'failed' ? 'opacity-70' : ''}`}>
+                            {message.role === 'AI' && (
+                              <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
+                            )}
+                            <div className="text-[15px] leading-7 whitespace-pre-wrap break-words">
+                              {message.message}
+                            </div>
+                            {message.timestamp && (
+                              <div className={`text-xs mt-1 ${
+                                message.role === 'user' ? 'text-blue-100' : 'text-gray-400'
+                              }`}>
+                                {new Date(message.timestamp).toLocaleTimeString()}
+                              </div>
+                            )}
                           </div>
-                        )}
+
+                          {/* Retry UI - Only for failed user messages */}
+                          {message.status === 'failed' && message.role === 'user' && (
+                            <div className={`flex items-center gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                              <div className="flex items-center gap-2 px-3 py-2 bg-red-50 border border-red-200 rounded-xl text-sm">
+                                <AlertCircle className="w-4 h-4 text-red-600" />
+                                <span className="text-red-700 font-medium">Failed to get response</span>
+                                <button
+                                  onClick={() => retryFailedMessage(message.id, message.message)}
+                                  className="ml-2 px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors flex items-center gap-1.5"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  Retry
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
