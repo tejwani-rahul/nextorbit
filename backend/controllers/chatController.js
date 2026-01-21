@@ -1,6 +1,6 @@
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const ChatMessage = require('../models/ChatMessage');
 const { v4: uuidv4 } = require('uuid');
+const { generateLLMResponse, getCurrentProvider } = require('../services/llmProvider');
 
 // 1. Define a robust System Instruction
 const CAREER_COUNSELOR_SYSTEM_PROMPT = `
@@ -39,35 +39,7 @@ PHASE 3: RECOMMENDATION (The Output)
 - If the user asks a non-career question, politely steer them back to career development.
 `;
 
-let genAI = null;
-
-const initializeGemini = () => {
-  if (!genAI) {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error('GEMINI_API_KEY is not set in environment variables');
-    }
-    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    console.log('✅ Gemini AI initialized successfully');
-  }
-  return genAI;
-};
-
-// 2. UPDATED: Increased Token Limit
-const getModel = () => {
-  const ai = initializeGemini();
-  return ai.getGenerativeModel({ 
-    model: 'gemini-3-flash-preview', // Switched to 1.5 Flash for better speed/cost balance
-    systemInstruction: CAREER_COUNSELOR_SYSTEM_PROMPT, 
-    generationConfig: {
-      temperature: 0.7,
-      topK: 40,
-      topP: 0.95,
-      maxOutputTokens: 8192, // CHANGED: Increased from 2048 to 8192 to prevent cut-offs
-    }
-  });
-};
-
-// 3. UPDATED: Streaming Implementation with Retry Support
+// 2. Provider-agnostic streaming implementation
 exports.sendMessage = async (req, res) => {
   try {
     const { message, chatId, messageId, isRetry } = req.body;
@@ -147,10 +119,14 @@ ${message}
 (Remember your protocol: Are you in Phase 1, 2, or 3? React accordingly.)
 `;
 
-    const model = getModel();
+    console.log(`🤖 Using LLM Provider: ${getCurrentProvider()}`);
+
+    // Generate streaming response using the configured LLM provider
+    const streamGenerator = generateLLMResponse(prompt, {
+      systemPrompt: CAREER_COUNSELOR_SYSTEM_PROMPT
+    });
     
     // START STREAMING
-    const result = await model.generateContentStream(prompt);
 
     // Set Headers for Streaming (Production-grade)
     res.setHeader('Content-Type', 'text/plain');
@@ -164,9 +140,8 @@ ${message}
 
     let fullAiResponse = '';
 
-    // Loop through the stream chunks
-    for await (const chunk of result.stream) {
-      const chunkText = chunk.text();
+    // Loop through the stream chunks from LLM provider
+    for await (const chunkText of streamGenerator) {
       fullAiResponse += chunkText;
       res.write(chunkText); // Send chunk to client immediately
     }
