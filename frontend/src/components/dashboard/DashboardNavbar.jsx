@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   TrendingUp,
+  Map,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
@@ -22,6 +23,7 @@ const navItems = [
   { label: 'Skill Learning', icon: GraduationCap, to: '/skills' },
   { label: 'Career Counseling', icon: Briefcase, to: '/career-counseling' },
   { label: 'Roadmap', icon: Route, to: '/roadmap' },
+  { label: 'Career Roadmaps', icon: Map, to: '/career-roadmaps' },
   { label: 'Progress', icon: TrendingUp, to: '/progress' },
   { label: 'Certificates', icon: Award, to: '/certificates' },
   { label: 'Forum', icon: MessagesSquare, to: '/forum' },
