@@ -72,15 +72,19 @@ const CareerRoadmapBuilder = () => {
         careerName: careerName.trim()
       });
 
-      setConfiguration(response.data);
+      // Extract the nested data object from new backend structure
+      const analysisData = response.data.data;
       
-      // Pre-select suggested tools
-      setSelectedTools(response.data.suggestedTools || {
-        frontend: [],
-        backend: [],
-        database: [],
-        devOps: []
-      });
+      // Auto-correct typos (backend returns correctedName)
+      if (analysisData.correctedName && analysisData.correctedName !== careerName) {
+        console.log(`✏️ Auto-corrected: "${careerName}" -> "${analysisData.correctedName}"`);
+        setCareerName(analysisData.correctedName); // Update state with correct spelling
+      }
+      
+      setConfiguration(analysisData);
+      
+      // Pre-select suggested tools from the new dynamic structure
+      setSelectedTools(analysisData.suggestedTools || {});
 
       setCurrentStep(2);
     } catch (err) {
@@ -125,10 +129,21 @@ const CareerRoadmapBuilder = () => {
     try {
       const response = await axios.post('/roadmap/generate', {
         careerName: careerName.trim(),
-        selectedTools
+        selectedTools,
+        fundamentals: configuration.fundamentals || []
       });
 
-      setGeneratedRoadmap(response.data.roadmap);
+      // New response structure: data.data.roadmap (blueprint content)
+      const enrollmentData = response.data.data;
+      
+      // Store both enrollment info and roadmap content
+      setGeneratedRoadmap({
+        ...enrollmentData.roadmap, // The blueprint content
+        enrollmentId: enrollmentData.enrollmentId,
+        progress: enrollmentData.progress,
+        status: enrollmentData.status
+      });
+      
       setCurrentStep(4);
     } catch (err) {
       console.error('Generate error:', err);
@@ -234,22 +249,22 @@ const CareerRoadmapBuilder = () => {
           </div>
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {configuration.lockedDomains.map((domain) => (
+              {configuration.fundamentals?.map((fundamental) => (
                 <div
-                  key={domain}
+                  key={fundamental}
                   className="flex items-center space-x-2 text-sm text-gray-700"
                 >
                   <CheckCircle className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                  <span>{domain}</span>
+                  <span>{fundamental}</span>
                 </div>
-              ))}
+              )) || []}
             </div>
           </div>
         </div>
 
         {/* Configurable Tools */}
         <div className="space-y-6">
-          {Object.entries(configuration.configurableDomains).map(([category, tools]) => {
+          {Object.entries(configuration.domains || {}).map(([category, tools]) => {
             const selectedCount = selectedTools[category]?.length || 0;
             
             return (
@@ -350,15 +365,15 @@ const CareerRoadmapBuilder = () => {
           <h3 className="text-lg font-semibold text-gray-900 mb-3">Core Fundamentals</h3>
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
             <div className="flex flex-wrap gap-2">
-              {configuration.lockedDomains.map((domain) => (
+              {configuration.fundamentals?.map((fundamental) => (
                 <span
-                  key={domain}
+                  key={fundamental}
                   className="px-3 py-1 bg-yellow-100 text-yellow-800 text-sm font-medium rounded-full flex items-center space-x-1"
                 >
                   <Lock className="w-3 h-3" />
-                  <span>{domain}</span>
+                  <span>{fundamental}</span>
                 </span>
-              ))}
+              )) || []}
             </div>
           </div>
         </div>

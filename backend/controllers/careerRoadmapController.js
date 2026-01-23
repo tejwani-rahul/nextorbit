@@ -1,39 +1,51 @@
+const crypto = require('crypto');
 const CareerRoadmap = require('../models/CareerRoadmap');
+const CareerRoadmapEnrollment = require('../models/CareerRoadmapEnrollment');
+const CareerRoadmapConfiguration = require('../models/CareerRoadmapConfiguration');
 const { callRoadmapLLM, parseJSONResponse } = require('../services/roadmapLLMService');
+const { findCareerInCache, generateSearchTags } = require('../utils/stringSimilarity');
 
 /**
  * Career Roadmap Controller
- * Handles roadmap generation with LLM
+ * Handles roadmap generation with LLM - Dynamic fundamentals, dependencies, and TWO-TIER caching
+ * 
+ * Tier 1: CareerRoadmapConfiguration - Caches analyzed career structures (fundamentals, domains)
+ * Tier 2: CareerRoadmap - Caches generated roadmaps per career + tool combination
  */
 
-// Locked domains that cannot be changed
-const LOCKED_FUNDAMENTALS = [
-"A list of non-negotiable skills for that specific career."
-];
+// Helper to normalize strings for consistent hashing
+const normalize = (str) => str.toLowerCase().trim();
 
-// Available tools for configuration
-const AVAILABLE_TOOLS = {
-  frontend: [
-    'React', 'Vue.js', 'Angular', 'Svelte', 'Next.js', 
-    'TypeScript', 'Tailwind CSS', 'Redux', 'React Query'
-  ],
-  backend: [
-    'Node.js', 'Express.js', 'Python', 'Django', 'Flask', 
-    'FastAPI', 'Java', 'Spring Boot', 'PHP', 'Laravel'
-  ],
-  database: [
-    'MongoDB', 'PostgreSQL', 'MySQL', 'Redis', 
-    'Firebase', 'Supabase', 'SQLite'
-  ],
-  devOps: [
-    'Docker', 'Kubernetes', 'AWS', 'Azure', 'Google Cloud',
-    'CI/CD', 'GitHub Actions', 'Jenkins', 'Terraform'
-  ]
+/**
+ * GENERATE HASH
+ * Creates a unique fingerprint for a specific roadmap configuration
+ */
+const generateRoadmapHash = (careerName, selectedTools) => {
+  // Sort keys and values to ensure consistent hashing
+  const sortedTools = {};
+  Object.keys(selectedTools).sort().forEach(key => {
+    if (selectedTools[key] && selectedTools[key].length > 0) {
+      sortedTools[key] = [...selectedTools[key]].sort();
+    }
+  });
+
+  const fingerprint = JSON.stringify({
+    career: normalize(careerName),
+    tools: sortedTools
+  });
+
+  return crypto.createHash('sha256').update(fingerprint).digest('hex');
 };
 
 /**
  * POST /api/roadmap/analyze
- * Analyze career and return configuration options
+ * Analyze career with TWO-TIER CACHING and AUTO-CORRECTION
+ * 
+ * Tier 1 Cache: CareerRoadmapConfiguration (Persistent)
+ * - First user: "Data Science" -> LLM Analysis (7s) -> Cache saved
+ * - Second user: "Data Sciecne" (typo) -> Fuzzy match -> Return cached (0.2s)
+ * 
+ * This dramatically reduces cost and improves UX
  */
 exports.analyzeCareer = async (req, res) => {
   try {
@@ -43,49 +55,115 @@ exports.analyzeCareer = async (req, res) => {
       return res.status(400).json({ error: 'Career name is required' });
     }
 
-    console.log(`🔍 [Roadmap] Analyzing career: ${careerName}`);
+    console.log(`🔍 [Analyze] Received request for: "${careerName}"`);
 
-    const prompt = `Analyze the career: "${careerName}"
+    // FAST PATH: Check cache with fuzzy matching (handles typos)
+    const cachedConfig = await findCareerInCache(careerName);
+    
+    if (cachedConfig) {
+      console.log(`⚡ [Cache Hit] Serving from Tier 1 cache: ${cachedConfig.canonicalName}`);
+      
+      // Debug: Log what's being sent
+      const responseData = {
+        correctedName: cachedConfig.canonicalName,
+        fundamentals: cachedConfig.fundamentals || [],
+        domains: cachedConfig.domains || {},
+        dependencies: cachedConfig.dependencies || {},
+        suggestedTools: cachedConfig.suggestedTools || {},
+        reasoning: cachedConfig.reasoning || '',
+        isCached: true
+      };
+      
+      console.log('📤 [Response]:', JSON.stringify(responseData, null, 2));
+      
+      return res.json({
+        success: true,
+        data: responseData
+      });
+    }
 
-Based on this career, suggest which technologies from the following lists would be most relevant:
+    // SLOW PATH: LLM Analysis (Only runs once per unique career)
+    console.log(`🤖 [Cache Miss] Analyzing NEW career with LLM: "${careerName}"`);
 
-Frontend: ${AVAILABLE_TOOLS.frontend.join(', ')}
-Backend: ${AVAILABLE_TOOLS.backend.join(', ')}
-Database: ${AVAILABLE_TOOLS.database.join(', ')}
-DevOps: ${AVAILABLE_TOOLS.devOps.join(', ')}
+    const prompt = `Act as a Senior Career Architect. Analyze the career path: "${careerName}".
 
-Return ONLY a JSON object in this exact format (no markdown, no explanations):
+IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" -> "Data Science").
+
+1. Identify 3-5 distinct "Tech Domains" relevant to this career (e.g., for 'Data Science' -> 'Languages', 'Visualization', 'ML Models'; for 'Full Stack' -> 'Frontend', 'Backend', 'DevOps').
+2. For each domain, list 4-6 industry-standard tools/technologies.
+3. Identify "Fundamentals" that are absolute prerequisites (e.g., Math, Logic, Basic Coding).
+4. Define "Dependencies": precise rules where choosing one tool requires knowing another (e.g., "React" requires "JavaScript").
+
+Return strict JSON:
 {
-  "suggestedTools": {
-    "frontend": ["tool1", "tool2"],
-    "backend": ["tool1", "tool2"],
-    "database": ["tool1"],
-    "devOps": ["tool1", "tool2"]
+  "canonicalName": "Corrected Title Case Career Name",
+  "fundamentals": ["Fundamental 1", "Fundamental 2"],
+  "domains": {
+     "Domain Name 1": ["Tool A", "Tool B"],
+     "Domain Name 2": ["Tool C", "Tool D"]
   },
-  "reasoning": "Brief explanation of why these tools fit this career"
-}
+  "dependencies": {
+     "Tool A": ["Fundamental 1"], 
+     "Tool C": ["Tool B"]
+  },
+  "suggestedTools": {
+     "Domain Name 1": ["Tool A"],
+     "Domain Name 2": ["Tool C"]
+  },
+  "reasoning": "Brief 1 sentence explanation."
+}`;
 
-Select 2-3 tools per category that are most relevant to ${careerName}.`;
+    const systemPrompt = 'You are a JSON-only API. Output strict JSON. No Markdown, no explanations outside JSON.';
 
-    const systemPrompt = 'You are a career technology advisor. Respond ONLY with valid JSON. No markdown formatting, no explanations outside the JSON.';
+    const llmResponse = await callRoadmapLLM(prompt, { 
+      systemPrompt, 
+      temperature: 0.2 // Lower temp for consistent structural output + spelling correction
+    });
+    
+    const analysis = parseJSONResponse(llmResponse);
 
-    // Call LLM - if it fails, the request should fail (no fallback)
-    const llmResponse = await callRoadmapLLM(prompt, { systemPrompt, temperature: 0.5 });
-    const response = parseJSONResponse(llmResponse);
+    // Validate structure
+    if (!analysis.canonicalName || !analysis.domains || !analysis.fundamentals) {
+      throw new Error('LLM returned invalid structure');
+    }
+
+    console.log(`✅ [LLM] Analyzed "${careerName}" -> Corrected to: "${analysis.canonicalName}"`);
+
+    // Generate search tags for better future matching
+    const searchTags = generateSearchTags(analysis.canonicalName);
+
+    // Save to Tier 1 Cache (CareerRoadmapConfiguration)
+    const newConfig = await CareerRoadmapConfiguration.create({
+      canonicalName: analysis.canonicalName,
+      searchTags,
+      fundamentals: analysis.fundamentals,
+      domains: analysis.domains,
+      dependencies: analysis.dependencies || {},
+      suggestedTools: analysis.suggestedTools || {},
+      reasoning: analysis.reasoning,
+      usageCount: 1
+    });
+
+    console.log(`💾 [Tier 1 Cache] Saved configuration for: ${newConfig.canonicalName}`);
 
     // Return configuration
     res.json({
       success: true,
-      lockedDomains: LOCKED_FUNDAMENTALS,
-      configurableDomains: AVAILABLE_TOOLS,
-      suggestedTools: response.suggestedTools,
-      reasoning: response.reasoning
+      data: {
+        correctedName: analysis.canonicalName, // Tell frontend the correct spelling
+        fundamentals: analysis.fundamentals,
+        domains: analysis.domains,
+        dependencies: analysis.dependencies || {},
+        suggestedTools: analysis.suggestedTools || {},
+        reasoning: analysis.reasoning,
+        isCached: false
+      }
     });
 
   } catch (error) {
     console.error('❌ [Roadmap] Analyze error:', error);
     res.status(500).json({ 
-      error: 'Failed to analyze career',
+      error: 'Failed to analyze career structure',
       details: error.message 
     });
   }
@@ -93,11 +171,17 @@ Select 2-3 tools per category that are most relevant to ${careerName}.`;
 
 /**
  * POST /api/roadmap/generate
- * Generate complete roadmap with selected tools
+ * Generate/Fetch Blueprint + Enroll User (Blueprint vs. Instance Pattern)
+ * 
+ * Flow:
+ * 1. Generate hash from career + tools
+ * 2. Find or Create shared blueprint (CareerRoadmap)
+ * 3. Enroll user (create CareerRoadmapEnrollment linking to blueprint)
+ * 4. Return combined data: user progress + blueprint content
  */
 exports.generateRoadmap = async (req, res) => {
   try {
-    const { careerName, selectedTools } = req.body;
+    const { careerName, selectedTools, fundamentals } = req.body;
     const userId = req.clerkUser?.id;
 
     if (!userId) {
@@ -112,20 +196,33 @@ exports.generateRoadmap = async (req, res) => {
       return res.status(400).json({ error: 'Selected tools are required' });
     }
 
-    console.log(`🚀 [Roadmap] Generating for: ${careerName}`);
-    console.log(`   User: ${userId}`);
-    console.log(`   Tools:`, selectedTools);
+    // 1. Generate Fingerprint
+    const requestHash = generateRoadmapHash(careerName, selectedTools);
 
-    // Build selected tools description
-    const toolsDesc = Object.entries(selectedTools)
-      .filter(([_, tools]) => tools && tools.length > 0)
-      .map(([category, tools]) => `${category}: ${tools.join(', ')}`)
-      .join('\n');
+    // 2. BLUEPRINT: Check if this roadmap exists (shared resource)
+    let blueprint = await CareerRoadmap.findOne({ requestHash });
+    
+    if (!blueprint) {
+      // --- BLUEPRINT CREATION (The "Heavy" Lift) ---
+      console.log(`🔨 [New Stack] Generating blueprint for ${careerName}...`);
+      console.log(`   Hash: ${requestHash.substring(0, 8)}...`);
+      console.log(`   Tools:`, selectedTools);
 
-    const prompt = `Create a comprehensive learning roadmap for: "${careerName}"
+      // Build selected tools description dynamically
+      const toolsDesc = Object.entries(selectedTools)
+        .filter(([_, tools]) => tools && tools.length > 0)
+        .map(([domain, tools]) => `${domain}: ${tools.join(', ')}`)
+        .join('\n');
 
-LOCKED FUNDAMENTALS (must be included first):
-${LOCKED_FUNDAMENTALS.map((f, i) => `${i + 1}. ${f}`).join('\n')}
+      // Build fundamentals list
+      const fundamentalsList = fundamentals && fundamentals.length > 0
+        ? fundamentals.map((f, i) => `${i + 1}. ${f}`).join('\n')
+        : '1. Programming Basics\n2. Problem Solving\n3. Version Control';
+
+      const prompt = `Create a comprehensive learning roadmap for: "${careerName}"
+
+CORE FUNDAMENTALS (must be included first):
+${fundamentalsList}
 
 SELECTED TECHNOLOGIES:
 ${toolsDesc}
@@ -135,9 +232,10 @@ Generate a structured roadmap with domains and topics. Each domain should have:
 - name: display name
 - locked: true only for fundamentals domain
 - topics: array of learning topics with:
+  - id: unique identifier for topic (e.g., "fundamentals-1", "python-basics")
   - name: topic name
   - description: brief description (1 sentence)
-  - prerequisites: array of topic names that must be learned first
+  - prerequisites: array of topic IDs that must be learned first
   - estimatedHours: estimated learning time
 
 Return ONLY a JSON object in this exact format:
@@ -146,20 +244,21 @@ Return ONLY a JSON object in this exact format:
   "domains": [
     {
       "id": "fundamentals",
-      "name": "Programming Fundamentals",
+      "name": "Core Fundamentals",
       "locked": true,
       "topics": [
         {
-          "name": "HTML & CSS",
-          "description": "Learn to structure and style web pages",
+          "id": "fundamentals-1",
+          "name": "Programming Basics",
+          "description": "Learn fundamental programming concepts",
           "prerequisites": [],
           "estimatedHours": 40
         }
       ]
     },
     {
-      "id": "frontend-development",
-      "name": "Frontend Development",
+      "id": "domain-name",
+      "name": "Domain Name",
       "locked": false,
       "topics": [...]
     }
@@ -167,42 +266,78 @@ Return ONLY a JSON object in this exact format:
   "totalEstimatedHours": 500
 }
 
-Create 4-6 domains total. Ensure prerequisites reference actual topic names.`;
+Create 4-6 domains total. Ensure prerequisites reference actual topic IDs.`;
 
-    const systemPrompt = 'You are a curriculum architect. Create detailed, logical learning paths. Respond ONLY with valid JSON. No markdown, no extra text.';
+      const systemPrompt = 'You are a curriculum architect. Create detailed, logical learning paths. Respond ONLY with valid JSON. No markdown, no extra text.';
 
-    let roadmapData;
-    try {
-      const llmResponse = await callRoadmapLLM(prompt, { systemPrompt, temperature: 0.7, maxTokens: 4000 });
-      roadmapData = parseJSONResponse(llmResponse);
+      let roadmapData;
+      try {
+        const llmResponse = await callRoadmapLLM(prompt, { systemPrompt, temperature: 0.7, maxTokens: 4000 });
+        roadmapData = parseJSONResponse(llmResponse);
 
-      // Validate structure
-      if (!roadmapData.domains || !Array.isArray(roadmapData.domains)) {
-        throw new Error('Invalid roadmap structure');
+        // Validate structure
+        if (!roadmapData.domains || !Array.isArray(roadmapData.domains)) {
+          throw new Error('Invalid roadmap structure');
+        }
+
+      } catch (llmError) {
+        console.warn('⚠️ [Roadmap] LLM failed, using template:', llmError.message);
+        roadmapData = createFallbackRoadmap(careerName, selectedTools, fundamentals);
       }
 
-    } catch (llmError) {
-      console.warn('⚠️ [Roadmap] LLM failed, using template:', llmError.message);
-      // Fallback template
-      roadmapData = createFallbackRoadmap(careerName, selectedTools);
+      // Save the Shared Blueprint
+      blueprint = await CareerRoadmap.create({
+        requestHash,
+        careerName: careerName.trim(),
+        selectedTools,
+        roadmapData,
+        generatedByUserId: userId,
+        usageCount: 1
+      });
+
+      console.log(`💾 [Blueprint] Created: ${blueprint.careerName} (${requestHash.substring(0, 8)})`);
+    } else {
+      // --- CACHE HIT ---
+      console.log(`⚡ [Blueprint Cache Hit] ${blueprint.careerName} (used ${blueprint.usageCount} times)`);
+      
+      // Increment usage counter
+      await CareerRoadmap.updateOne(
+        { requestHash }, 
+        { $inc: { usageCount: 1 } }
+      );
     }
 
-    // Save to database
-    const roadmap = new CareerRoadmap({
-      userId,
-      careerName: careerName.trim(),
-      selectedTools,
-      roadmapData,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    });
+    // 3. ENROLLMENT: Link User to Blueprint
+    let enrollment = await CareerRoadmapEnrollment.findOne({ userId, roadmapHash: requestHash });
 
-    await roadmap.save();
-    console.log('💾 [Roadmap] Saved to database');
+    if (!enrollment) {
+      enrollment = await CareerRoadmapEnrollment.create({
+        userId,
+        roadmapHash: requestHash,
+        careerName: blueprint.careerName,
+        status: 'active',
+        progress: 0,
+        completedTopicIds: []
+      });
+      
+      console.log(`📝 [Enrollment] User ${userId.substring(0, 8)}... enrolled in ${blueprint.careerName}`);
+    } else {
+      console.log(`✅ [Already Enrolled] User ${userId.substring(0, 8)}... - Progress: ${enrollment.progress}%`);
+    }
 
+    // 4. Return Combined Data
     res.json({
       success: true,
-      roadmap: roadmapData
+      data: {
+        enrollmentId: enrollment._id,
+        status: enrollment.status,
+        progress: enrollment.progress,
+        completedTopics: enrollment.completedTopicIds,
+        startedAt: enrollment.startedAt,
+        lastAccessedAt: enrollment.lastAccessedAt,
+        roadmap: blueprint.roadmapData, // The actual content
+        isNewBlueprint: !blueprint.usageCount || blueprint.usageCount === 1
+      }
     });
 
   } catch (error) {
@@ -216,33 +351,51 @@ Create 4-6 domains total. Ensure prerequisites reference actual topic names.`;
 
 /**
  * GET /api/roadmap/user
- * Get user's most recent roadmap
+ * Get user's most recent enrollment with roadmap content
  */
 exports.getUserRoadmap = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
     console.log('User ID:', userId);
     
-
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const roadmap = await CareerRoadmap.findOne({ userId })
-      .sort({ createdAt: -1 })
+    // Find most recent active enrollment
+    const enrollment = await CareerRoadmapEnrollment.findOne({ 
+      userId,
+      status: 'active'
+    })
+      .sort({ lastAccessedAt: -1 })
       .limit(1);
 
-    if (!roadmap) {
+    if (!enrollment) {
       return res.json({ success: true, roadmap: null });
+    }
+
+    // Fetch the blueprint
+    const blueprint = await CareerRoadmap.findOne({ 
+      requestHash: enrollment.roadmapHash 
+    });
+
+    if (!blueprint) {
+      console.error(`❌ Blueprint not found for hash: ${enrollment.roadmapHash}`);
+      return res.status(404).json({ error: 'Roadmap blueprint not found' });
     }
 
     res.json({
       success: true,
       roadmap: {
-        careerName: roadmap.careerName,
-        selectedTools: roadmap.selectedTools,
-        roadmapData: roadmap.roadmapData,
-        createdAt: roadmap.createdAt
+        enrollmentId: enrollment._id,
+        careerName: enrollment.careerName,
+        status: enrollment.status,
+        progress: enrollment.progress,
+        completedTopics: enrollment.completedTopicIds,
+        roadmapData: blueprint.roadmapData,
+        selectedTools: blueprint.selectedTools,
+        startedAt: enrollment.startedAt,
+        lastAccessedAt: enrollment.lastAccessedAt
       }
     });
 
@@ -257,7 +410,7 @@ exports.getUserRoadmap = async (req, res) => {
 
 /**
  * GET /api/roadmap/user/all
- * Get all roadmaps for the user
+ * Get all enrollments for the user with blueprint data
  */
 exports.getAllUserRoadmaps = async (req, res) => {
   try {
@@ -267,13 +420,45 @@ exports.getAllUserRoadmaps = async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const roadmaps = await CareerRoadmap.find({ userId })
-      .sort({ createdAt: -1 })
-      .select('careerName selectedTools roadmapData createdAt updatedAt');
+    // Get all enrollments
+    const enrollments = await CareerRoadmapEnrollment.find({ userId })
+      .sort({ lastAccessedAt: -1 })
+      .select('roadmapHash careerName status progress completedTopicIds startedAt lastAccessedAt completedAt');
+
+    // Fetch blueprints for each enrollment
+    const roadmaps = await Promise.all(
+      enrollments.map(async (enrollment) => {
+        const blueprint = await CareerRoadmap.findOne({ 
+          requestHash: enrollment.roadmapHash 
+        }).select('selectedTools roadmapData usageCount');
+
+        if (!blueprint) {
+          console.warn(`⚠️ Blueprint missing for enrollment ${enrollment._id}`);
+          return null;
+        }
+
+        return {
+          enrollmentId: enrollment._id,
+          careerName: enrollment.careerName,
+          selectedTools: blueprint.selectedTools,
+          roadmapData: blueprint.roadmapData,
+          status: enrollment.status,
+          progress: enrollment.progress,
+          completedTopics: enrollment.completedTopicIds,
+          startedAt: enrollment.startedAt,
+          lastAccessedAt: enrollment.lastAccessedAt,
+          completedAt: enrollment.completedAt,
+          usedBy: blueprint.usageCount // Show popularity
+        };
+      })
+    );
+
+    // Filter out null entries (missing blueprints)
+    const validRoadmaps = roadmaps.filter(r => r !== null);
 
     res.json({
       success: true,
-      roadmaps
+      roadmaps: validRoadmaps
     });
 
   } catch (error) {
@@ -287,35 +472,37 @@ exports.getAllUserRoadmaps = async (req, res) => {
 
 /**
  * DELETE /api/roadmap/:id
- * Delete a specific roadmap
+ * Delete a user's enrollment (not the blueprint)
  */
 exports.deleteRoadmap = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
-    const { id } = req.params;
+    const { id } = req.params; // This is enrollmentId
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const roadmap = await CareerRoadmap.findOne({ _id: id, userId });
+    // Find the enrollment
+    const enrollment = await CareerRoadmapEnrollment.findOne({ _id: id, userId });
 
-    if (!roadmap) {
-      return res.status(404).json({ error: 'Roadmap not found' });
+    if (!enrollment) {
+      return res.status(404).json({ error: 'Enrollment not found' });
     }
 
-    await CareerRoadmap.deleteOne({ _id: id, userId });
-    console.log(`🗑️ [Roadmap] Deleted roadmap ${id}`);
+    // Delete the enrollment (blueprint remains for other users)
+    await CareerRoadmapEnrollment.deleteOne({ _id: id, userId });
+    console.log(`🗑️ [Enrollment] Deleted enrollment ${id} for user ${userId.substring(0, 8)}`);
 
     res.json({
       success: true,
-      message: 'Roadmap deleted successfully'
+      message: 'Enrollment deleted successfully'
     });
 
   } catch (error) {
     console.error('❌ [Roadmap] Delete error:', error);
     res.status(500).json({ 
-      error: 'Failed to delete roadmap',
+      error: 'Failed to delete enrollment',
       details: error.message 
     });
   }
@@ -323,66 +510,47 @@ exports.deleteRoadmap = async (req, res) => {
 
 /**
  * Create fallback roadmap when LLM fails
+ * Now supports dynamic fundamentals with topic IDs
  */
-function createFallbackRoadmap(careerName, selectedTools) {
+function createFallbackRoadmap(careerName, selectedTools, fundamentals = []) {
+  // Use provided fundamentals or defaults
+  const coreFundamentals = fundamentals && fundamentals.length > 0
+    ? fundamentals
+    : ['Programming Basics', 'Problem Solving', 'Version Control'];
+
   const domains = [
     {
       id: 'fundamentals',
-      name: 'Programming Fundamentals',
+      name: 'Core Fundamentals',
       locked: true,
-      topics: LOCKED_FUNDAMENTALS.map((name, i) => ({
+      topics: coreFundamentals.map((name, i) => ({
+        id: `fundamentals-${i + 1}`,
         name,
         description: `Master ${name.toLowerCase()} skills`,
-        prerequisites: i === 0 ? [] : [LOCKED_FUNDAMENTALS[i - 1]],
+        prerequisites: i === 0 ? [] : [`fundamentals-${i}`],
         estimatedHours: 40
       }))
     }
   ];
 
-  // Add frontend domain if tools selected
-  if (selectedTools.frontend && selectedTools.frontend.length > 0) {
-    domains.push({
-      id: 'frontend',
-      name: 'Frontend Development',
-      locked: false,
-      topics: selectedTools.frontend.map(tool => ({
-        name: tool,
-        description: `Learn ${tool} for building user interfaces`,
-        prerequisites: ['JavaScript Fundamentals'],
-        estimatedHours: 60
-      }))
-    });
-  }
-
-  // Add backend domain if tools selected
-  if (selectedTools.backend && selectedTools.backend.length > 0) {
-    domains.push({
-      id: 'backend',
-      name: 'Backend Development',
-      locked: false,
-      topics: selectedTools.backend.map(tool => ({
-        name: tool,
-        description: `Master ${tool} for server-side development`,
-        prerequisites: ['JavaScript Fundamentals'],
-        estimatedHours: 80
-      }))
-    });
-  }
-
-  // Add database domain if tools selected
-  if (selectedTools.database && selectedTools.database.length > 0) {
-    domains.push({
-      id: 'database',
-      name: 'Database Management',
-      locked: false,
-      topics: selectedTools.database.map(tool => ({
-        name: tool,
-        description: `Work with ${tool} database`,
-        prerequisites: selectedTools.backend ? [selectedTools.backend[0]] : [],
-        estimatedHours: 50
-      }))
-    });
-  }
+  // Dynamically add domains based on selectedTools keys
+  Object.entries(selectedTools).forEach(([domainKey, tools]) => {
+    if (tools && tools.length > 0) {
+      const domainId = domainKey.toLowerCase().replace(/\s+/g, '-');
+      domains.push({
+        id: domainId,
+        name: domainKey.charAt(0).toUpperCase() + domainKey.slice(1),
+        locked: false,
+        topics: tools.map((tool, i) => ({
+          id: `${domainId}-${i + 1}`,
+          name: tool,
+          description: `Learn ${tool} for ${domainKey} development`,
+          prerequisites: coreFundamentals.length > 0 ? ['fundamentals-1'] : [],
+          estimatedHours: 60
+        }))
+      });
+    }
+  });
 
   const totalHours = domains.reduce((sum, domain) => 
     sum + domain.topics.reduce((s, t) => s + t.estimatedHours, 0), 0
