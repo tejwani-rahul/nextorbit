@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
+import AmbiguousSelection from './AmbiguousSelection';
 
 /**
  * Career Roadmap Builder Component
@@ -36,6 +37,7 @@ const CareerRoadmapBuilder = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
 
   // Check if roadmap data was passed from CareerRoadmapsList
   useEffect(() => {
@@ -56,10 +58,13 @@ const CareerRoadmapBuilder = () => {
   /**
    * Step 1: Analyze career with LLM
    */
-  const handleAnalyzeCareer = async (e) => {
-    e.preventDefault();
+  const handleAnalyzeCareer = async (e, selectedCareer = null) => {
+    if (e) e.preventDefault();
     
-    if (!careerName.trim()) {
+    // Use selectedCareer if provided (from disambiguation), otherwise use careerName state
+    const queryName = selectedCareer || careerName.trim();
+    
+    if (!queryName) {
       setError('Please enter a career name');
       return;
     }
@@ -68,9 +73,29 @@ const CareerRoadmapBuilder = () => {
     setError(null);
 
     try {
-      const response = await axios.post('/roadmap/analyze', {
-        careerName: careerName.trim()
-      });
+      const requestBody = { careerName: queryName };
+      
+      // If user selected from ambiguous matches, include it for direct lookup
+      // This flag tells backend to skip semantic search and fetch by canonicalName
+      if (selectedCareer) {
+        console.log('📌 [API] Sending selectedCareer for direct lookup:', selectedCareer);
+        requestBody.selectedCareer = selectedCareer;
+      }
+
+      console.log('📤 [API] Request body:', JSON.stringify(requestBody));
+      const response = await axios.post('/roadmap/analyze', requestBody);
+
+      // Check if response indicates ambiguous matches
+      if (response.data.needsConfirmation && response.data.ambiguous) {
+        console.log('🤔 Ambiguous matches found:', response.data.ambiguous.matches);
+        setAmbiguousMatches({
+          original: response.data.ambiguous.original,
+          matches: response.data.ambiguous.matches,
+          message: response.data.message
+        });
+        setIsAnalyzing(false);
+        return; // Exit early - don't process data object
+      }
 
       // Extract the nested data object from new backend structure
       const analysisData = response.data.data;
@@ -86,6 +111,9 @@ const CareerRoadmapBuilder = () => {
       // Pre-select suggested tools from the new dynamic structure
       setSelectedTools(analysisData.suggestedTools || {});
 
+      // Clear ambiguous matches if any
+      setAmbiguousMatches(null);
+
       setCurrentStep(2);
     } catch (err) {
       console.error('Analyze error:', err);
@@ -93,6 +121,32 @@ const CareerRoadmapBuilder = () => {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  /**
+   * Handle career selection from ambiguous matches
+   * Critical: Pass the canonicalName directly to break the ambiguity loop
+   */
+  const handleCareerSelection = (canonicalName) => {
+    console.log('🎯 [Selection] User selected canonical name:', canonicalName);
+    console.log('🔄 [Selection] Re-analyzing with explicit career name...');
+    
+    // Update the career name state to the selected canonical name
+    setCareerName(canonicalName);
+    
+    // Clear ambiguous state
+    setAmbiguousMatches(null);
+    
+    // Re-trigger analysis with the canonical name as selectedCareer
+    // This bypasses semantic search and does direct lookup in backend
+    handleAnalyzeCareer(null, canonicalName);
+  };
+
+  /**
+   * Cancel disambiguation and go back
+   */
+  const handleCancelDisambiguation = () => {
+    setAmbiguousMatches(null);
   };
 
   /**
@@ -220,6 +274,7 @@ const CareerRoadmapBuilder = () => {
           )}
         </button>
       </form>
+
     </div>
   );
 
@@ -557,46 +612,65 @@ const CareerRoadmapBuilder = () => {
         {/* Progress Indicator */}
         {currentStep < 4 && (
           <div className="max-w-3xl mx-auto mb-8">
-          <div className="flex items-center justify-between">
-            {[1, 2, 3].map((step) => (
-              <div key={step} className="flex-1 flex items-center">
-                <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-all ${
-                    step < currentStep
-                      ? 'bg-green-500 text-white'
-                      : step === currentStep
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-gray-200 text-gray-600'
-                  }`}
-                >
-                  {step < currentStep ? <CheckCircle className="w-6 h-6" /> : step}
-                </div>
-                {step < 3 && (
+            {/* Step circles and lines */}
+            <div className="flex items-center justify-center mb-2">
+              {[1, 2, 3].map((step, index) => (
+                <div key={step} className="flex items-center">
                   <div
-                    className={`flex-1 h-1 mx-2 transition-all ${
-                      step < currentStep ? 'bg-green-500' : 'bg-gray-200'
+                    className={`w-12 h-12 rounded-full flex items-center justify-center font-bold transition-all ${
+                      step < currentStep
+                        ? 'bg-green-500 text-white'
+                        : step === currentStep
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-gray-200 text-gray-600'
                     }`}
-                  />
-                )}
-              </div>
-            ))}
+                  >
+                    {step < currentStep ? <CheckCircle className="w-6 h-6" /> : step}
+                  </div>
+                  {index < 2 && (
+                    <div
+                      className={`w-40 h-1 mx-4 transition-all ${
+                        step < currentStep ? 'bg-green-500' : 'bg-gray-200'
+                      }`}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            
+            {/* Step labels - aligned with circles */}
+            <div className="flex items-center justify-center">
+              {[
+                { step: 1, label: 'Enter Career' },
+                { step: 2, label: 'Configure' },
+                { step: 3, label: 'Preview' }
+              ].map((item, index) => (
+                <div key={item.step} className="flex items-center">
+                  <div className="w-12 flex justify-center">
+                    <span className={`text-sm whitespace-nowrap ${
+                      currentStep === item.step ? 'text-indigo-600 font-semibold' : 'text-gray-600'
+                    }`}>
+                      {item.label}
+                    </span>
+                  </div>
+                  {index < 2 && <div className="w-40 mx-4" />}
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="flex justify-between mt-2 text-sm">
-            <span className={currentStep === 1 ? 'text-indigo-600 font-semibold' : 'text-gray-600'}>
-              Enter Career
-            </span>
-            <span className={currentStep === 2 ? 'text-indigo-600 font-semibold' : 'text-gray-600'}>
-              Configure
-            </span>
-            <span className={currentStep === 3 ? 'text-indigo-600 font-semibold' : 'text-gray-600'}>
-              Preview
-            </span>
-          </div>
-        </div>
-      )}
+        )}
 
         {/* Step Content */}
-        {currentStep === 1 && renderStep1()}
+        {currentStep === 1 && !ambiguousMatches && renderStep1()}
+        {currentStep === 1 && ambiguousMatches && (
+          <AmbiguousSelection
+            matches={ambiguousMatches.matches}
+            originalQuery={careerName}
+            message={ambiguousMatches.message}
+            onSelect={handleCareerSelection}
+            onCancel={handleCancelDisambiguation}
+          />
+        )}
         {currentStep === 2 && renderStep2()}
         {currentStep === 3 && renderStep3()}
         {currentStep === 4 && renderStep4()}

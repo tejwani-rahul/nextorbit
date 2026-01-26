@@ -13,7 +13,27 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
     unique: true
   }, // Correct spelling: "Data Science", "Full Stack Developer"
   
+  // SEMANTIC SEARCH: Aliases for exact matching (Layer 1)
+  aliases: {
+    type: [String],
+    default: [],
+    index: true
+  }, // Normalized variations: ["data scientist", "ml engineer", "react developer"]
+  
   searchTags: [String], // Alternative names/spellings: ["data scientist", "ai engineer", "ml engineer"]
+  
+  // SEMANTIC SEARCH: Vector embeddings for semantic similarity (Layer 3)
+  intentVector: {
+    type: [Number],
+    default: null
+  }, // 384-dimensional embedding from sentence-transformers/all-MiniLM-L6-v2
+  
+  // Lifecycle management
+  status: {
+    type: String,
+    enum: ['active', 'pending', 'archived'],
+    default: 'active'
+  },
   
   fundamentals: [String], // Core prerequisites: ["Math", "Statistics", "Python Basics"]
   
@@ -54,7 +74,10 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
 });
 
 // Text index for basic search
-careerRoadmapConfigurationSchema.index({ canonicalName: 'text', searchTags: 'text' });
+careerRoadmapConfigurationSchema.index({ canonicalName: 'text', searchTags: 'text', aliases: 'text' });
+
+// Index for vector search (created separately in MongoDB Atlas)
+// Vector index name: 'career_vector_index' on field 'intentVector'
 
 // Update timestamp on save
 careerRoadmapConfigurationSchema.pre('save', function(next) {

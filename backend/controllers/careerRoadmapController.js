@@ -3,7 +3,9 @@ const CareerRoadmap = require('../models/CareerRoadmap');
 const CareerRoadmapEnrollment = require('../models/CareerRoadmapEnrollment');
 const CareerRoadmapConfiguration = require('../models/CareerRoadmapConfiguration');
 const { callRoadmapLLM, parseJSONResponse } = require('../services/roadmapLLMService');
-const { findCareerInCache, generateSearchTags } = require('../utils/stringSimilarity');
+const { generateSearchTags } = require('../utils/stringSimilarity');
+const { semanticCareerSearch, getCareerByName } = require('../services/semanticSearchService');
+const { generateEmbedding } = require('../utils/embeddingService');
 
 /**
  * Career Roadmap Controller
@@ -39,17 +41,23 @@ const generateRoadmapHash = (careerName, selectedTools) => {
 
 /**
  * POST /api/roadmap/analyze
- * Analyze career with TWO-TIER CACHING and AUTO-CORRECTION
+ * Analyze career with SEMANTIC SEARCH (3-Layer Matching)
  * 
- * Tier 1 Cache: CareerRoadmapConfiguration (Persistent)
- * - First user: "Data Science" -> LLM Analysis (7s) -> Cache saved
- * - Second user: "Data Sciecne" (typo) -> Fuzzy match -> Return cached (0.2s)
+ * NEW: Uses MongoDB Atlas Vector Search for true semantic understanding
  * 
- * This dramatically reduces cost and improves UX
+ * Flow:
+ * 1. Layer 1: Exact alias match (0ms) - Instant return
+ * 2. Layer 2: Generate embedding (50ms) - Convert to vector
+ * 3. Layer 3: Vector search (100ms) - Semantic similarity
+ * 
+ * Decision Gates:
+ * - Score > 0.90: AUTO-ACCEPT (strong match)
+ * - Score > 0.75: AMBIGUOUS (show options)
+ * - Score < 0.75: NO MATCH (generate new)
  */
 exports.analyzeCareer = async (req, res) => {
   try {
-    const { careerName } = req.body;
+    const { careerName, acceptSuggestion, selectedCareer } = req.body;
 
     if (!careerName || !careerName.trim()) {
       return res.status(400).json({ error: 'Career name is required' });
@@ -57,33 +65,107 @@ exports.analyzeCareer = async (req, res) => {
 
     console.log(`🔍 [Analyze] Received request for: "${careerName}"`);
 
-    // FAST PATH: Check cache with fuzzy matching (handles typos)
-    const cachedConfig = await findCareerInCache(careerName);
-    
-    if (cachedConfig) {
-      console.log(`⚡ [Cache Hit] Serving from Tier 1 cache: ${cachedConfig.canonicalName}`);
+    // If user manually selected from ambiguous results
+    if (selectedCareer) {
+      console.log(`✅ [Manual Selection] User chose: "${selectedCareer}"`);
+      const career = await getCareerByName(selectedCareer);
       
-      // Debug: Log what's being sent
-      const responseData = {
-        correctedName: cachedConfig.canonicalName,
-        fundamentals: cachedConfig.fundamentals || [],
-        domains: cachedConfig.domains || {},
-        dependencies: cachedConfig.dependencies || {},
-        suggestedTools: cachedConfig.suggestedTools || {},
-        reasoning: cachedConfig.reasoning || '',
-        isCached: true
-      };
+      if (career) {
+        await CareerRoadmapConfiguration.updateOne(
+          { _id: career._id },
+          { $inc: { usageCount: 1 } }
+        );
+
+        return res.json({
+          success: true,
+          data: {
+            correctedName: career.canonicalName,
+            fundamentals: career.fundamentals || [],
+            domains: career.domains || {},
+            dependencies: career.dependencies || {},
+            suggestedTools: career.suggestedTools || {},
+            reasoning: career.reasoning || '',
+            isCached: true,
+            matchType: 'manual'
+          }
+        });
+      }
+    }
+
+    // SEMANTIC SEARCH: Use 3-layer matching
+    const searchResult = await semanticCareerSearch(careerName);
+
+    // CASE A: EXACT MATCH (Layer 1 - Alias)
+    if (searchResult.status === 'EXACT') {
+      console.log(`✅ [Exact Match] Found via alias: "${searchResult.data.canonicalName}"`);
       
-      console.log('📤 [Response]:', JSON.stringify(responseData, null, 2));
-      
+      await CareerRoadmapConfiguration.updateOne(
+        { _id: searchResult.data._id },
+        { $inc: { usageCount: 1 } }
+      );
+
       return res.json({
         success: true,
-        data: responseData
+        data: {
+          correctedName: searchResult.data.canonicalName,
+          fundamentals: searchResult.data.fundamentals || [],
+          domains: searchResult.data.domains || {},
+          dependencies: searchResult.data.dependencies || {},
+          suggestedTools: searchResult.data.suggestedTools || {},
+          reasoning: searchResult.data.reasoning || '',
+          isCached: true,
+          matchType: 'exact'
+        }
       });
     }
 
-    // SLOW PATH: LLM Analysis (Only runs once per unique career)
-    console.log(`🤖 [Cache Miss] Analyzing NEW career with LLM: "${careerName}"`);
+    // CASE B: STRONG SEMANTIC MATCH (Layer 3 - Vector Search)
+    if (searchResult.status === 'MATCH') {
+      console.log(`✅ [Semantic Match] "${careerName}" -> "${searchResult.data.canonicalName}" (score: ${searchResult.score.toFixed(3)})`);
+      
+      await CareerRoadmapConfiguration.updateOne(
+        { _id: searchResult.data._id },
+        { $inc: { usageCount: 1 } }
+      );
+
+      return res.json({
+        success: true,
+        data: {
+          correctedName: searchResult.data.canonicalName,
+          fundamentals: searchResult.data.fundamentals || [],
+          domains: searchResult.data.domains || {},
+          dependencies: searchResult.data.dependencies || {},
+          suggestedTools: searchResult.data.suggestedTools || {},
+          reasoning: searchResult.data.reasoning || '',
+          isCached: true,
+          matchType: 'semantic',
+          score: searchResult.score
+        }
+      });
+    }
+
+    // CASE C: AMBIGUOUS (Multiple good matches)
+    if (searchResult.status === 'AMBIGUOUS') {
+      console.log(`🤔 [Ambiguous] Found ${searchResult.matches.length} potential matches`);
+      
+      return res.json({
+        success: true,
+        needsConfirmation: true,
+        ambiguous: {
+          original: careerName,
+          matches: searchResult.matches.map(m => ({
+            name: m.canonicalName,
+            score: m.score,
+            fundamentals: m.fundamentals?.slice(0, 3),
+            reasoning: m.reasoning
+          })),
+          message: searchResult.message
+        }
+      });
+    }
+
+    // CASE D: NO MATCH (Generate new with LLM)
+    console.log(`🤖 [No Match] Generating new career with LLM: "${careerName}"`);
 
     const prompt = `Act as a Senior Career Architect. Analyze the career path: "${careerName}".
 
@@ -117,7 +199,7 @@ Return strict JSON:
 
     const llmResponse = await callRoadmapLLM(prompt, { 
       systemPrompt, 
-      temperature: 0.2 // Lower temp for consistent structural output + spelling correction
+      temperature: 0.2
     });
     
     const analysis = parseJSONResponse(llmResponse);
@@ -129,13 +211,31 @@ Return strict JSON:
 
     console.log(`✅ [LLM] Analyzed "${careerName}" -> Corrected to: "${analysis.canonicalName}"`);
 
-    // Generate search tags for better future matching
+    // Generate aliases and embedding for the new career
+    const aliases = new Set();
+    aliases.add(analysis.canonicalName.toLowerCase());
+    aliases.add(careerName.toLowerCase().trim());
+    
+    // Generate search tags
     const searchTags = generateSearchTags(analysis.canonicalName);
+    searchTags.forEach(tag => aliases.add(tag.toLowerCase()));
 
-    // Save to Tier 1 Cache (CareerRoadmapConfiguration)
+    // Generate embedding for semantic search
+    let intentVector = null;
+    try {
+      intentVector = await generateEmbedding(analysis.canonicalName);
+      console.log(`🧠 [Embedding] Generated vector for new career (${intentVector.length}D)`);
+    } catch (embeddingError) {
+      console.warn(`⚠️ [Embedding] Failed to generate vector: ${embeddingError.message}`);
+    }
+
+    // Save to Tier 1 Cache with semantic search fields
     const newConfig = await CareerRoadmapConfiguration.create({
       canonicalName: analysis.canonicalName,
+      aliases: Array.from(aliases),
       searchTags,
+      intentVector,
+      status: 'active',
       fundamentals: analysis.fundamentals,
       domains: analysis.domains,
       dependencies: analysis.dependencies || {},
@@ -145,18 +245,20 @@ Return strict JSON:
     });
 
     console.log(`💾 [Tier 1 Cache] Saved configuration for: ${newConfig.canonicalName}`);
+    console.log(`   Aliases: ${newConfig.aliases.length}, Vector: ${intentVector ? 'Yes' : 'No'}`);
 
     // Return configuration
     res.json({
       success: true,
       data: {
-        correctedName: analysis.canonicalName, // Tell frontend the correct spelling
+        correctedName: analysis.canonicalName,
         fundamentals: analysis.fundamentals,
         domains: analysis.domains,
         dependencies: analysis.dependencies || {},
         suggestedTools: analysis.suggestedTools || {},
         reasoning: analysis.reasoning,
-        isCached: false
+        isCached: false,
+        matchType: 'new'
       }
     });
 
