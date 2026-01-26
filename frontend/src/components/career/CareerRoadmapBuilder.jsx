@@ -175,27 +175,38 @@ const CareerRoadmapBuilder = () => {
 
   /**
    * Step 4: Generate roadmap with LLM
+   * New flow: Create blueprint, then enroll user
    */
   const handleGenerateRoadmap = async () => {
     setIsGenerating(true);
     setError(null);
 
     try {
-      const response = await axios.post('/roadmap/generate', {
+      // Step 1: Create or fetch blueprint
+      const blueprintResponse = await axios.post('/roadmap/blueprint', {
         careerName: careerName.trim(),
         selectedTools,
         fundamentals: configuration.fundamentals || []
       });
 
-      // New response structure: data.data.roadmap (blueprint content)
-      const enrollmentData = response.data.data;
+      const blueprintData = blueprintResponse.data.blueprint;
+      
+      // Step 2: Enroll user in the blueprint
+      const enrollmentResponse = await axios.post('/roadmap/enroll', {
+        roadmapHash: blueprintData.hash,
+        careerName: careerName.trim()
+      });
+
+      const enrollmentData = enrollmentResponse.data.enrollment;
       
       // Store both enrollment info and roadmap content
       setGeneratedRoadmap({
-        ...enrollmentData.roadmap, // The blueprint content
+        ...enrollmentData.roadmapData, // The blueprint content
         enrollmentId: enrollmentData.enrollmentId,
         progress: enrollmentData.progress,
-        status: enrollmentData.status
+        status: enrollmentData.status,
+        hash: blueprintData.hash,
+        isNewBlueprint: blueprintData.isNew
       });
       
       setCurrentStep(4);
