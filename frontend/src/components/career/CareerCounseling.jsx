@@ -205,19 +205,19 @@ const CareerCounseling = () => {
       <button
         onClick={handleNewChat}
         disabled={loading}
-        className="p-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:shadow-lg transition-all disabled:opacity-50"
+        className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all disabled:opacity-50 shadow-sm"
         aria-label="New Chat"
       >
         <Plus className="w-4 h-4" />
       </button>
       <button
         onClick={() => setShowHistoryDropdown(!showHistoryDropdown)}
-        className="relative p-2 bg-white border border-gray-200 text-gray-700 rounded-lg hover:border-blue-400 transition-all"
+        className="relative p-2 bg-white border border-slate-200 text-gray-700 rounded-lg hover:border-slate-300 transition-all"
         aria-label="Chat History"
       >
         <MessageSquare className="w-4 h-4" />
         {allChats.length > 0 && (
-          <span className="absolute -top-1 -right-1 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-sm">
             {allChats.length}
           </span>
         )}
@@ -226,7 +226,7 @@ const CareerCounseling = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-purple-50/20 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       
       {/* MODIFIED: Pass mobileActions prop */}
       <DashboardNavbar mobileTitle="Career Counseling" mobileActions={mobileActions} />
@@ -235,11 +235,11 @@ const CareerCounseling = () => {
       <main className="flex-1 flex flex-col h-[100dvh] overflow-hidden pt-[60px] lg:pt-0 relative">
         
         {/* MODIFIED: Hidden on mobile with lg:flex */}
-        <div className="hidden lg:flex flex-shrink-0 sticky top-0 z-30 bg-white/80 backdrop-blur-lg border-b border-slate-200 px-6 py-4">
+        <div className="hidden lg:flex flex-shrink-0 sticky top-0 z-30 bg-white border-b border-slate-200 px-6 py-4">
           <div className="max-w-auto mx-auto flex items-center justify-between w-full">
             
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 flex items-center justify-center shadow-lg">
+              <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center shadow-sm">
                 <Sparkles className="w-6 h-6 text-white" />
               </div>
               <div>
@@ -252,7 +252,7 @@ const CareerCounseling = () => {
               <button
                 onClick={handleNewChat}
                 disabled={loading}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-medium hover:shadow-lg hover:scale-105 transition-all flex items-center gap-2 disabled:opacity-50 text-sm"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2 disabled:opacity-50 text-sm shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 New Chat
@@ -261,12 +261,12 @@ const CareerCounseling = () => {
               <div className="relative">
                 <button
                   onClick={() => setShowHistoryDropdown(!showHistoryDropdown)}
-                  className="relative px-4 py-2 bg-white border-2 border-gray-200 text-gray-700 rounded-xl font-medium hover:border-blue-400 hover:shadow-lg transition-all flex items-center gap-2 text-sm"
+                  className="relative px-4 py-2 bg-white border border-slate-200 text-gray-700 rounded-lg font-medium hover:border-slate-300 hover:shadow-sm transition-all duration-200 flex items-center gap-2 text-sm"
                 >
                   <MessageSquare className="w-4 h-4" />
                   History
                   {allChats.length > 0 && (
-                    <span className="absolute -top-2 -right-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg">
+                    <span className="absolute -top-2 -right-2 bg-blue-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-sm">
                       {allChats.length}
                     </span>
                   )}
@@ -283,13 +283,13 @@ const CareerCounseling = () => {
               className="absolute inset-0 bg-black/20 backdrop-blur-sm"
               onClick={() => setShowHistoryDropdown(false)}
             />
-            <div className="absolute right-4 top-16 lg:right-6 lg:top-20 w-80 lg:w-96 max-h-[600px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50">
-              <div className="p-4 border-b border-slate-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-t-2xl">
+            <div className="absolute right-4 top-16 lg:right-6 lg:top-20 w-80 lg:w-96 max-h-[600px] bg-white rounded-xl shadow-lg border border-slate-200 z-50">
+              <div className="p-4 border-b border-slate-200 bg-white rounded-t-xl">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-bold text-gray-900">Chat History</h3>
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-lg font-semibold text-gray-900">Chat History</h3>
                     {allChats.length > 0 && (
-                      <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded-full">
+                      <span className="bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1 rounded-full">
                         {allChats.length}
                       </span>
                     )}
@@ -323,26 +323,26 @@ const CareerCounseling = () => {
                       <div
                         key={chat.chatId}
                         onClick={() => handleSelectChat(chat.chatId)}
-                        className={`relative group p-3 rounded-xl cursor-pointer transition-all hover:translate-x-0.5 ${
+                        className={`relative group p-3.5 rounded-lg cursor-pointer transition-all duration-200 ${
                           urlChatId === chat.chatId
-                            ? 'bg-gradient-to-r from-blue-50 to-purple-50 border-2 border-blue-300 shadow-md'
-                            : 'bg-gray-50 hover:bg-gray-100 border-2 border-transparent hover:border-blue-200'
+                            ? 'bg-blue-50 border border-blue-300 shadow-sm'
+                            : 'bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         {urlChatId === chat.chatId && (
-                          <div className="absolute left-0 top-3 h-8 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
+                          <div className="absolute left-0 top-3 h-8 w-1 rounded-full bg-blue-600" />
                         )}
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900 line-clamp-2 mb-1">
+                            <p className="text-sm font-semibold text-gray-900 line-clamp-2 mb-1.5">
                               {chat.lastMessage}
                             </p>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-gray-500">
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-gray-500">
                                 {formatTimestamp(chat.lastMessageTime)}
                               </span>
-                              <span className="text-xs text-gray-400">•</span>
-                              <span className="text-xs text-gray-500 flex items-center gap-1">
+                              <span className="text-gray-300">•</span>
+                              <span className="text-gray-500 flex items-center gap-0.5">
                                 <MessageSquare className="w-3 h-3" />
                                 {chat.messageCount}
                               </span>
@@ -350,7 +350,7 @@ const CareerCounseling = () => {
                           </div>
                           <button
                             onClick={(e) => handleDeleteChat(chat.chatId, e)}
-                            className="flex-shrink-0 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-100 transition-all"
+                            className="flex-shrink-0 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 transition-all duration-200"
                             title="Delete conversation"
                           >
                             <Trash2 className="w-4 h-4 text-red-600" />
@@ -380,51 +380,49 @@ const CareerCounseling = () => {
           >
             {messages.length === 0 && !isStreaming && (
               <div className="flex flex-col items-center justify-center h-full px-4 py-20">
-                <div className="relative mb-8">
-                  <div className="absolute inset-0 bg-gradient-to-br from-blue-400 to-purple-600 rounded-3xl blur-xl opacity-30 animate-pulse"></div>
-                  <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 flex items-center justify-center shadow-2xl">
+                <div className="mb-8">
+                  <div className="w-20 h-20 rounded-2xl bg-blue-600 flex items-center justify-center shadow-md">
                     <Sparkles className="w-10 h-10 text-white" />
                   </div>
                 </div>
-                <p className="text-xs uppercase tracking-[0.4em] text-gray-500 mb-3">AI Assistant</p>
-                <h2 className="text-3xl font-bold text-gray-900 mb-3">Career Counseling</h2>
-                <p className="text-gray-600 text-center max-w-md mb-10 leading-relaxed">
+                <h2 className="text-3xl font-bold text-gray-900 mb-2">Career Guidance</h2>
+                <p className="text-gray-600 text-center max-w-md mb-10 text-sm leading-relaxed">
                   Get personalized career guidance powered by Google Gemini AI.
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-2xl">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full max-w-2xl">
                   <button
                     onClick={() => setInputValue("What career paths are best for someone with tech skills?")}
-                    className="p-5 text-left bg-white/80 backdrop-blur-sm border border-slate-200 rounded-2xl hover:bg-white hover:shadow-lg hover:scale-105 transition-all group"
+                    className="p-4 text-left bg-white border border-slate-200 rounded-lg hover:border-blue-300 hover:shadow-sm hover:bg-blue-50 transition-all duration-200 group"
                   >
-                    <div className="text-sm font-semibold text-gray-900 mb-1.5 flex items-center gap-2">
-                      <span className="text-blue-600">🚀</span> Explore Career Paths
+                    <div className="text-sm font-semibold text-gray-900 mb-1.5 group-hover:text-blue-600 transition-colors duration-200">
+                      Explore Career Paths
                     </div>
-                    <div className="text-xs text-gray-600">Find the right career direction</div>
+                    <div className="text-xs text-gray-600">Find the right direction</div>
                   </button>
                   <button
                     onClick={() => setInputValue("How can I improve my resume?")}
-                    className="p-5 text-left bg-white/80 backdrop-blur-sm border border-slate-200 rounded-2xl hover:bg-white hover:shadow-lg hover:scale-105 transition-all group"
+                    className="p-4 text-left bg-white border border-slate-200 rounded-lg hover:border-blue-300 hover:shadow-sm hover:bg-blue-50 transition-all duration-200 group"
                   >
-                    <div className="text-sm font-semibold text-gray-900 mb-1.5 flex items-center gap-2">
-                      <span className="text-purple-600">📄</span> Resume Tips
+                    <div className="text-sm font-semibold text-gray-900 mb-1.5 group-hover:text-blue-600 transition-colors duration-200">
+                      Resume Tips
                     </div>
                     <div className="text-xs text-gray-600">Stand out to employers</div>
                   </button>
                   <button
                     onClick={() => setInputValue("What skills should I learn to advance in my career?")}
-                    className="p-5 text-left bg-white/80 backdrop-blur-sm border border-slate-200 rounded-2xl hover:bg-white hover:shadow-lg hover:scale-105 transition-all group"
+                    className="p-4 text-left bg-white border border-slate-200 rounded-lg hover:border-blue-300 hover:shadow-sm hover:bg-blue-50 transition-all duration-200 group"
                   >
-                    <div className="text-sm font-semibold text-gray-900 mb-1.5 flex items-center gap-2">
-                      <span className="text-green-600">💡</span> Skill Development
+                    <div className="text-sm font-semibold text-gray-900 mb-1.5 group-hover:text-blue-600 transition-colors duration-200">
+                      Skill Development
                     </div>
                     <div className="text-xs text-gray-600">Build your expertise</div>
                   </button>
                   <button
                     onClick={() => setInputValue("How do I prepare for a job interview?")}
-                    className="p-5 text-left bg-white/80 backdrop-blur-sm border border-slate-200 rounded-2xl hover:bg-white hover:shadow-lg hover:scale-105 transition-all group"
+                    className="p-4 text-left bg-white border border-slate-200 rounded-lg hover:border-blue-300 hover:shadow-sm hover:bg-blue-50 transition-all duration-200 group"
                   >
-                    <div className="text-sm font-semibold text-gray-900 mb-1.5 flex items-center gap-2">
-                      <span className="text-orange-600">🎯</span> Interview Prep
+                    <div className="text-sm font-semibold text-gray-900 mb-1.5 group-hover:text-blue-600 transition-colors duration-200">
+                      Interview Prep
                     </div>
                     <div className="text-xs text-gray-600">Ace your next interview</div>
                   </button>
@@ -442,10 +440,10 @@ const CareerCounseling = () => {
                       }`}
                     >
                       <div
-                        className={`flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm ${
+                        className={`flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center shadow-sm ${
                           message.role === 'user'
-                            ? 'bg-gradient-to-br from-gray-800 to-gray-900 text-white'
-                            : 'bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white'
+                            ? 'bg-gray-900 text-white'
+                            : 'bg-blue-600 text-white'
                         }`}
                       >
                         {message.role === 'user' ? (
@@ -457,19 +455,19 @@ const CareerCounseling = () => {
 
                       <div className={`flex-1 max-w-[85%] md:max-w-[75%] ${message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}`}>
                         <div className="flex flex-col gap-2">
-                          <div className={`relative rounded-2xl px-4 py-3 ${
+                          <div className={`relative rounded-lg px-4 py-3 transition-all duration-200 ${
                             message.role === 'user'
-                              ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white'
+                              ? 'bg-blue-600 text-white'
                               : 'bg-white border border-slate-200 shadow-sm text-gray-800'
                           } ${message.status === 'failed' ? 'opacity-70' : ''}`}>
                             {message.role === 'AI' && (
-                              <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
+                              <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-blue-600" />
                             )}
                             <div className="text-[15px] leading-7 whitespace-pre-wrap break-words">
                               {message.message}
                             </div>
                             {message.timestamp && (
-                              <div className={`text-xs mt-1 ${
+                              <div className={`text-xs mt-2 ${
                                 message.role === 'user' ? 'text-blue-100' : 'text-gray-400'
                               }`}>
                                 {new Date(message.timestamp).toLocaleTimeString()}
@@ -502,16 +500,16 @@ const CareerCounseling = () => {
                 {/* AI Typing Indicator - Shows while waiting for response */}
                 {isWaitingForResponse && (
                   <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white shadow-sm">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center bg-blue-600 text-white shadow-sm">
                       <Sparkles className="w-5 h-5" />
                     </div>
                     <div className="flex-1 max-w-[85%] md:max-w-[75%] flex justify-start">
-                      <div className="relative rounded-2xl px-4 py-3 bg-white border border-slate-200 shadow-sm text-gray-800">
-                        <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
+                      <div className="relative rounded-lg px-4 py-3 bg-white border border-slate-200 shadow-sm text-gray-800">
+                        <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-blue-600" />
                         <div className="flex items-center gap-1.5 py-1">
-                          <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                          <span className="w-2.5 h-2.5 bg-purple-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                          <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                          <span className="w-2.5 h-2.5 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-2.5 h-2.5 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-2.5 h-2.5 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                         </div>
                       </div>
                     </div>
@@ -521,11 +519,11 @@ const CareerCounseling = () => {
                 {/* AI Streaming Response - Shows when content is being streamed */}
                 {isStreaming && streamingContent && (
                   <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-500 via-purple-500 to-blue-600 text-white shadow-sm">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center bg-blue-600 text-white shadow-sm">
                       <Sparkles className="w-5 h-5" />
                     </div>
                     <div className="flex-1 max-w-[85%] md:max-w-[75%] flex justify-start">
-                      <div className="relative rounded-2xl px-4 py-3 bg-white border border-slate-200 shadow-sm text-gray-800">
+                      <div className="relative rounded-lg px-4 py-3 bg-white border border-slate-200 shadow-sm text-gray-800">
                         <span className="absolute left-0 top-3 h-6 w-1 rounded-full bg-gradient-to-b from-blue-500 to-purple-500" />
                         <div className="text-[15px] leading-7 whitespace-pre-wrap break-words">
                           {streamingContent}
@@ -545,10 +543,10 @@ const CareerCounseling = () => {
           </div>
 
           <div className="sticky bottom-0 z-20">
-            <div className="pointer-events-none absolute inset-x-0 -top-16 h-16 bg-gradient-to-t from-slate-50 via-slate-50/50 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 -top-16 h-16 bg-gradient-to-t from-white via-white/80 to-transparent" />
             <div className="px-4 pb-4">
               <div className="max-w-4xl mx-auto">
-                <div className="relative flex items-end gap-3 bg-white rounded-3xl shadow-[0_6px_20px_rgba(0,0,0,0.05)] ring-1 ring-slate-200 focus-within:ring-blue-400 transition-all px-5 py-3">
+                <div className="relative flex items-end gap-3 bg-white rounded-2xl shadow-md border border-slate-200 focus-within:border-blue-400 focus-within:shadow-lg transition-all duration-200 px-4 py-3">
                   <textarea
                     ref={textareaRef}
                     value={inputValue}
@@ -563,9 +561,9 @@ const CareerCounseling = () => {
                   <button
                     onClick={handleSendMessage}
                     disabled={!inputValue.trim() || isStreaming}
-                    className={`flex-shrink-0 p-2.5 rounded-full transition-all ${
+                    className={`flex-shrink-0 p-2.5 rounded-lg transition-all duration-200 ${
                       inputValue.trim() && !isStreaming
-                        ? "bg-gray-900 text-white hover:bg-black"
+                        ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
                         : "bg-transparent text-gray-400"
                     } disabled:opacity-30 disabled:cursor-not-allowed`}
                   >
@@ -576,7 +574,7 @@ const CareerCounseling = () => {
                     )}
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-gray-500 text-center">
+                <p className="mt-2.5 text-xs text-gray-500 text-center">
                   Powered by Google Gemini AI
                 </p>
               </div>
