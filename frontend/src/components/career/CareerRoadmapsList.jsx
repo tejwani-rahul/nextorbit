@@ -69,9 +69,9 @@ const CareerRoadmapsList = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100">
+    <div className="flex min-h-screen bg-white">
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white/80 backdrop-blur-lg border-b border-slate-200 px-4 py-4">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 px-4 py-4 shadow-sm">
         <div className="flex items-center justify-center">
           <h1 className="text-xl font-semibold text-gray-900">Career Roadmaps</h1>
         </div>
@@ -82,21 +82,21 @@ const CareerRoadmapsList = () => {
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         <div className="max-w-6xl mx-auto">
           {/* Header */}
-          <div className="mb-8">
+          <div className="mb-10">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-3xl font-bold text-gray-900 mb-2">
+                <h1 className="text-3xl font-bold text-gray-900 mb-1">
                   My Career Roadmaps
                 </h1>
-                <p className="text-gray-600">
+                <p className="text-gray-600 text-sm">
                   View and manage your personalized learning paths
                 </p>
               </div>
               <button
                 onClick={() => navigate('/career-roadmap-builder')}
-                className="px-6 py-3 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 transition-all flex items-center space-x-2"
+                className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2 shadow-sm"
               >
-                <Plus className="w-5 h-5" />
+                <Plus className="w-4 h-4" />
                 <span>Create New</span>
               </button>
             </div>
@@ -106,7 +106,7 @@ const CareerRoadmapsList = () => {
           {loading && (
             <div className="flex items-center justify-center py-20">
               <div className="text-center">
-                <Loader2 className="w-12 h-12 animate-spin text-indigo-600 mx-auto mb-4" />
+                <Loader2 className="w-12 h-12 animate-spin text-blue-600 mx-auto mb-4" />
                 <p className="text-gray-600 font-medium">Loading your roadmaps...</p>
               </div>
             </div>
@@ -131,21 +131,21 @@ const CareerRoadmapsList = () => {
 
           {/* Empty State */}
           {!loading && !error && roadmaps.length === 0 && (
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-12 text-center">
-              <div className="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Map className="w-10 h-10 text-indigo-600" />
+            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
+              <div className="w-20 h-20 bg-blue-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <Map className="w-10 h-10 text-blue-600" />
               </div>
               <h3 className="text-2xl font-bold text-gray-900 mb-2">
                 No Roadmaps Yet
               </h3>
-              <p className="text-gray-600 mb-6 max-w-md mx-auto">
+              <p className="text-gray-600 mb-8 max-w-md mx-auto text-sm leading-relaxed">
                 Create your first career roadmap to get a personalized learning path tailored to your goals.
               </p>
               <button
                 onClick={() => navigate('/career-roadmap-builder')}
-                className="px-8 py-3 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 transition-all inline-flex items-center space-x-2"
+                className="px-8 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 inline-flex items-center gap-2 shadow-sm"
               >
-                <Plus className="w-5 h-5" />
+                <Plus className="w-4 h-4" />
                 <span>Create Your First Roadmap</span>
               </button>
             </div>
@@ -153,23 +153,23 @@ const CareerRoadmapsList = () => {
 
           {/* Roadmaps Grid */}
           {!loading && !error && roadmaps.length > 0 && (
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-5 md:grid-cols-2">
               {roadmaps.map((roadmap) => (
                 <div
                   key={roadmap._id}
-                  className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg transition-all group"
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-md transition-all duration-200 group"
                 >
                   {/* Header */}
-                  <div className="bg-gradient-to-r from-indigo-500 to-purple-600 p-6">
-                    <h3 className="text-xl font-bold text-white mb-2">
+                  <div className="bg-blue-600 p-6 text-white">
+                    <h3 className="text-lg font-bold mb-3">
                       {roadmap.careerName}
                     </h3>
-                    <div className="flex items-center text-indigo-100 text-sm space-x-4">
-                      <div className="flex items-center space-x-1">
+                    <div className="flex items-center gap-4 text-blue-100 text-sm">
+                      <div className="flex items-center gap-1.5">
                         <Calendar className="w-4 h-4" />
                         <span>{formatDate(roadmap.createdAt)}</span>
                       </div>
-                      <div className="flex items-center space-x-1">
+                      <div className="flex items-center gap-1.5">
                         <Map className="w-4 h-4" />
                         <span>{roadmap.roadmapData?.domains?.length || 0} domains</span>
                       </div>
@@ -179,8 +179,8 @@ const CareerRoadmapsList = () => {
                   {/* Content */}
                   <div className="p-6">
                     {/* Selected Tools */}
-                    <div className="mb-4">
-                      <h4 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-2">
+                    <div className="mb-5">
+                      <h4 className="text-xs font-semibold text-gray-700 mb-2.5">
                         Technologies ({getTotalTools(roadmap.selectedTools)})
                       </h4>
                       <div className="flex flex-wrap gap-2">
@@ -188,14 +188,14 @@ const CareerRoadmapsList = () => {
                           tools && tools.length > 0 && tools.slice(0, 3).map(tool => (
                             <span
                               key={tool}
-                              className="px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-medium rounded-full"
+                              className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-medium rounded-full border border-blue-200"
                             >
                               {tool}
                             </span>
                           ))
                         )}
                         {getTotalTools(roadmap.selectedTools) > 6 && (
-                          <span className="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-medium rounded-full">
+                          <span className="px-3 py-1.5 bg-slate-100 text-slate-700 text-xs font-medium rounded-full border border-slate-200">
                             +{getTotalTools(roadmap.selectedTools) - 6} more
                           </span>
                         )}
@@ -204,21 +204,21 @@ const CareerRoadmapsList = () => {
 
                     {/* Estimated Hours */}
                     {roadmap.roadmapData?.totalEstimatedHours && (
-                      <div className="mb-4 p-3 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">
+                      <div className="mb-5 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                        <p className="text-sm text-gray-700">
                           <span className="font-semibold text-gray-900">
                             {roadmap.roadmapData.totalEstimatedHours}
                           </span>{' '}
-                          hours estimated
+                          <span className="text-gray-600">hours estimated</span>
                         </p>
                       </div>
                     )}
 
                     {/* Actions */}
-                    <div className="flex items-center space-x-3 pt-4 border-t border-gray-100">
+                    <div className="flex items-center gap-3 pt-5 border-t border-slate-200">
                       <button
                         onClick={() => handleView(roadmap)}
-                        className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-all flex items-center justify-center space-x-2"
+                        className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 flex items-center justify-center gap-2 shadow-sm"
                       >
                         <Eye className="w-4 h-4" />
                         <span>View</span>
@@ -226,7 +226,7 @@ const CareerRoadmapsList = () => {
                       <button
                         onClick={() => handleDelete(roadmap._id)}
                         disabled={deletingId === roadmap._id}
-                        className="px-4 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 py-2.5 bg-slate-100 text-red-600 rounded-lg font-medium hover:bg-red-50 hover:border-red-200 border border-slate-200 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {deletingId === roadmap._id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
