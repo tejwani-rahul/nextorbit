@@ -130,7 +130,7 @@ export default function App() {
         }
       />
       <Route
-        path="/career-roadmap-builder"
+        path="/roadmap/:enrollmentId"
         element={
           <ProtectedRoute>
             <CareerRoadmapBuilder />

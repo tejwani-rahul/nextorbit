@@ -30,17 +30,17 @@ const CareerRoadmapsList = () => {
     }
   };
 
-  const handleDelete = async (roadmapId) => {
+  const handleDelete = async (enrollmentId) => {
     if (!window.confirm('Are you sure you want to delete this roadmap?')) {
       return;
     }
 
-    setDeletingId(roadmapId);
+    setDeletingId(enrollmentId);
     
     try {
-      await axios.delete(`/roadmap/${roadmapId}`);
+      await axios.delete(`/roadmap/enrollment/${enrollmentId}`);
       // Remove from local state
-      setRoadmaps(roadmaps.filter(r => r._id !== roadmapId));
+      setRoadmaps(roadmaps.filter(r => r.enrollmentId !== enrollmentId));
     } catch (err) {
       console.error('Delete error:', err);
       alert(err.response?.data?.error || 'Failed to delete roadmap');
@@ -50,8 +50,8 @@ const CareerRoadmapsList = () => {
   };
 
   const handleView = (roadmap) => {
-    // Navigate to roadmap builder with the data
-    navigate('/career-roadmap-builder', { state: { roadmap } });
+    // Navigate to specific roadmap view with enrollment ID in URL
+    navigate(`/roadmap/${roadmap.enrollmentId}`, { state: { roadmap } });
   };
 
   const formatDate = (dateString) => {
@@ -93,7 +93,7 @@ const CareerRoadmapsList = () => {
                 </p>
               </div>
               <button
-                onClick={() => navigate('/career-roadmap-builder')}
+                onClick={() => navigate('/roadmap')}
                 className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
@@ -142,7 +142,7 @@ const CareerRoadmapsList = () => {
                 Create your first career roadmap to get a personalized learning path tailored to your goals.
               </p>
               <button
-                onClick={() => navigate('/career-roadmap-builder')}
+                onClick={() => navigate('/roadmap')}
                 className="px-8 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-all duration-200 inline-flex items-center gap-2 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
@@ -156,7 +156,7 @@ const CareerRoadmapsList = () => {
             <div className="grid gap-5 md:grid-cols-2">
               {roadmaps.map((roadmap) => (
                 <div
-                  key={roadmap._id}
+                  key={roadmap.enrollmentId}
                   className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-md transition-all duration-200 group"
                 >
                   {/* Header */}
@@ -215,6 +215,9 @@ const CareerRoadmapsList = () => {
                     )}
 
                     {/* Actions */}
+                    {/* Roadmap ID stored (not visible) */}
+                    <div className="hidden" data-enrollment-id={roadmap.enrollmentId} />
+                    
                     <div className="flex items-center gap-3 pt-5 border-t border-slate-200">
                       <button
                         onClick={() => handleView(roadmap)}
@@ -224,11 +227,11 @@ const CareerRoadmapsList = () => {
                         <span>View</span>
                       </button>
                       <button
-                        onClick={() => handleDelete(roadmap._id)}
-                        disabled={deletingId === roadmap._id}
+                        onClick={() => handleDelete(roadmap.enrollmentId)}
+                        disabled={deletingId === roadmap.enrollmentId}
                         className="px-4 py-2.5 bg-slate-100 text-red-600 rounded-lg font-medium hover:bg-red-50 hover:border-red-200 border border-slate-200 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {deletingId === roadmap._id ? (
+                        {deletingId === roadmap.enrollmentId ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
                           <Trash2 className="w-4 h-4" />

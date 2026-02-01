@@ -22,11 +22,25 @@ const careerRoadmapSchema = new mongoose.Schema({
   },
   
   selectedTools: {
-    type: mongoose.Schema.Types.Mixed, // { "Languages": ["Python"], "ML Models": [...] }
+    type: mongoose.Schema.Types.Mixed, 
     required: true
   },
   
   // The Content (Domains, Topics, Prerequisites, Resources)
+  // STRUCTURE:
+  // {
+  //   career: String,
+  //   totalEstimatedHours: Number,
+  //   domains: [
+  //     {
+  //       id: String,
+  //       category: String,  <-- New
+  //       tool: String,      <-- New
+  //       name: String,
+  //       topics: [...]
+  //     }
+  //   ]
+  // }
   roadmapData: {
     type: mongoose.Schema.Types.Mixed,
     required: true
@@ -36,11 +50,11 @@ const careerRoadmapSchema = new mongoose.Schema({
   usageCount: {
     type: Number,
     default: 0
-  }, // How many users enrolled?
+  }, 
   
   generatedByUserId: {
     type: String
-  }, // Credit the first discoverer (metadata only)
+  }, 
   
   createdAt: {
     type: Date,
