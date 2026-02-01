@@ -29,13 +29,13 @@ const { generateEmbedding } = require('../../utils/embeddingService');
  */
 exports.analyzeCareer = async (req, res) => {
   try {
-    const { careerName, selectedCareer } = req.body;
+    const { careerName, selectedCareer, forceNew } = req.body;
 
     if (!careerName || !careerName.trim()) {
       return res.status(400).json({ error: 'Career name is required' });
     }
 
-    console.log(`🔍 [Analyze] Received request for: "${careerName}"`);
+    console.log(`🔍 [Analyze] Received request for: "${careerName}"${forceNew ? ' (FORCE NEW)' : ''}`);
 
     // If user manually selected from ambiguous results
     if (selectedCareer) {
@@ -64,40 +64,45 @@ exports.analyzeCareer = async (req, res) => {
       }
     }
 
-    // SEMANTIC SEARCH: Use 3-layer matching
-    const searchResult = await semanticCareerSearch(careerName);
+    // If user explicitly wants to create a new career, skip semantic search
+    if (forceNew) {
+      console.log(`🆕 [Force New] Skipping semantic search, generating with LLM...`);
+      // Jump directly to LLM generation (CASE D logic)
+    } else {
+      // SEMANTIC SEARCH: Use 3-layer matching
+      const searchResult = await semanticCareerSearch(careerName);
 
-    // CASE A: EXACT MATCH (Layer 1 - Alias)
-    if (searchResult.status === 'EXACT') {
-      console.log(`✅ [Exact Match] Found via alias: "${searchResult.data.canonicalName}"`);
-      
-      await CareerRoadmapConfiguration.updateOne(
-        { _id: searchResult.data._id },
-        { $inc: { usageCount: 1 } }
-      );
+      // CASE A: EXACT MATCH (Layer 1 - Alias)
+      if (searchResult.status === 'EXACT') {
+        console.log(`✅ [Exact Match] Found via alias: "${searchResult.data.canonicalName}"`);
+        
+        await CareerRoadmapConfiguration.updateOne(
+          { _id: searchResult.data._id },
+          { $inc: { usageCount: 1 } }
+        );
 
-      return res.json({
-        success: true,
-        data: {
-          correctedName: searchResult.data.canonicalName,
-          fundamentals: searchResult.data.fundamentals || [],
-          domains: searchResult.data.domains || {},
-          dependencies: searchResult.data.dependencies || {},
-          suggestedTools: searchResult.data.suggestedTools || {},
-          reasoning: searchResult.data.reasoning || '',
-          isCached: true,
-          matchType: 'exact'
-        }
-      });
-    }
+        return res.json({
+          success: true,
+          data: {
+            correctedName: searchResult.data.canonicalName,
+            fundamentals: searchResult.data.fundamentals || [],
+            domains: searchResult.data.domains || {},
+            dependencies: searchResult.data.dependencies || {},
+            suggestedTools: searchResult.data.suggestedTools || {},
+            reasoning: searchResult.data.reasoning || '',
+            isCached: true,
+            matchType: 'exact'
+          }
+        });
+      }
 
-    // CASE B: STRONG SEMANTIC MATCH (Layer 3 - Vector Search)
-    if (searchResult.status === 'MATCH') {
-      console.log(`✅ [Semantic Match] "${careerName}" -> "${searchResult.data.canonicalName}" (score: ${searchResult.score.toFixed(3)})`);
-      
-      await CareerRoadmapConfiguration.updateOne(
-        { _id: searchResult.data._id },
-        { $inc: { usageCount: 1 } }
+      // CASE B: STRONG SEMANTIC MATCH (Layer 3 - Vector Search)
+      if (searchResult.status === 'MATCH') {
+        console.log(`✅ [Semantic Match] "${careerName}" -> "${searchResult.data.canonicalName}" (score: ${searchResult.score.toFixed(3)})`);
+        
+        await CareerRoadmapConfiguration.updateOne(
+          { _id: searchResult.data._id },
+          { $inc: { usageCount: 1 } }
       );
 
       return res.json({
@@ -116,28 +121,29 @@ exports.analyzeCareer = async (req, res) => {
       });
     }
 
-    // CASE C: AMBIGUOUS (Multiple good matches)
-    if (searchResult.status === 'AMBIGUOUS') {
-      console.log(`🤔 [Ambiguous] Found ${searchResult.matches.length} potential matches`);
-      
-      return res.json({
-        success: true,
-        needsConfirmation: true,
-        ambiguous: {
-          original: careerName,
-          matches: searchResult.matches.map(m => ({
-            name: m.canonicalName,
-            score: m.score,
-            fundamentals: m.fundamentals?.slice(0, 3),
-            reasoning: m.reasoning
-          })),
-          message: searchResult.message
-        }
-      });
-    }
+      // CASE C: AMBIGUOUS (Multiple good matches)
+      if (searchResult.status === 'AMBIGUOUS') {
+        console.log(`🤔 [Ambiguous] Found ${searchResult.matches.length} potential matches`);
+        
+        return res.json({
+          success: true,
+          needsConfirmation: true,
+          ambiguous: {
+            original: careerName,
+            matches: searchResult.matches.map(m => ({
+              name: m.canonicalName,
+              score: m.score,
+              fundamentals: m.fundamentals?.slice(0, 3),
+              reasoning: m.reasoning
+            })),
+            message: searchResult.message
+          }
+        });
+      }
+    } // End of semantic search block (skipped when forceNew)
 
-    // CASE D: NO MATCH (Generate new with LLM)
-    console.log(`🤖 [No Match] Generating new career with LLM: "${careerName}"`);
+    // CASE D: NO MATCH or FORCE NEW (Generate new with LLM)
+    console.log(`🤖 [${forceNew ? 'Force New' : 'No Match'}] Generating new career with LLM: "${careerName}"`);
 
     const prompt = `Act as a Senior Career Architect. Analyze the career path: "${careerName}".
 

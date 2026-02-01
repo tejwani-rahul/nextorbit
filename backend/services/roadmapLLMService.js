@@ -20,7 +20,7 @@ async function callRoadmapLLM(prompt, options = {}) {
     // FALLBACK: Use a more stable model if Solar fails. Google Gemini Flash is very fast/stable for JSON.
     model = process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-exp:free', 
     temperature = 0.2, // Lower temperature for more deterministic JSON
-    maxTokens = 4096   // Reduced from 8000 to prevent timeout/loops
+    maxTokens = 5000   // Reduced from 8000 to prevent timeout/loops
   } = options;
 
   if (!process.env.OPENROUTER_API_KEY) {
