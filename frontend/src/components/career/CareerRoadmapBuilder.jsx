@@ -99,7 +99,7 @@ const CareerRoadmapBuilder = () => {
   /**
    * Step 1: Analyze career with LLM
    */
-  const handleAnalyzeCareer = async (e, selectedCareer = null) => {
+  const handleAnalyzeCareer = async (e, selectedCareer = null, forceNew = false) => {
     if (e) e.preventDefault();
     
     // Use selectedCareer if provided (from disambiguation), otherwise use careerName state
@@ -121,6 +121,12 @@ const CareerRoadmapBuilder = () => {
       if (selectedCareer) {
         console.log('📌 [API] Sending selectedCareer for direct lookup:', selectedCareer);
         requestBody.selectedCareer = selectedCareer;
+      }
+
+      // If user wants to create a new career, force LLM generation
+      if (forceNew) {
+        console.log('🆕 [API] Forcing new career generation for:', queryName);
+        requestBody.forceNew = true;
       }
 
       console.log('📤 [API] Request body:', JSON.stringify(requestBody));
@@ -181,6 +187,20 @@ const CareerRoadmapBuilder = () => {
     // Re-trigger analysis with the canonical name as selectedCareer
     // This bypasses semantic search and does direct lookup in backend
     handleAnalyzeCareer(null, canonicalName);
+  };
+
+  /**
+   * Handle user request to create a new career (bypassing suggestions)
+   * Sends forceNew flag to backend to skip semantic search and generate with LLM
+   */
+  const handleCreateNewCareer = (originalQuery) => {
+    console.log('🆕 [Create New] User wants to create new career:', originalQuery);
+    
+    // Clear ambiguous state
+    setAmbiguousMatches(null);
+    
+    // Re-trigger analysis with forceNew flag
+    handleAnalyzeCareer(null, null, true);
   };
 
   /**
@@ -648,6 +668,7 @@ const CareerRoadmapBuilder = () => {
                 originalQuery={careerName}
                 message={ambiguousMatches.message}
                 onSelect={handleCareerSelection}
+                onCreateNew={handleCreateNewCareer}
                 onCancel={handleCancelDisambiguation}
               />
             )}
