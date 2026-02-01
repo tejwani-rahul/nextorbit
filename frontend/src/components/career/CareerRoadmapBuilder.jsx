@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
@@ -15,10 +15,16 @@ import InteractiveRoadmap from './InteractiveRoadmap';
  * 3. User selects preferred technologies
  * 4. Preview configuration
  * 5. Generate final roadmap
+ * 
+ * URL Routing:
+ * - /roadmap - New roadmap creation
+ * - /roadmap/:enrollmentId - View existing roadmap
  */
 
 const CareerRoadmapBuilder = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { enrollmentId } = useParams(); // Get enrollmentId from URL params
   
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Result
@@ -39,22 +45,56 @@ const CareerRoadmapBuilder = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
+  const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
 
-  // Check if roadmap data was passed from CareerRoadmapsList
+  // Load specific roadmap from URL parameter
   useEffect(() => {
-    if (location.state?.roadmap) {
+    if (enrollmentId) {
+      loadRoadmapFromEnrollment(enrollmentId);
+    }
+  }, [enrollmentId]);
+
+  // Load roadmap from navigation state (from CareerRoadmapsList)
+  useEffect(() => {
+    if (location.state?.roadmap && !enrollmentId) {
       const roadmap = location.state.roadmap;
       setCareerName(roadmap.careerName);
-      setSelectedTools(roadmap.selectedTools || {
-        frontend: [],
-        backend: [],
-        database: [],
-        devOps: []
-      });
+      setSelectedTools(roadmap.selectedTools || {});
       setGeneratedRoadmap(roadmap.roadmapData);
       setCurrentStep(4); // Jump to result view
     }
-  }, [location.state]);
+  }, [location.state, enrollmentId]);
+
+  const loadRoadmapFromEnrollment = async (id) => {
+    setIsLoadingFromURL(true);
+    setError(null);
+    
+    try {
+      // Fetch the specific enrollment with roadmap data
+      const response = await axios.get(`/roadmap/user/all`);
+      const roadmaps = response.data.roadmaps || [];
+      
+      // Find the specific enrollment by ID
+      const targetRoadmap = roadmaps.find(r => r.enrollmentId === id);
+      
+      if (!targetRoadmap) {
+        setError('Roadmap not found');
+        setIsLoadingFromURL(false);
+        return;
+      }
+      
+      // Set all the data
+      setCareerName(targetRoadmap.careerName);
+      setSelectedTools(targetRoadmap.selectedTools || {});
+      setGeneratedRoadmap(targetRoadmap.roadmapData);
+      setCurrentStep(4); // Jump to result view
+    } catch (err) {
+      console.error('Error loading roadmap:', err);
+      setError(err.response?.data?.error || 'Failed to load roadmap');
+    } finally {
+      setIsLoadingFromURL(false);
+    }
+  };
 
   /**
    * Step 1: Analyze career with LLM
@@ -209,6 +249,10 @@ const CareerRoadmapBuilder = () => {
         hash: blueprintData.hash,
         isNewBlueprint: blueprintData.isNew
       });
+      
+      // Navigate to URL-based route for persistence
+      // This makes the roadmap accessible via /roadmap/:enrollmentId
+      navigate(`/roadmap/${enrollmentData.enrollmentId}`);
       
       setCurrentStep(4);
     } catch (err) {
@@ -588,19 +632,30 @@ const CareerRoadmapBuilder = () => {
         )}
 
         {/* Step Content */}
-        {currentStep === 1 && !ambiguousMatches && renderStep1()}
-        {currentStep === 1 && ambiguousMatches && (
-          <AmbiguousSelection
-            matches={ambiguousMatches.matches}
-            originalQuery={careerName}
-            message={ambiguousMatches.message}
-            onSelect={handleCareerSelection}
-            onCancel={handleCancelDisambiguation}
-          />
+        {isLoadingFromURL ? (
+          <div className="flex items-center justify-center py-16">
+            <div className="text-center">
+              <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-4" />
+              <p className="text-gray-600">Loading your roadmap...</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {currentStep === 1 && !ambiguousMatches && renderStep1()}
+            {currentStep === 1 && ambiguousMatches && (
+              <AmbiguousSelection
+                matches={ambiguousMatches.matches}
+                originalQuery={careerName}
+                message={ambiguousMatches.message}
+                onSelect={handleCareerSelection}
+                onCancel={handleCancelDisambiguation}
+              />
+            )}
+            {currentStep === 2 && renderStep2()}
+            {currentStep === 3 && renderStep3()}
+            {currentStep === 4 && renderStep4()}
+          </>
         )}
-        {currentStep === 2 && renderStep2()}
-        {currentStep === 3 && renderStep3()}
-        {currentStep === 4 && renderStep4()}
       </main>
     </div>
   );

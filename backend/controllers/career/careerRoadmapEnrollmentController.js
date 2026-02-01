@@ -182,7 +182,7 @@ exports.getAllUserRoadmaps = async (req, res) => {
           startedAt: enrollment.startedAt,
           lastAccessedAt: enrollment.lastAccessedAt,
           completedAt: enrollment.completedAt,
-          usedBy: blueprint.usageCount // Show popularity
+          usedBy: blueprint.usageCount // Show popularity // Show popularity
         };
       })
     );

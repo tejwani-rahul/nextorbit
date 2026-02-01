@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const CareerRoadmap = require('../../models/CareerRoadmap');
+const RawLLMResponse = require('../../models/RawLLMResponse');
 const { callRoadmapLLM, parseJSONResponse } = require('../../services/roadmapLLMService');
 
 /**
@@ -54,11 +55,21 @@ const generateRoadmapHash = (careerName, selectedTools) => {
 };
 
 /**
- * Create fallback roadmap when LLM fails
- * Supports dynamic fundamentals with topic IDs
+ * Normalize LLM response (syllabus format) to frontend schema
+ * FIX APPLIED: Preserves 'units' array instead of flattening into description
  */
-function createFallbackRoadmap(careerName, selectedTools, fundamentals = []) {
-  // Use provided fundamentals or defaults
+/**
+ * REFACTORED NORMALIZATION - 4-Level Hierarchy Fit
+ * * PROBLEM: 
+ * Input has 4 Levels: Category -> Tool -> Module -> Unit
+ * DB Schema has 3 Levels: Domain -> Topic -> Unit
+ * * SOLUTION: Map "Tool" to "Domain".
+ * Level 1 (Domain): Tool (e.g. "Backend: Node.js")
+ * Level 2 (Topic):  Module (e.g. "Async Programming")
+ * Level 3 (Unit):   Unit (e.g. "Callbacks")
+ */
+function normalizeRoadmapData(llmData, careerName, selectedTools, fundamentals = []) {
+  // 1. Setup Core Fundamentals (Locked Phase 1)
   const coreFundamentals = fundamentals && fundamentals.length > 0
     ? fundamentals
     : ['Programming Basics', 'Problem Solving', 'Version Control'];
@@ -67,144 +78,238 @@ function createFallbackRoadmap(careerName, selectedTools, fundamentals = []) {
     {
       id: 'fundamentals',
       name: 'Core Fundamentals',
+      // Fundamentals don't belong to a specific tool/category, but you can label them
+      category: 'Prerequisites', 
+      tool: 'General',
       locked: true,
       topics: coreFundamentals.map((name, i) => ({
         id: `fundamentals-${i + 1}`,
         name,
         description: `Master ${name.toLowerCase()} skills`,
         prerequisites: i === 0 ? [] : [`fundamentals-${i}`],
-        estimatedHours: 40
+        estimatedHours: 40,
+        units: [
+          { title: `${name} Key Concepts`, type: 'concept' },
+          { title: `${name} Practice`, type: 'practice' }
+        ]
       }))
     }
   ];
 
-  // Dynamically add domains based on selectedTools keys
-  Object.entries(selectedTools).forEach(([domainKey, tools]) => {
-    if (tools && tools.length > 0) {
-      const domainId = domainKey.toLowerCase().replace(/\s+/g, '-');
-      domains.push({
-        id: domainId,
-        name: domainKey.charAt(0).toUpperCase() + domainKey.slice(1),
-        locked: false,
-        topics: tools.map((tool, i) => ({
-          id: `${domainId}-${i + 1}`,
-          name: `${tool} Basics`,
-          description: `Learn ${tool} fundamentals`,
-          prerequisites: i === 0 ? ['fundamentals-1'] : [`${domainId}-${i}`],
-          estimatedHours: 30
-        }))
-      });
-    }
+  let domainGlobalIndex = 1;
+
+  // 2. Iterate over USER Categories (e.g., "Backend", "Frontend")
+  Object.entries(selectedTools).forEach(([categoryName, toolsArray]) => {
+    if (!toolsArray || toolsArray.length === 0) return;
+
+    const categorySlug = categoryName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+    // 3. Iterate over Tools (e.g., "Node.js", "Java")
+    toolsArray.forEach(toolName => {
+      
+      const toolData = llmData.syllabus?.find(s => 
+        s.tool?.toLowerCase().trim() === toolName.toLowerCase().trim()
+      );
+
+      if (toolData && Array.isArray(toolData.modules)) {
+        const toolTopics = [];
+        const toolSlug = toolData.tool.toLowerCase().replace(/[^a-z0-9]+/g, '-'); // Create slug for tool
+        let topicIndex = 1;
+
+        // 4. Map Modules to Topics
+        toolData.modules.forEach(module => {
+          let aggregatedUnits = [];
+          const subTopicNames = [];
+
+          if (Array.isArray(module.topics)) {
+            module.topics.forEach(t => {
+              subTopicNames.push(t.topicTitle);
+              
+              if (Array.isArray(t.units)) {
+                const labeledUnits = t.units.map(u => ({
+                  ...u,
+                  title: `${t.topicTitle}: ${u.title}`
+                }));
+                aggregatedUnits = [...aggregatedUnits, ...labeledUnits];
+              }
+            });
+          }
+
+          const summaryDesc = subTopicNames.length > 0
+            ? `Includes: ${subTopicNames.slice(0, 3).join(', ')}...`
+            : `Master ${module.moduleTitle}`;
+
+          toolTopics.push({
+            id: `${categorySlug}-${toolSlug}-topic-${topicIndex}`,
+            name: module.moduleTitle,
+            description: summaryDesc,
+            prerequisites: topicIndex === 1 ? [] : [`${categorySlug}-${toolSlug}-topic-${topicIndex - 1}`],
+            estimatedHours: Math.max(8, aggregatedUnits.length * 1.5),
+            units: aggregatedUnits.map((u, uIdx) => ({
+              id: `${categorySlug}-${toolSlug}-unit-${uIdx}`,
+              title: u.title,
+              type: u.type || 'concept',
+              completed: false
+            }))
+          });
+
+          topicIndex++;
+        });
+
+        // 5. Push the Tool as its own Domain
+        if (toolTopics.length > 0) {
+          domains.push({
+            id: `${categorySlug}-${toolSlug}`,
+            
+            // ✅ UPDATED: Explicit Metadata for Frontend Grouping
+            category: categoryName, 
+            tool: toolData.tool,
+            
+            // Keeps the display name combined (optional, you can just use toolData.tool now)
+            // Was: `${categoryName}: ${toolData.tool}`
+            name: toolData.tool,
+            
+            locked: false,
+            topics: toolTopics
+          });
+          domainGlobalIndex++;
+        }
+      }
+    });
   });
 
-  const totalHours = domains.reduce((sum, d) => 
-    sum + d.topics.reduce((topicSum, t) => topicSum + t.estimatedHours, 0), 0
+  const totalEstimatedHours = domains.reduce((sum, d) =>
+    sum + d.topics.reduce((tSum, t) => tSum + (t.estimatedHours || 0), 0), 0
   );
 
   return {
     career: careerName,
     domains,
-    totalEstimatedHours: totalHours
+    totalEstimatedHours
   };
 }
 
-/**
- * POST /api/roadmap/blueprint
- * Generate or fetch a roadmap blueprint (no user enrollment)
- */
 exports.createBlueprint = async (req, res) => {
   try {
     const { careerName, selectedTools, fundamentals } = req.body;
 
-    if (!careerName || !careerName.trim()) {
-      return res.status(400).json({ error: 'Career name is required' });
-    }
+    if (!careerName || !careerName.trim()) return res.status(400).json({ error: 'Career name is required' });
+    if (!selectedTools || typeof selectedTools !== 'object') return res.status(400).json({ error: 'Selected tools are required' });
 
-    if (!selectedTools || typeof selectedTools !== 'object') {
-      return res.status(400).json({ error: 'Selected tools are required' });
-    }
-
-    // 1. Generate Fingerprint
     const requestHash = generateRoadmapHash(careerName, selectedTools);
-
-    // 2. Check if blueprint exists
     let blueprint = await CareerRoadmap.findOne({ requestHash });
     
     if (!blueprint) {
-      // --- BLUEPRINT CREATION ---
       console.log(`🔨 [Blueprint] Generating for ${careerName}...`);
-      console.log(`   Hash: ${requestHash.substring(0, 8)}...`);
-
-      // Build selected tools description
-      const toolsDesc = Object.entries(selectedTools)
-        .filter(([_, tools]) => tools && tools.length > 0)
-        .map(([domain, tools]) => `${domain}: ${tools.join(', ')}`)
+      
+      const toolContext = Object.entries(selectedTools)
+        .map(([category, tools]) => `CATEGORY "${category}": ${tools.join(', ')}`)
         .join('\n');
 
-      // Build fundamentals list
-      const fundamentalsList = fundamentals && fundamentals.length > 0
-        ? fundamentals.map((f, i) => `${i + 1}. ${f}`).join('\n')
-        : '1. Programming Basics\n2. Problem Solving\n3. Version Control';
+      const prompt = `
+        Act as a Principal Curriculum Architect. 
+        Create a rigorous, unit-level learning path for: "${careerName}".
+        
+        The user has selected the following technology stack:
+        ${toolContext}
 
-      const prompt = `Create a comprehensive learning roadmap for: "${careerName}"
+        OBJECTIVE:
+        Generate a "Deep Tree" syllabus.
+        Structure: Category -> Tool -> Broad Modules -> Specific Topics -> Atomic Units.
 
-CORE FUNDAMENTALS (must be included first):
-${fundamentalsList}
+        OUTPUT RULES:
+        1. "syllabus" must be an array of TOOL objects.
+        2. EACH tool object must have a "category" field matching the context (e.g. "Programming Languages", "Deep Learning").
+        3. EACH tool object must have a "tool" field matching the name exactly.
 
-SELECTED TECHNOLOGIES:
-${toolsDesc}
+        HIERARCHY RULES (STRICT):
+        1. Level 1: "Modules" (The Container) 
+           - Must be BROAD competency areas.
+           - BAD Examples: "useState", "Flexbox", "Dockerfile".
+           - GOOD Examples: "React Hooks", "CSS Layout Systems", "Containerization Basics".
+           
+        2. Level 2: "Topics" (The Concept)
+           - Specific features or methods within the Module.
+           - Examples: "useState Hook", "Grid vs Flex", "FROM Instruction".
 
-Generate a structured roadmap with domains and topics. Each domain should have:
-- id: unique identifier (lowercase with hyphens)
-- name: display name
-- locked: true only for fundamentals domain
-- topics: array of learning topics with:
-  - id: unique identifier for topic (e.g., "fundamentals-1", "python-basics")
-  - name: topic name
-  - description: brief description (1 sentence)
-  - prerequisites: array of topic IDs that must be learned first
-  - estimatedHours: estimated learning time
+        3. Level 3: "Units" (The Actionable Step)
+           - The atomic, learnable item.
+           - Examples: "State Initialization Syntax", "Justify-Content Property", "Base Image Selection".
 
-Return ONLY a JSON object in this exact format:
-{
-  "career": "${careerName}",
-  "domains": [
-    {
-      "id": "fundamentals",
-      "name": "Core Fundamentals",
-      "locked": true,
-      "topics": [...]
-    },
-    {
-      "id": "domain-name",
-      "name": "Domain Name",
-      "locked": false,
-      "topics": [...]
-    }
-  ],
-  "totalEstimatedHours": 500
-}
+        DEPTH ENFORCEMENT:
+        - If a tool is complex (like React, Node, Python), provide at least 4 Modules.
+        - Each Module must contain at least 2 Topics.
+        - Each Topic must contain at least 2 Units.
 
-Create 4-6 domains total. Ensure prerequisites reference actual topic IDs.`;
+        OUTPUT FORMAT (Strict JSON):
+        {
+          "career": "${careerName}",
+          "syllabus": [
+            {
+              "category": "Deep Learning",
+              "tool": "PyTorch",
+              "modules": [
+                {
+                  "moduleTitle": "Module Name (e.g. Core Concepts, Training & Optimization, React Hooks, Data Structures & Algorithms )",
+                  "topics": [
+                    {
+                      "topicTitle": "Topic Name (e.g. useState, Loss Functions and Optimizers, linked lists )",
+                      "units": [
+                        { "title": "Unit Name", "type": "concept" }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      `;
 
-      const systemPrompt = 'You are a curriculum architect. Create detailed, logical learning paths. Respond ONLY with valid JSON. No markdown, no extra text.';
-
+      const systemPrompt = `You are a Recursive Curriculum Engine. Output ONLY valid JSON. Drill down to the "Unit" level.`;
+      
       let roadmapData;
       try {
-        const llmResponse = await callRoadmapLLM(prompt, { systemPrompt, temperature: 0.7, maxTokens: 4000 });
-        roadmapData = parseJSONResponse(llmResponse);
+        const llmResponse = await callRoadmapLLM(prompt, { 
+          systemPrompt, 
+          temperature: 0.5, 
+          maxTokens: 20000 
+        });
 
-        // Validate structure
+          // Store raw LLM response for auditing
+        try {
+          await RawLLMResponse.create({
+            responseText: llmResponse,
+            careerName: careerName.trim(),
+            requestHash,
+            model: process.env.OPENROUTER_MODEL || null
+          });
+        } catch (storeError) {
+          console.warn('⚠️ [Blueprint] Failed to store raw LLM response:', storeError.message);
+        }
+
+        const parsedResponse = parseJSONResponse(llmResponse);
+
+        if (!parsedResponse.syllabus && !parsedResponse.domains) {
+          console.error('❌ Structure Mismatch. Received keys:', Object.keys(parsedResponse));
+          throw new Error('Invalid roadmap structure: Missing "syllabus" or "domains" array');
+        }
+
+        roadmapData = normalizeRoadmapData(parsedResponse, careerName, selectedTools, fundamentals);
+
         if (!roadmapData.domains || !Array.isArray(roadmapData.domains)) {
-          throw new Error('Invalid roadmap structure');
+          throw new Error('Normalization failed: Invalid roadmap structure');
         }
 
       } catch (llmError) {
-        console.warn('⚠️ [Blueprint] LLM failed, using template:', llmError.message);
-        roadmapData = createFallbackRoadmap(careerName, selectedTools, fundamentals);
+        console.error('❌ [Blueprint] Blueprint generation failed:', llmError.message);
+        return res.status(500).json({ 
+          error: 'Failed to generate roadmap',
+          details: llmError.message,
+          message: 'Could not create your career roadmap. Please try again with different selections.'
+        });
       }
 
-      // Save the blueprint
       blueprint = await CareerRoadmap.create({
         requestHash,
         careerName: careerName.trim(),
@@ -228,10 +333,8 @@ Create 4-6 domains total. Ensure prerequisites reference actual topic IDs.`;
       });
 
     } else {
-      // --- CACHE HIT ---
-      console.log(`⚡ [Blueprint Cache Hit] ${blueprint.careerName} (used ${blueprint.usageCount} times)`);
+      console.log(`⚡ [Blueprint Cache Hit] ${blueprint.careerName}`);
       
-      // Increment usage counter
       await CareerRoadmap.updateOne(
         { requestHash }, 
         { $inc: { usageCount: 1 } }
@@ -259,14 +362,9 @@ Create 4-6 domains total. Ensure prerequisites reference actual topic IDs.`;
   }
 };
 
-/**
- * GET /api/roadmap/blueprint/:hash
- * Get blueprint by hash
- */
 exports.getBlueprintByHash = async (req, res) => {
   try {
     const { hash } = req.params;
-
     const blueprint = await CareerRoadmap.findOne({ requestHash: hash });
 
     if (!blueprint) {
@@ -287,10 +385,7 @@ exports.getBlueprintByHash = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Get Blueprint] Error:', error);
-    res.status(500).json({ 
-      error: 'Failed to get blueprint',
-      details: error.message 
-    });
+    res.status(500).json({ error: 'Failed to get blueprint', details: error.message });
   }
 };
 
