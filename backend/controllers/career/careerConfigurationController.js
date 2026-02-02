@@ -176,8 +176,10 @@ Return strict JSON:
     const systemPrompt = 'You are a JSON-only API. Output strict JSON. No Markdown, no explanations outside JSON.';
 
     const llmResponse = await callRoadmapLLM(prompt, { 
-      systemPrompt, 
-      temperature: 0.2
+      systemPrompt,
+      model: process.env.CareerConfig_MODEL || 'openrouter/free',
+      temperature: 0.2,
+      maxTokens: 8000 
     });
 
     const analysis = parseJSONResponse(llmResponse);

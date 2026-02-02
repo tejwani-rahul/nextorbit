@@ -18,7 +18,7 @@ async function callRoadmapLLM(prompt, options = {}) {
   const {
     systemPrompt = 'You are a career roadmap architect. Provide responses in valid JSON format only.',
     // FALLBACK: Use a more stable model if Solar fails. Google Gemini Flash is very fast/stable for JSON.
-    model = "openrouter/free"|| process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-exp:free', 
+    model = process.env.OPENROUTER_MODEL || "openrouter/free", 
     temperature = 0.2, // Lower temperature for more deterministic JSON
     maxTokens = 5000   // Reduced from 8000 to prevent timeout/loops
   } = options;
@@ -29,6 +29,7 @@ async function callRoadmapLLM(prompt, options = {}) {
 
   try {
     console.log(`🤖 [RoadmapLLM] Calling ${model}...`);
+    console.log(`maxTokens: ${maxTokens}, prompt length: ${prompt.length} chars, temperature: ${temperature}`);
 
     const response = await axios.post(
       OPENROUTER_API_URL,
@@ -40,6 +41,7 @@ async function callRoadmapLLM(prompt, options = {}) {
         ],
         temperature,
         max_tokens: maxTokens,
+        reasoning: {enabled: false},
         // ENABLE THIS: Most modern models (Gemini, Llama 3, GPT) support this and it fixes 90% of errors
         response_format: { type: "json_object" } 
       },
