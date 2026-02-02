@@ -39,9 +39,15 @@ const careerRoadmapEnrollmentSchema = new mongoose.Schema({
     max: 100
   }, // Percentage (0-100)
   
-  // Track specific topic completion
+  // Track specific topic completion (legacy)
   // Array of topic IDs from the blueprint's roadmapData
   completedTopicIds: [{
+    type: String
+  }],
+  
+  // Track unit-level completion
+  // Array of unit IDs: "topicId-unit-0", "topicId-unit-1", etc.
+  completedUnits: [{
     type: String
   }],
   

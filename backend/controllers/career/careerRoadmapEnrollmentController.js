@@ -244,13 +244,13 @@ exports.deleteEnrollment = async (req, res) => {
 
 /**
  * PATCH /api/roadmap/enrollment/:id/progress
- * Update user's progress on a roadmap
+ * Update user's progress on a roadmap (supports both topic and unit level)
  */
 exports.updateProgress = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
     const { id } = req.params;
-    const { completedTopicIds, progress } = req.body;
+    const { completedTopicIds, progress, unitId, isCompleted } = req.body;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -262,11 +262,48 @@ exports.updateProgress = async (req, res) => {
       return res.status(404).json({ error: 'Enrollment not found' });
     }
 
-    // Update progress
+    // Handle unit-level progress updates
+    if (unitId !== undefined) {
+      // Initialize completedUnits array if it doesn't exist
+      if (!enrollment.completedUnits) {
+        enrollment.completedUnits = [];
+      }
+
+      if (isCompleted) {
+        // Add unit to completed list (if not already there)
+        if (!enrollment.completedUnits.includes(unitId)) {
+          enrollment.completedUnits.push(unitId);
+          console.log(`✅ [Progress] Unit completed: ${unitId}`);
+        }
+      } else {
+        // Remove unit from completed list
+        enrollment.completedUnits = enrollment.completedUnits.filter(u => u !== unitId);
+        console.log(`↩️ [Progress] Unit uncompleted: ${unitId}`);
+      }
+
+      // Calculate progress percentage based on total units in blueprint
+      const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+      if (blueprint?.roadmapData?.domains) {
+        let totalUnits = 0;
+        blueprint.roadmapData.domains.forEach(domain => {
+          domain.topics.forEach(topic => {
+            totalUnits += topic.units?.length || 0;
+          });
+        });
+        
+        if (totalUnits > 0) {
+          enrollment.progress = Math.round((enrollment.completedUnits.length / totalUnits) * 100);
+        }
+      }
+    }
+
+    // Handle legacy topic-level updates
     if (completedTopicIds !== undefined) {
       enrollment.completedTopicIds = completedTopicIds;
     }
-    if (progress !== undefined) {
+    
+    // Handle explicit progress override
+    if (progress !== undefined && unitId === undefined) {
       enrollment.progress = Math.min(100, Math.max(0, progress));
     }
 
@@ -274,6 +311,10 @@ exports.updateProgress = async (req, res) => {
     if (enrollment.progress >= 100) {
       enrollment.status = 'completed';
       enrollment.completedAt = Date.now();
+    } else if (enrollment.status === 'completed') {
+      // Reset if uncompleting units
+      enrollment.status = 'active';
+      enrollment.completedAt = null;
     }
 
     enrollment.lastAccessedAt = Date.now();
@@ -281,11 +322,12 @@ exports.updateProgress = async (req, res) => {
 
     res.json({
       success: true,
-      enrollment: {
+      data: {
         enrollmentId: enrollment._id,
         status: enrollment.status,
         progress: enrollment.progress,
         completedTopics: enrollment.completedTopicIds,
+        completedUnits: enrollment.completedUnits,
         completedAt: enrollment.completedAt
       }
     });
@@ -299,10 +341,60 @@ exports.updateProgress = async (req, res) => {
   }
 };
 
+/**
+ * GET /api/roadmap/enrollment/:id
+ * Get enrollment by ID with progress data
+ */
+exports.getEnrollmentById = async (req, res) => {
+  try {
+    const userId = req.clerkUser?.id;
+    const { id } = req.params;
+
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const enrollment = await CareerRoadmapEnrollment.findOne({ _id: id, userId });
+
+    if (!enrollment) {
+      return res.status(404).json({ error: 'Enrollment not found' });
+    }
+
+    // Fetch the blueprint for complete data
+    const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+
+    res.json({
+      success: true,
+      data: {
+        enrollmentId: enrollment._id,
+        careerName: enrollment.careerName,
+        status: enrollment.status,
+        progress: {
+          percentage: enrollment.progress,
+          completedTopics: enrollment.completedTopicIds || [],
+          completedUnits: enrollment.completedUnits || []
+        },
+        roadmapData: blueprint?.roadmapData,
+        startedAt: enrollment.startedAt,
+        lastAccessedAt: enrollment.lastAccessedAt,
+        completedAt: enrollment.completedAt
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ [Get Enrollment] Error:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch enrollment',
+      details: error.message 
+    });
+  }
+};
+
 module.exports = {
   enrollUser: exports.enrollUser,
   getUserRoadmap: exports.getUserRoadmap,
   getAllUserRoadmaps: exports.getAllUserRoadmaps,
   deleteEnrollment: exports.deleteEnrollment,
-  updateProgress: exports.updateProgress
+  updateProgress: exports.updateProgress,
+  getEnrollmentById: exports.getEnrollmentById
 };
