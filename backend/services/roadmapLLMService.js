@@ -18,7 +18,7 @@ async function callRoadmapLLM(prompt, options = {}) {
   const {
     systemPrompt = 'You are a career roadmap architect. Provide responses in valid JSON format only.',
     // FALLBACK: Use a more stable model if Solar fails. Google Gemini Flash is very fast/stable for JSON.
-    model = process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-exp:free', 
+    model = "openrouter/free"|| process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-exp:free', 
     temperature = 0.2, // Lower temperature for more deterministic JSON
     maxTokens = 5000   // Reduced from 8000 to prevent timeout/loops
   } = options;
