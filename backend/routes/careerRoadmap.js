@@ -3,6 +3,7 @@ const router = express.Router();
 const careerConfigurationController = require('../controllers/career/careerConfigurationController');
 const careerRoadmapController = require('../controllers/career/careerRoadmapController');
 const careerRoadmapEnrollmentController = require('../controllers/career/careerRoadmapEnrollmentController');
+const contentController = require('../controllers/career/contentController');
 const authMiddleware = require('../middleware/authMiddleware');
 
 // All routes require authentication
@@ -49,5 +50,9 @@ router.patch('/enrollment/:id/progress', careerRoadmapEnrollmentController.updat
 
 // DELETE /api/roadmap/enrollment/:id - Delete enrollment
 router.delete('/enrollment/:id', careerRoadmapEnrollmentController.deleteEnrollment);
+
+// ===== CONTENT GENERATION =====
+// POST /api/roadmap/content - Get or generate module content
+router.post('/content', contentController.getModuleContent);
 
 module.exports = router;

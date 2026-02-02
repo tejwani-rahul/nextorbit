@@ -39,6 +39,7 @@ const CareerRoadmapBuilder = () => {
     devOps: []
   });
   const [generatedRoadmap, setGeneratedRoadmap] = useState(null);
+  const [blueprintId, setBlueprintId] = useState(enrollmentId || null); // Track the enrollment/blueprint ID
 
   // UI states
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -87,6 +88,7 @@ const CareerRoadmapBuilder = () => {
       setCareerName(targetRoadmap.careerName);
       setSelectedTools(targetRoadmap.selectedTools || {});
       setGeneratedRoadmap(targetRoadmap.roadmapData);
+      setBlueprintId(id); // Set blueprintId from URL param
       setCurrentStep(4); // Jump to result view
     } catch (err) {
       console.error('Error loading roadmap:', err);
@@ -270,6 +272,9 @@ const CareerRoadmapBuilder = () => {
         isNewBlueprint: blueprintData.isNew
       });
       
+      // Set blueprintId for API calls
+      setBlueprintId(enrollmentData.enrollmentId);
+      
       // Navigate to URL-based route for persistence
       // This makes the roadmap accessible via /roadmap/:enrollmentId
       navigate(`/roadmap/${enrollmentData.enrollmentId}`);
@@ -292,6 +297,7 @@ const CareerRoadmapBuilder = () => {
     setConfiguration(null);
     setSelectedTools({ frontend: [], backend: [], database: [], devOps: [] });
     setGeneratedRoadmap(null);
+    setBlueprintId(null);
     setError(null);
   };
 
@@ -585,6 +591,7 @@ const CareerRoadmapBuilder = () => {
   const renderStep4 = () => (
     <InteractiveRoadmap 
       roadmap={generatedRoadmap}
+      blueprintId={blueprintId}
       onReset={handleReset}
     />
   );
