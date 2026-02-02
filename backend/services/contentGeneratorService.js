@@ -1,5 +1,6 @@
 const { callRoadmapLLM, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
+const { model } = require('mongoose');
 
 /**
  * Enriches a specific module (Topic) within a roadmap with detailed content.
@@ -47,6 +48,7 @@ exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName,
     console.log(`🤖 [Content Gen] calling LLM for "${moduleName}"...`);
     const llmResponse = await callRoadmapLLM(prompt, {
       systemPrompt: "You are a Content Generator API. Output valid JSON only.",
+      model: process.env.CareerContent_MODEL || 'openrouter/free',
       temperature: 0.3, // Lower temperature for factual consistency
       maxTokens: 2500
     });

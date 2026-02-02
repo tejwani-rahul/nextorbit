@@ -272,6 +272,7 @@ exports.createBlueprint = async (req, res) => {
       try {
         const llmResponse = await callRoadmapLLM(prompt, { 
           systemPrompt, 
+          model: process.env.CareerRoadmap_MODEL || 'openrouter/free',
           temperature: 0.5, 
           maxTokens: 20000 
         });
