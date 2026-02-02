@@ -45,6 +45,9 @@ router.get('/user', careerRoadmapEnrollmentController.getUserRoadmap);
 // GET /api/roadmap/user/all - Get all user's roadmaps
 router.get('/user/all', careerRoadmapEnrollmentController.getAllUserRoadmaps);
 
+// GET /api/roadmap/enrollment/:id - Get enrollment by ID with progress
+router.get('/enrollment/:id', careerRoadmapEnrollmentController.getEnrollmentById);
+
 // PATCH /api/roadmap/enrollment/:id/progress - Update progress
 router.patch('/enrollment/:id/progress', careerRoadmapEnrollmentController.updateProgress);
 

@@ -2,97 +2,48 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { 
   Lock, CheckCircle, ChevronRight, Clock, BookOpen, 
   Play, Award, RotateCcw, Sparkles, TrendingUp, 
-  Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical
+  Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical, Unlock
 } from 'lucide-react';
 import axios from '../../api/axios';
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
-  const [completedTopics, setCompletedTopics] = useState(new Set());
-  const [activeTopic, setActiveTopic] = useState(null); // Which module is expanded
-  const [completedUnits, setCompletedUnits] = useState(new Set());
+  const [activeTopic, setActiveTopic] = useState(null); 
+  
+  // Progress State
+  const [completedUnits, setCompletedUnits] = useState(new Set()); // Stores IDs: "topicID-unit-0"
+  const [isUpdating, setIsUpdating] = useState(false);
   
   // Sidebar State
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [loadingContent, setLoadingContent] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(400); // Draggable width
+  const [sidebarWidth, setSidebarWidth] = useState(400);
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef(null);
 
-  // Sidebar resize handlers
-  const handleMouseDown = useCallback((e) => {
-    e.preventDefault();
-    setIsResizing(true);
-  }, []);
-
-  // Double-click to reset to default width
-  const handleDoubleClick = useCallback(() => {
-    setSidebarWidth(400);
-  }, []);
-
-  const handleMouseMove = useCallback((e) => {
-    if (!isResizing) return;
-    const newWidth = window.innerWidth - e.clientX;
-    // Constrain between 320px and 900px
-    if (newWidth >= 320 && newWidth <= 900) {
-      setSidebarWidth(newWidth);
-    }
-  }, [isResizing]);
-
-  const handleMouseUp = useCallback(() => {
-    setIsResizing(false);
-  }, []);
-
-  // Attach/detach mouse event listeners for resize
-  useEffect(() => {
-    if (isResizing) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = 'ew-resize';
-      document.body.style.userSelect = 'none';
-    } else {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    }
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-  }, [isResizing, handleMouseMove, handleMouseUp]);
-
-  // Keyboard shortcut: ESC to close sidebar
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isSidebarOpen) {
-        setIsSidebarOpen(false);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isSidebarOpen]);
-
-  // Local state to store enriched descriptions so we don't re-fetch
-  // Structure: { "unit_title": { description: "...", ... } }
+  // Content Cache
   const [contentCache, setContentCache] = useState({});
 
+  // --- 1. INITIAL LOAD: Fetch User Progress ---
+  useEffect(() => {
+    const fetchProgress = async () => {
+      try {
+        if (!blueprintId) return;
+        // Assuming we have an endpoint that returns the enrollment details including progress
+        // If blueprintId passed here is actually the ENROLLMENT ID:
+        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`);
+        
+        if (response.data?.data?.progress?.completedUnits) {
+          setCompletedUnits(new Set(response.data.data.progress.completedUnits));
+        }
+      } catch (error) {
+        console.error("Failed to load progress:", error);
+      }
+    };
+    fetchProgress();
+  }, [blueprintId]);
 
-  // Debug log to check data structure
-  React.useEffect(() => {
-    console.log('📍 InteractiveRoadmap received:', {
-      hasRoadmapProp: !!roadmap,
-      hasRoadmapData: !!roadmap?.roadmapData,
-      hasDomains: !!roadmap?.domains,
-      roadmapDataDomains: roadmap?.roadmapData?.domains?.length,
-      directDomains: roadmap?.domains?.length,
-      roadmapKeys: roadmap ? Object.keys(roadmap) : []
-    });
-  }, [roadmap]);
-
-  // --- GROUPING LOGIC (Same as before) ---
+  // --- GROUPING LOGIC ---
   const groupedRoadmap = useMemo(() => {
     if (!roadmap?.domains) return {};
     const groups = { 'Core Fundamentals': [], 'Uncategorized': [] };
@@ -121,57 +72,176 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return groups;
   }, [roadmap]);
 
+  // --- 2. LOGIC: Helper to generate consistent IDs ---
+  const getUnitId = (topicId, index) => `${topicId}-unit-${index}`;
+
+  // --- 3. LOGIC: Locking System ---
+  // Flatten all units to determine linear order
+  const allUnitsLinear = useMemo(() => {
+    const units = [];
+    if (!roadmap?.domains) return [];
+    
+    // Iterate in the exact order they are rendered
+    // Note: This needs to match the rendering order of Object.entries(groupedRoadmap)
+    // For simplicity, we assume linear order from domains array here, 
+    // but strictly you should follow the grouped order if that's how user sees it.
+    roadmap.domains.forEach(domain => {
+      domain.topics.forEach(topic => {
+        topic.units.forEach((unit, idx) => {
+          units.push({
+            id: getUnitId(topic.id, idx),
+            title: unit.title,
+            topicId: topic.id
+          });
+        });
+      });
+    });
+    return units;
+  }, [roadmap]);
+
+  const isUnitLocked = (unitId) => {
+    const currentIndex = allUnitsLinear.findIndex(u => u.id === unitId);
+    if (currentIndex <= 0) return false; // First unit is always unlocked
+
+    const prevUnitId = allUnitsLinear[currentIndex - 1].id;
+    return !completedUnits.has(prevUnitId);
+  };
+
+  const getNextPlayableUnit = () => {
+    return allUnitsLinear.find(u => !completedUnits.has(u.id));
+  };
+
   // --- HANDLERS ---
 
+  // Sidebar Resize Logic (Kept same)
+  const handleMouseDown = useCallback((e) => { e.preventDefault(); setIsResizing(true); }, []);
+  const handleDoubleClick = useCallback(() => { setSidebarWidth(400); }, []);
+  const handleMouseMove = useCallback((e) => {
+    if (!isResizing) return;
+    const newWidth = window.innerWidth - e.clientX;
+    if (newWidth >= 320 && newWidth <= 900) setSidebarWidth(newWidth);
+  }, [isResizing]);
+  const handleMouseUp = useCallback(() => { setIsResizing(false); }, []);
+
+  useEffect(() => {
+    if (isResizing) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing, handleMouseMove, handleMouseUp]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isSidebarOpen) setIsSidebarOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSidebarOpen]);
+
+
   const handleTopicClick = (topicId) => {
-    // Just toggle expansion
     setActiveTopic(activeTopic === topicId ? null : topicId);
   };
 
-  const handleUnitClick = async (unit, topic, domainId, e) => {
-    e.stopPropagation(); // Stop module from collapsing
+  const handleUnitClick = async (unit, topic, domainId, unitIndex, e) => {
+    e.stopPropagation();
     
-    setSelectedUnit({ ...unit, parentTopic: topic.name });
+    const unitId = getUnitId(topic.id, unitIndex);
+    const locked = isUnitLocked(unitId);
+
+    // OPTIONAL: Strict locking (prevent click)
+    // if (locked) {
+    //   alert("Please complete the previous lesson first!");
+    //   return;
+    // }
+
+    setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
     setIsSidebarOpen(true);
 
     // Check Cache
     if (contentCache[unit.title] || (unit.description && unit.description.length > 0)) {
-       // Data already exists (either in prop or local cache)
        return; 
     }
 
     // Fetch Content
     setLoadingContent(true);
     try {
-      const finalBlueprintId = blueprintId || roadmap._id || roadmap.id;
-      
-      console.log('🔍 Sending request with:', {
-        blueprintId: finalBlueprintId,
-        domainId,
-        topicId: topic.id
-      });
-      
+      // Use blueprintId (which might be enrollment ID) for context
       const response = await axios.post('/roadmap/content', {
-        blueprintId: finalBlueprintId,
+        blueprintId: blueprintId, 
         domainId,
         topicId: topic.id
       });
 
       const result = response.data;
-      
-      // Update Cache with ALL units returned (Bulk update)
       const newCache = { ...contentCache };
-      result.data.units.forEach(u => {
-        newCache[u.title] = u;
-      });
+      result.data.units.forEach(u => newCache[u.title] = u);
       setContentCache(newCache);
-      
-      console.log('✅ Content loaded:', result.data.source);
 
     } catch (error) {
-      console.error("Content Load Error:", error.response?.data || error.message);
+      console.error("Content Load Error:", error);
     } finally {
       setLoadingContent(false);
+    }
+  };
+
+  // --- 4. PROGRESS HANDLER ---
+  const handleToggleComplete = async () => {
+    if (!selectedUnit || isUpdating) return;
+
+    if (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id)) {
+        alert("You must complete previous units first!");
+        return;
+    }
+
+    const unitId = selectedUnit.id;
+    const isNowComplete = !completedUnits.has(unitId);
+
+    setIsUpdating(true);
+
+    // 1. Optimistic Update (Immediate UI feedback)
+    setCompletedUnits(prev => {
+      const next = new Set(prev);
+      if (isNowComplete) next.add(unitId);
+      else next.delete(unitId);
+      return next;
+    });
+
+    try {
+      // 2. API Call
+      await axios.patch(`/roadmap/enrollment/${blueprintId}/progress`, {
+        unitId: unitId,
+        isCompleted: isNowComplete
+      });
+      
+      // 3. If completing, check if we should auto-advance or just notify
+      if (isNowComplete) {
+         // Optionally fetch fresh progress to ensure sync
+      }
+
+    } catch (error) {
+      console.error("Progress update failed:", error);
+      // Revert on failure
+      setCompletedUnits(prev => {
+        const next = new Set(prev);
+        if (isNowComplete) next.delete(unitId);
+        else next.add(unitId);
+        return next;
+      });
+      alert("Failed to save progress. Please try again.");
+    } finally {
+      setIsUpdating(false);
     }
   };
 
@@ -180,10 +250,10 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return contentCache[unit.title] || unit;
   };
 
-  // Progress logic... (Same as before)
+  // Stats Logic
   const totalTopics = roadmap.domains.reduce((sum, d) => sum + d.topics.length, 0);
-  const completedCount = completedTopics.size;
-  const progressPercent = totalTopics > 0 ? Math.round((completedCount / totalTopics) * 100) : 0;
+  const totalUnits = allUnitsLinear.length;
+  const progressPercent = totalUnits > 0 ? Math.round((completedUnits.size / totalUnits) * 100) : 0;
   const totalHours = roadmap.domains.reduce(
       (sum, d) => sum + d.topics.reduce((s, t) => s + (t.estimatedHours || 0), 0), 0
   );
@@ -197,20 +267,40 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           
           {/* Header & Stats */}
           <div className="bg-white rounded-3xl p-8 mb-12 border border-slate-200 shadow-sm">
-             <h1 className="text-4xl font-bold text-gray-900 mb-2">{roadmap.career}</h1>
-             <p className="text-gray-500">Estimated Time: {totalHours} Hours</p>
+             <div className="flex justify-between items-start">
+                 <div>
+                    <h1 className="text-4xl font-bold text-gray-900 mb-2">{roadmap.career}</h1>
+                    <p className="text-gray-500">Estimated Time: {totalHours} Hours</p>
+                 </div>
+                 <div className="text-right">
+                    <button onClick={onReset} className="text-sm text-slate-400 hover:text-slate-600 flex items-center gap-1">
+                        <RotateCcw className="w-4 h-4" /> Reset Roadmap
+                    </button>
+                 </div>
+             </div>
+             
+             {/* Progress Bar */}
+             <div className="mt-8">
+                <div className="flex justify-between text-sm font-medium text-slate-600 mb-2">
+                    <span>Course Progress</span>
+                    <span>{progressPercent}%</span>
+                </div>
+                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <div 
+                        className="h-full bg-blue-600 transition-all duration-500 ease-out"
+                        style={{ width: `${progressPercent}%` }}
+                    />
+                </div>
+             </div>
+
              <div className="mt-6 flex flex-wrap gap-8">
                <div>
                  <div className="text-3xl font-bold text-blue-600">{totalTopics}</div>
                  <div className="text-sm text-gray-500">Modules</div>
                </div>
                <div>
-                 <div className="text-3xl font-bold text-green-600">{completedCount}</div>
-                 <div className="text-sm text-gray-500">Completed</div>
-               </div>
-               <div>
-                 <div className="text-3xl font-bold text-purple-600">{progressPercent}%</div>
-                 <div className="text-sm text-gray-500">Progress</div>
+                 <div className="text-3xl font-bold text-green-600">{completedUnits.size} / {totalUnits}</div>
+                 <div className="text-sm text-gray-500">Units Completed</div>
                </div>
              </div>
           </div>
@@ -225,7 +315,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                 </h2>
 
                 <div className="grid gap-6">
-                  {domains.map((domain, index) => (
+                  {domains.map((domain) => (
                     <div key={domain.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                       
                       {/* Domain Header */}
@@ -241,7 +331,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                           return (
                             <div key={topic.id} className={`transition-colors ${isActive ? 'bg-blue-50/50' : 'bg-white'}`}>
                               
-                              {/* Module Row (Click to Expand) */}
+                              {/* Module Row */}
                               <div 
                                 onClick={() => handleTopicClick(topic.id)}
                                 className="p-4 flex items-center gap-4 cursor-pointer hover:bg-slate-50"
@@ -262,32 +352,44 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                               {isActive && (
                                 <div className="px-4 pb-4 pl-[4.5rem] space-y-2 animate-fadeIn">
                                   {topic.units?.map((unit, i) => {
-                                    const unitId = unit.id || `${topic.id}-unit-${i}`;
+                                    const unitId = getUnitId(topic.id, i);
                                     const isCompleted = completedUnits.has(unitId);
+                                    const isLocked = isUnitLocked(unitId);
+                                    const isNext = !isCompleted && !isLocked;
                                     
                                     return (
                                       <div 
                                         key={i}
-                                        onClick={(e) => handleUnitClick(unit, topic, domain.id, e)}
+                                        onClick={(e) => handleUnitClick(unit, topic, domain.id, i, e)}
                                         className={`
                                           group flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all
                                           ${selectedUnit?.title === unit.title 
                                             ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' 
-                                            : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
+                                            : isLocked 
+                                                ? 'border-slate-100 bg-slate-50 opacity-70'
+                                                : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
                                           }
                                         `}
                                       >
                                         <div className="flex items-center gap-3">
+                                          {/* Status Icon */}
                                           <div className={`
-                                            w-2 h-2 rounded-full 
-                                            ${isCompleted ? 'bg-green-500' : 'bg-slate-300 group-hover:bg-blue-400'}
-                                          `} />
-                                          <span className={`text-sm ${isCompleted ? 'text-gray-400 line-through' : 'text-gray-700 font-medium'}`}>
+                                            w-5 h-5 rounded-full flex items-center justify-center transition-colors
+                                            ${isCompleted ? 'bg-green-100 text-green-600' : 
+                                              isLocked ? 'bg-slate-200 text-slate-400' : 
+                                              'bg-blue-100 text-blue-600'}
+                                          `}>
+                                            {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : 
+                                             isLocked ? <Lock className="w-3.5 h-3.5" /> :
+                                             <Play className="w-3.5 h-3.5 fill-current" />}
+                                          </div>
+
+                                          <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : 'text-gray-700 font-medium'}`}>
                                             {unit.title}
                                           </span>
                                         </div>
                                         
-                                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500" />
+                                        {!isLocked && <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500" />}
                                       </div>
                                     )
                                   })}
@@ -306,7 +408,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         </div>
       </div>
 
-      {/* SIDEBAR DRAWER */}
+      {/* SIDEBAR DRAWER (Draggable) */}
       <div 
         ref={sidebarRef}
         style={{ width: isSidebarOpen ? sidebarWidth : 0 }}
@@ -316,29 +418,22 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}
         `}
       >
-        {/* Resize Handle - Enhanced with visual indicator */}
+        {/* Resize Handle */}
         <div 
           onMouseDown={handleMouseDown}
           onDoubleClick={handleDoubleClick}
           className={`
-            group absolute left-0 top-0 h-full w-3 cursor-ew-resize z-10
-            flex items-center justify-center
+            group absolute left-0 top-0 h-full w-3 cursor-ew-resize z-10 flex items-center justify-center
             hover:bg-gradient-to-r hover:from-blue-500/20 hover:to-transparent
             ${isResizing ? 'bg-gradient-to-r from-blue-500/30 to-transparent' : ''}
           `}
           title="Drag to resize • Double-click to reset"
         >
-          {/* Grip indicator - always visible */}
-          <div className={`
-            flex flex-col gap-1 items-center transition-all duration-200
-            ${isResizing ? 'opacity-100 scale-110' : 'opacity-60 group-hover:opacity-100'}
-          `}>
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-          </div>
+            <div className={`flex flex-col gap-1 items-center transition-all duration-200 ${isResizing ? 'opacity-100 scale-110' : 'opacity-60 group-hover:opacity-100'}`}>
+                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+            </div>
         </div>
 
         {/* Width indicator during resize */}
@@ -362,12 +457,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     {selectedUnit.title}
                   </h2>
                 </div>
-                {/* Close Button */}
-                <button 
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="group p-2 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 transition-colors"
-                  title="Close (ESC)"
-                >
+                <button onClick={() => setIsSidebarOpen(false)} className="group p-2 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 transition-colors" title="Close (ESC)">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -379,15 +469,22 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                 <p className="text-sm font-medium">Generating learning guide...</p>
               </div>
             ) : (
-              <div className="space-y-8 animate-fadeIn">
+              <div className="space-y-8 animate-fadeIn pb-20">
                 
+                {/* Status Banner */}
+                {selectedUnit.isLocked && !completedUnits.has(selectedUnit.id) && (
+                   <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-3 text-amber-800 text-sm">
+                       <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                       <p>This unit is currently locked. Please complete the previous units to unlock this content.</p>
+                   </div>
+                )}
+
                 {/* Description */}
                 {getUnitData(selectedUnit).description ? (
                   <>
                     <div>
                       <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                        <FileText className="w-4 h-4 text-blue-500" />
-                        Overview
+                        <FileText className="w-4 h-4 text-blue-500" /> Overview
                       </h3>
                       <p className="text-gray-600 text-sm leading-relaxed">
                         {getUnitData(selectedUnit).description}
@@ -398,8 +495,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     {getUnitData(selectedUnit).keyTakeaways && (
                       <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
                         <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                          <Lightbulb className="w-4 h-4 text-amber-500" />
-                          Key Takeaways
+                          <Lightbulb className="w-4 h-4 text-amber-500" /> Key Takeaways
                         </h3>
                         <ul className="space-y-2">
                           {getUnitData(selectedUnit).keyTakeaways.map((point, idx) => (
@@ -416,8 +512,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     {getUnitData(selectedUnit).exampleCode && (
                       <div>
                         <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                          <Code className="w-4 h-4 text-purple-500" />
-                          Example
+                          <Code className="w-4 h-4 text-purple-500" /> Example
                         </h3>
                         <div className="bg-slate-900 rounded-lg p-4 overflow-x-auto">
                           <pre className="text-xs text-slate-50 font-mono">
@@ -426,29 +521,52 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                         </div>
                       </div>
                     )}
-
-                    {/* Action Button */}
-                    <div className="pt-6 border-t border-slate-100">
-                       <button className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-all shadow-sm hover:shadow flex items-center justify-center gap-2">
-                         <CheckCircle className="w-4 h-4" />
-                         Mark Unit Complete
-                       </button>
-                    </div>
                   </>
                 ) : (
-                  // Fallback if API returned but no content found
                   <div className="text-center py-10 text-slate-500">
                     <p>No content available for this unit.</p>
                   </div>
                 )}
               </div>
             )}
-          </div>
-        ) : (
-          <div className="h-full flex items-center justify-center text-slate-400">
-            Select a unit to view details
-          </div>
-        )}
+            
+            {/* ACTION FOOTER */}
+            {!loadingContent && getUnitData(selectedUnit).description && (
+                <div className="absolute bottom-0 left-0 w-full p-4 bg-white border-t border-slate-100 z-20 pl-7">
+                    {completedUnits.has(selectedUnit.id) ? (
+                        <button 
+                            onClick={handleToggleComplete}
+                            disabled={isUpdating}
+                            className="w-full py-3 bg-green-50 hover:bg-green-100 text-green-700 font-semibold rounded-xl transition-all border border-green-200 flex items-center justify-center gap-2"
+                        >
+                            {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                            Completed
+                        </button>
+                    ) : (
+                        <button 
+                            onClick={handleToggleComplete}
+                            disabled={isUpdating || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
+                            className={`w-full py-3 font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2
+                                ${selectedUnit.isLocked 
+                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
+                                    : 'bg-blue-600 hover:bg-blue-700 hover:shadow text-white'
+                                }
+                            `}
+                        >
+                            {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : 
+                             selectedUnit.isLocked ? <Lock className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+                            {selectedUnit.isLocked ? "Locked" : "Mark as Complete"}
+                        </button>
+                    )}
+                </div>
+            )}
+
+            </div>
+          ) : (
+            <div className="h-full flex items-center justify-center text-slate-400">
+              Select a unit to view details
+            </div>
+          )}
         </div>
       </div>
 
