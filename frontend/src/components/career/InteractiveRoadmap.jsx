@@ -72,6 +72,29 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return groups;
   }, [roadmap]);
 
+  const getModuleTitle = (topic) => {
+    if (topic?.moduleTitle) return topic.moduleTitle;
+    if (typeof topic?.description === 'string') {
+      const match = topic.description.match(/^Module:\s*([^•]+)\s*•/i);
+      if (match?.[1]) return match[1].trim();
+    }
+    return 'Module';
+  };
+
+  const groupTopicsByModule = (topics = []) => {
+    const map = new Map();
+    topics.forEach((topic) => {
+      const title = getModuleTitle(topic);
+      if (!map.has(title)) map.set(title, []);
+      map.get(title).push(topic);
+    });
+    return Array.from(map.entries()).map(([title, items]) => ({
+      id: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      title,
+      topics: items
+    }));
+  };
+
   // --- 2. LOGIC: Helper to generate consistent IDs ---
   const getUnitId = (topicId, index) => `${topicId}-unit-${index}`;
 
@@ -251,7 +274,9 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   };
 
   // Stats Logic
-  const totalTopics = roadmap.domains.reduce((sum, d) => sum + d.topics.length, 0);
+  const totalModules = roadmap.domains.reduce(
+    (sum, d) => sum + groupTopicsByModule(d.topics).length, 0
+  );
   const totalUnits = allUnitsLinear.length;
   const progressPercent = totalUnits > 0 ? Math.round((completedUnits.size / totalUnits) * 100) : 0;
   const totalHours = roadmap.domains.reduce(
@@ -295,7 +320,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
              <div className="mt-6 flex flex-wrap gap-8">
                <div>
-                 <div className="text-3xl font-bold text-blue-600">{totalTopics}</div>
+                 <div className="text-3xl font-bold text-blue-600">{totalModules}</div>
                  <div className="text-sm text-gray-500">Modules</div>
                </div>
                <div>
@@ -321,83 +346,98 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                       {/* Domain Header */}
                       <div className="p-6 bg-slate-50 border-b border-slate-100">
                         <h3 className="text-xl font-semibold text-gray-900">{domain.displayName}</h3>
-                        <p className="text-sm text-gray-500 mt-1">{domain.topics.length} Modules</p>
+                        <p className="text-sm text-gray-500 mt-1">{groupTopicsByModule(domain.topics).length} Modules</p>
                       </div>
 
-                      {/* Topics List */}
+                      {/* Modules List */}
                       <div className="divide-y divide-slate-100">
-                        {domain.topics.map((topic) => {
-                          const isActive = activeTopic === topic.id;
-                          return (
-                            <div key={topic.id} className={`transition-colors ${isActive ? 'bg-blue-50/50' : 'bg-white'}`}>
-                              
-                              {/* Module Row */}
-                              <div 
-                                onClick={() => handleTopicClick(topic.id)}
-                                className="p-4 flex items-center gap-4 cursor-pointer hover:bg-slate-50"
-                              >
-                                <div className={`p-2 rounded-lg ${isActive ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
-                                  {isActive ? <BookOpen className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                                </div>
-                                <div className="flex-1">
-                                  <h4 className="font-medium text-gray-900">{topic.name}</h4>
-                                  <p className="text-xs text-gray-500 line-clamp-1">{topic.description}</p>
-                                </div>
-                                <div className="text-xs font-medium text-slate-400">
-                                  {topic.estimatedHours}h
-                                </div>
+                        {groupTopicsByModule(domain.topics).map((module) => (
+                          <div key={module.id} className="bg-white">
+                            <div className="px-6 py-4 border-b border-slate-100">
+                              <div className="flex items-center justify-between">
+                                <h4 className="font-semibold text-gray-900">{module.title}</h4>
+                                <span className="text-xs text-slate-400">
+                                  {module.topics.length} topics
+                                </span>
                               </div>
-
-                              {/* Expanded Units List */}
-                              {isActive && (
-                                <div className="px-4 pb-4 pl-[4.5rem] space-y-2 animate-fadeIn">
-                                  {topic.units?.map((unit, i) => {
-                                    const unitId = getUnitId(topic.id, i);
-                                    const isCompleted = completedUnits.has(unitId);
-                                    const isLocked = isUnitLocked(unitId);
-                                    const isNext = !isCompleted && !isLocked;
-                                    
-                                    return (
-                                      <div 
-                                        key={i}
-                                        onClick={(e) => handleUnitClick(unit, topic, domain.id, i, e)}
-                                        className={`
-                                          group flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all
-                                          ${selectedUnit?.title === unit.title 
-                                            ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' 
-                                            : isLocked 
-                                                ? 'border-slate-100 bg-slate-50 opacity-70'
-                                                : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
-                                          }
-                                        `}
-                                      >
-                                        <div className="flex items-center gap-3">
-                                          {/* Status Icon */}
-                                          <div className={`
-                                            w-5 h-5 rounded-full flex items-center justify-center transition-colors
-                                            ${isCompleted ? 'bg-green-100 text-green-600' : 
-                                              isLocked ? 'bg-slate-200 text-slate-400' : 
-                                              'bg-blue-100 text-blue-600'}
-                                          `}>
-                                            {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : 
-                                             isLocked ? <Lock className="w-3.5 h-3.5" /> :
-                                             <Play className="w-3.5 h-3.5 fill-current" />}
-                                          </div>
-
-                                          <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : 'text-gray-700 font-medium'}`}>
-                                            {unit.title}
-                                          </span>
-                                        </div>
-                                        
-                                        {!isLocked && <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500" />}
-                                      </div>
-                                    )
-                                  })}
-                                </div>
-                              )}
                             </div>
-                          );
-                        })}
+
+                            {/* Topics List */}
+                            <div className="divide-y divide-slate-100">
+                              {module.topics.map((topic) => {
+                                const isActive = activeTopic === topic.id;
+                                return (
+                                  <div key={topic.id} className={`transition-colors ${isActive ? 'bg-blue-50/50' : 'bg-white'}`}>
+                                    {/* Topic Row */}
+                                    <div 
+                                      onClick={() => handleTopicClick(topic.id)}
+                                      className="p-4 flex items-center gap-4 cursor-pointer hover:bg-slate-50"
+                                    >
+                                      <div className={`p-2 rounded-lg ${isActive ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
+                                        {isActive ? <BookOpen className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+                                      </div>
+                                      <div className="flex-1">
+                                        <h5 className="font-medium text-gray-900">{topic.name}</h5>
+                                        <p className="text-xs text-gray-500 line-clamp-1">{topic.description}</p>
+                                      </div>
+                                      <div className="text-xs font-medium text-slate-400">
+                                        {topic.estimatedHours}h
+                                      </div>
+                                    </div>
+
+                                    {/* Expanded Units List */}
+                                    {isActive && (
+                                      <div className="px-4 pb-4 pl-[4.5rem] space-y-2 animate-fadeIn">
+                                        {topic.units?.map((unit, i) => {
+                                          const unitId = getUnitId(topic.id, i);
+                                          const isCompleted = completedUnits.has(unitId);
+                                          const isLocked = isUnitLocked(unitId);
+                                          const isNext = !isCompleted && !isLocked;
+                                          
+                                          return (
+                                            <div 
+                                              key={i}
+                                              onClick={(e) => handleUnitClick(unit, topic, domain.id, i, e)}
+                                              className={`
+                                                group flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all
+                                                ${selectedUnit?.title === unit.title 
+                                                  ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' 
+                                                  : isLocked 
+                                                      ? 'border-slate-100 bg-slate-50 opacity-70'
+                                                      : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
+                                                }
+                                              `}
+                                            >
+                                              <div className="flex items-center gap-3">
+                                                {/* Status Icon */}
+                                                <div className={`
+                                                  w-5 h-5 rounded-full flex items-center justify-center transition-colors
+                                                  ${isCompleted ? 'bg-green-100 text-green-600' : 
+                                                    isLocked ? 'bg-slate-200 text-slate-400' : 
+                                                    'bg-blue-100 text-blue-600'}
+                                                `}>
+                                                  {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : 
+                                                   isLocked ? <Lock className="w-3.5 h-3.5" /> :
+                                                   <Play className="w-3.5 h-3.5 fill-current" />}
+                                                </div>
+
+                                                <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : 'text-gray-700 font-medium'}`}>
+                                                  {unit.title}
+                                                </span>
+                                              </div>
+                                              
+                                              {!isLocked && <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500" />}
+                                            </div>
+                                          )
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   ))}
