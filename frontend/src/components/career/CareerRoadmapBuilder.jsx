@@ -157,8 +157,17 @@ const CareerRoadmapBuilder = () => {
       
       setConfiguration(analysisData);
       
-      // Pre-select suggested tools from the new dynamic structure
-      setSelectedTools(analysisData.suggestedTools || {});
+      // Pre-select default stack tools (Golden Path)
+      // defaultStack is a flat array, we need to match tools to their domains
+      const preselected = {};
+      if (analysisData.defaultStack && analysisData.domains) {
+        Object.entries(analysisData.domains).forEach(([domain, tools]) => {
+          preselected[domain] = tools.filter(tool => 
+            analysisData.defaultStack.includes(tool)
+          );
+        });
+      }
+      setSelectedTools(preselected);
 
       // Clear ambiguous matches if any
       setAmbiguousMatches(null);
@@ -402,6 +411,8 @@ const CareerRoadmapBuilder = () => {
         {/* Configurable Tools */}
         <div className="space-y-6">
           {Object.entries(configuration.domains || {}).map(([category, tools]) => {
+            // Deduplicate tools array to prevent duplicate key errors
+            const uniqueTools = [...new Set(tools)];
             const selectedCount = selectedTools[category]?.length || 0;
             
             return (
@@ -415,9 +426,9 @@ const CareerRoadmapBuilder = () => {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {tools.map((tool) => {
+                  {uniqueTools.map((tool) => {
                     const isSelected = selectedTools[category]?.includes(tool);
-                    const isSuggested = configuration.suggestedTools[category]?.includes(tool);
+                    const isSuggested = configuration.defaultStack?.includes(tool);
 
                     return (
                       <button

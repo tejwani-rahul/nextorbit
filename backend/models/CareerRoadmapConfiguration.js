@@ -13,6 +13,11 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
     unique: true
   }, // Correct spelling: "Data Science", "Full Stack Developer"
   
+  description: {
+    type: String,
+    default: ''
+  }, // 1-sentence role definition
+  
   // SEMANTIC SEARCH: Aliases for exact matching (Layer 1)
   aliases: {
     type: [String],
@@ -35,24 +40,37 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
     default: 'active'
   },
   
-  fundamentals: [String], // Core prerequisites: ["Math", "Statistics", "Python Basics"]
+  fundamentals: [String], // Core prerequisites (concepts): ["Data Structures", "HTTP Protocol", "Git Basics"]
   
   // Using Mixed instead of Map to support keys with dots (e.g., "D3.js", "Node.js")
   domains: { 
     type: mongoose.Schema.Types.Mixed,
     required: true,
     default: {}
-  }, // { "Languages": ["Python", "R"], "Tools": ["Pandas", "NumPy"] }
+  }, // { "Core Languages": ["Python", "JavaScript"], "Testing Frameworks": ["Jest", "Pytest"] }
   
   dependencies: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
   }, // { "React": ["JavaScript"], "TensorFlow": ["Python"] }
   
+  // Legacy field - kept for backward compatibility
   suggestedTools: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
-  }, // Recommended tools per domain
+  },
+  
+  // New "Golden Path" - recommended starter stack for beginners
+  defaultStack: {
+    type: [String],
+    default: []
+  }, // ["JavaScript", "React", "Node.js", "PostgreSQL", "Jest", "Docker"]
+  
+  // Career metadata
+  meta: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
+  }, // { complexity: "High", popularity: "Trending" }
   
   reasoning: String, // LLM's explanation
   

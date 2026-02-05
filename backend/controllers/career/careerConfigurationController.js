@@ -52,10 +52,12 @@ exports.analyzeCareer = async (req, res) => {
           success: true,
           data: {
             correctedName: career.canonicalName,
+            description: career.description || '',
             fundamentals: career.fundamentals || [],
             domains: career.domains || {},
             dependencies: career.dependencies || {},
-            suggestedTools: career.suggestedTools || {},
+            defaultStack: career.defaultStack || career.suggestedTools || [],
+            meta: career.meta || {},
             reasoning: career.reasoning || '',
             isCached: true,
             matchType: 'manual'
@@ -85,10 +87,12 @@ exports.analyzeCareer = async (req, res) => {
           success: true,
           data: {
             correctedName: searchResult.data.canonicalName,
+            description: searchResult.data.description || '',
             fundamentals: searchResult.data.fundamentals || [],
             domains: searchResult.data.domains || {},
             dependencies: searchResult.data.dependencies || {},
-            suggestedTools: searchResult.data.suggestedTools || {},
+            defaultStack: searchResult.data.defaultStack || searchResult.data.suggestedTools || [],
+            meta: searchResult.data.meta || {},
             reasoning: searchResult.data.reasoning || '',
             isCached: true,
             matchType: 'exact'
@@ -109,10 +113,12 @@ exports.analyzeCareer = async (req, res) => {
         success: true,
         data: {
           correctedName: searchResult.data.canonicalName,
+          description: searchResult.data.description || '',
           fundamentals: searchResult.data.fundamentals || [],
           domains: searchResult.data.domains || {},
           dependencies: searchResult.data.dependencies || {},
-          suggestedTools: searchResult.data.suggestedTools || {},
+          defaultStack: searchResult.data.defaultStack || searchResult.data.suggestedTools || [],
+          meta: searchResult.data.meta || {},
           reasoning: searchResult.data.reasoning || '',
           isCached: true,
           matchType: 'semantic',
@@ -145,32 +151,51 @@ exports.analyzeCareer = async (req, res) => {
     // CASE D: NO MATCH or FORCE NEW (Generate new with LLM)
     console.log(`🤖 [${forceNew ? 'Force New' : 'No Match'}] Generating new career with LLM: "${careerName}"`);
 
-    const prompt = `Act as a Senior Career Architect. Analyze the career path: "${careerName}".
+    const prompt = `Act as a Lead Technical Recruiter & Architect. Analyze the career path: "${careerName}".
 
 IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" -> "Data Science").
 
-1. Identify 3-5 distinct "Tech Domains" relevant to this career (e.g., for 'Data Science' -> 'Languages', 'Visualization', 'ML Models'; for 'Full Stack' -> 'Frontend', 'Backend', 'DevOps').
-2. For each domain, list 4-6 industry-standard tools/technologies.
-3. Identify "Fundamentals" that are absolute prerequisites (e.g., Math, Logic, Basic Coding).
-4. Define "Dependencies": precise rules where choosing one tool requires knowing another (e.g., "React" requires "JavaScript").
+OBJECTIVE: 
+Create a structured "Tech Stack Schema" that covers the *entire* software development lifecycle (SDLC) for this career.
+Focus on Modern Industry Standards (Current Year). Avoid legacy tools unless critical.
+
+1. Identify 4-7 "Tech Domains". 
+   - CRITICAL: You MUST include domains for "Testing/QA", "DevOps/Deployment", and "Version Control" if relevant to the career.
+   - Example for Backend Developer: "Core Languages", "Databases", "API Standards", "Testing Frameworks", "Deployment Tools".
+   - Example for Data Scientist: "Languages", "Data Processing", "ML Frameworks", "Visualization", "Deployment/MLOps".
+
+2. For each domain, list 4-8 specific tools.
+   - STRICT RULE: List specific TOOLS (e.g., "PostgreSQL", "Jest", "Docker"), NOT generic concepts (e.g., "SQL", "Testing", "Containers").
+
+3. Define "Fundamentals" (Abstract Prerequisites).
+   - These are concepts, NOT tools (e.g., "Data Structures", "HTTP Protocol", "System Design", "Git Basics").
+
+4. Create a "Default Stack" (The Golden Path).
+   - Select ONE best-in-class tool from each major domain to form a recommended starter pack for a beginner.
+   - This should be the most employable, beginner-friendly path.
+
+5. Map "Dependencies".
+   - Hard prerequisites only. (e.g., "React" requires "JavaScript", "Django" requires "Python").
 
 Return strict JSON:
 {
   "canonicalName": "Corrected Title Case Career Name",
-  "fundamentals": ["Fundamental 1", "Fundamental 2"],
+  "description": "A 1-sentence definition of the role.",
+  "fundamentals": ["Concept 1", "Concept 2", "Concept 3"],
   "domains": {
-     "Domain Name 1": ["Tool A", "Tool B"],
-     "Domain Name 2": ["Tool C", "Tool D"]
+     "Domain Name 1 (e.g. Core Languages)": ["Tool A", "Tool B", "Tool C", "Tool D"],
+     "Domain Name 2 (e.g. Testing Frameworks)": ["Tool C", "Tool D", "Tool E", "Tool F"]
   },
   "dependencies": {
      "Tool A": ["Fundamental 1"], 
      "Tool C": ["Tool B"]
   },
-  "suggestedTools": {
-     "Domain Name 1": ["Tool A"],
-     "Domain Name 2": ["Tool C"]
+  "defaultStack": ["Tool A", "Tool C", "Tool E"],
+  "meta": {
+     "complexity": "High/Medium/Low",
+     "popularity": "Trending/Stable/Niche"
   },
-  "reasoning": "Brief 1 sentence explanation."
+  "reasoning": "Brief 1 sentence explanation of why this stack configuration was chosen."
 }`;
 
     const systemPrompt = 'You are a JSON-only API. Output strict JSON. No Markdown, no explanations outside JSON.';
@@ -212,6 +237,7 @@ Return strict JSON:
     // Save to Tier 1 Cache with semantic search fields
     const newConfig = await CareerRoadmapConfiguration.create({
       canonicalName: analysis.canonicalName,
+      description: analysis.description || '',
       aliases: Array.from(aliases),
       searchTags,
       intentVector,
@@ -219,7 +245,8 @@ Return strict JSON:
       fundamentals: analysis.fundamentals,
       domains: analysis.domains,
       dependencies: analysis.dependencies || {},
-      suggestedTools: analysis.suggestedTools || {},
+      defaultStack: analysis.defaultStack || [],
+      meta: analysis.meta || {},
       reasoning: analysis.reasoning,
       usageCount: 1
     });
@@ -232,10 +259,12 @@ Return strict JSON:
       success: true,
       data: {
         correctedName: analysis.canonicalName,
+        description: analysis.description || '',
         fundamentals: analysis.fundamentals,
         domains: analysis.domains,
         dependencies: analysis.dependencies || {},
-        suggestedTools: analysis.suggestedTools || {},
+        defaultStack: analysis.defaultStack || [],
+        meta: analysis.meta || {},
         reasoning: analysis.reasoning,
         isCached: false,
         matchType: 'new'
