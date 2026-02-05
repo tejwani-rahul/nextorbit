@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
-import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle } from 'lucide-react';
+import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
 import InteractiveRoadmap from './InteractiveRoadmap';
-import { validateStackSelection, formatValidationErrors } from '../../utils/stackValidator';
+import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 
 /**
  * Career Roadmap Builder Component
@@ -48,6 +48,7 @@ const CareerRoadmapBuilder = () => {
   const [error, setError] = useState(null);
   const [validationErrors, setValidationErrors] = useState([]);
   const [validationWarnings, setValidationWarnings] = useState([]);
+  const [suggestedFixes, setSuggestedFixes] = useState([]); // NEW: Auto-fix suggestions
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
 
@@ -253,9 +254,36 @@ const CareerRoadmapBuilder = () => {
       setValidationErrors(formatted.errorMessages);
       setValidationWarnings(formatted.warningMessages);
       
+      // NEW: Check for suggested auto-fixes (missing dependencies like CSS for React)
+      const fixes = getSuggestedFixes(selectedTools, configuration);
+      if (fixes.needsFix) {
+        setSuggestedFixes(fixes.fixes);
+      } else {
+        setSuggestedFixes([]);
+      }
+      
       // Always allow preview, but show validation feedback
     }
     setCurrentStep(3);
+  };
+
+  /**
+   * NEW: Apply suggested fixes (auto-select missing dependencies)
+   */
+  const handleApplyFixes = () => {
+    if (suggestedFixes.length > 0) {
+      const updatedSelection = applyFixes(selectedTools, suggestedFixes);
+      setSelectedTools(updatedSelection);
+      setSuggestedFixes([]);
+      
+      // Re-validate after fixes applied
+      if (configuration) {
+        const validationResult = validateStackSelection(updatedSelection, configuration);
+        const formatted = formatValidationErrors(validationResult);
+        setValidationErrors(formatted.errorMessages);
+        setValidationWarnings(formatted.warningMessages);
+      }
+    }
   };
 
   /**
@@ -661,6 +689,32 @@ const CareerRoadmapBuilder = () => {
                 <li key={idx} className="text-sm text-red-700">• {err}</li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {/* Suggested Auto-Fixes */}
+        {suggestedFixes.length > 0 && (
+          <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="flex items-start space-x-2 mb-3">
+              <Zap className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
+              <div className="flex-1">
+                <h4 className="font-semibold text-blue-900">Quick Fixes Available</h4>
+                <p className="text-xs text-blue-700 mt-1">We can auto-select missing tools to complete your stack:</p>
+              </div>
+            </div>
+            <ul className="ml-7 space-y-1 mb-3">
+              {suggestedFixes.map((fix, idx) => (
+                <li key={idx} className="text-sm text-blue-700">
+                  • Add <span className="font-semibold">{fix.tool}</span> to {fix.domain} - {fix.reason}
+                </li>
+              ))}
+            </ul>
+            <button
+              onClick={handleApplyFixes}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+            >
+              ✨ Apply Auto-Fixes
+            </button>
           </div>
         )}
 
