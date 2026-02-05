@@ -186,3 +186,79 @@ export function formatValidationErrors(validationResult) {
     canProceed: errors.length === 0 // Can generate roadmap even with warnings
   };
 }
+/**
+ * Auto-Correction Logic
+ * Suggests or auto-fixes missing tool dependencies
+ * 
+ * @param {Object} userSelection - Current tool selections by domain
+ * @param {Object} configData - Career configuration data from backend
+ * @returns {Object} { needsFix: boolean, fixes: Array<{domain, tool, reason}> }
+ */
+export function getSuggestedFixes(userSelection, configData) {
+  const fixes = [];
+  const selectedTools = getAllSelectedTools(userSelection);
+
+  if (!configData?.dependencies?.constraints) {
+    return { needsFix: false, fixes: [] };
+  }
+
+  const constraints = configData.dependencies.constraints;
+
+  // Process requires_category constraints to suggest missing dependencies
+  constraints.forEach((constraint) => {
+    if (constraint.type === 'requires_category') {
+      const { trigger_tool, required_domain } = constraint;
+
+      // Check if trigger tool is selected
+      if (selectedTools.includes(trigger_tool)) {
+        const requiredDomainSelection = userSelection[required_domain] || [];
+
+        // If trigger tool is selected but required domain is empty
+        if (requiredDomainSelection.length === 0) {
+          // Find default tool from the required domain
+          const domainTools = configData.domains?.[required_domain] || [];
+          const defaultTool = domainTools[0];
+
+          if (defaultTool) {
+            fixes.push({
+              domain: required_domain,
+              tool: defaultTool,
+              reason: `${trigger_tool} requires a tool from "${required_domain}". We suggest "${defaultTool}".`,
+              triggerTool: trigger_tool
+            });
+          }
+        }
+      }
+    }
+  });
+
+  return {
+    needsFix: fixes.length > 0,
+    fixes
+  };
+}
+
+/**
+ * Apply auto-fixes to user selection
+ * Returns new selection object with fixes applied
+ * 
+ * @param {Object} userSelection - Current tool selections
+ * @param {Array} fixes - Array of fixes from getSuggestedFixes()
+ * @returns {Object} Updated userSelection
+ */
+export function applyFixes(userSelection, fixes) {
+  const updated = JSON.parse(JSON.stringify(userSelection)); // Deep copy
+
+  fixes.forEach(({ domain, tool }) => {
+    if (!updated[domain]) {
+      updated[domain] = [];
+    }
+
+    // Only add if not already selected
+    if (!updated[domain].includes(tool)) {
+      updated[domain].push(tool);
+    }
+  });
+
+  return updated;
+}

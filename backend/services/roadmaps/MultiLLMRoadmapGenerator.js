@@ -119,6 +119,23 @@ class MultiLLMRoadmapGenerator {
     // Optimization: We process per-TOOL, not per-category, to maximize LLM attention span.
     const fullSyllabus = await this.runBuilderPhase(blueprintStructure);
 
+    // ---------------------------------------------------------
+    // PHASE 3: THE INTEGRATION MANAGER (Connection Points)
+    // ---------------------------------------------------------
+    // After individual tools are developed, scan for missing integration/deployment glue
+    const integrationDomain = await this.runIntegrationPhase(fullSyllabus);
+    
+    if (integrationDomain) {
+      // Convert the integration domain to the same format as other tools for consistency
+      const integrationModule = {
+        tool: integrationDomain.tool || 'System Integration',
+        category: integrationDomain.category || 'Integration & Deployment',
+        modules: integrationDomain.modules || []
+      };
+      fullSyllabus.push(integrationModule);
+      console.log(`   ✅ Integrated "${integrationModule.tool}" into final syllabus`);
+    }
+
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
     console.log(`✅ [Multi-LLM] Generation Complete in ${duration}s`);
 
@@ -153,7 +170,7 @@ ${toolContext}
 ---------------------------------------------------------
 STRICT RULE - TOOL NAMING:
 You MUST return the "tool" name EXACTLY as it appears in the CONTEXT list above.
-- CORRECT: "Node.js", "React", "Docker"
+- CORRECT: "Node.js", "React", "Docker, etc."
 - WRONG: "Node.js (Primary)", "React.js", "Docker (Optional)"
 Do NOT rename, suffix, or abbreviate tool names. Use them exactly as listed.
 If you rename a tool, the system will reject it and it will not be included in the curriculum.
@@ -288,6 +305,8 @@ Returns a flat list of modules grouped by tool.
    * BUILDER AGENT
    * Generates deep content for a SINGLE tool.
    * Handles both regular tools and the virtual "Core Fundamentals" tool.
+   * 
+   * NEW: Injects Full Stack Context to enable smart integration point detection
    */
   async processTool(blueprintItem) {
     const { tool, category, proposedModules } = blueprintItem;
@@ -297,7 +316,14 @@ Returns a flat list of modules grouped by tool.
       return await this.processVirtualFundamentalsTool(proposedModules);
     }
     
-    console.log(`   > 🤖 [Agent: ${tool}] Generating deep content...`);
+    console.log(`   > 🤖 [Agent: ${tool}] Generating deep content with full stack awareness...`);
+
+    // --- CONTEXT INJECTION: Build Full Stack Awareness ---
+    const allTools = Object.values(this.selectedTools).flat();
+    const otherTools = allTools.filter(t => t.toLowerCase() !== tool.toLowerCase());
+    
+    // Create integration hints based on what other tools are selected
+    const integrationHints = this.generateIntegrationHints(tool, allTools);
 
     // Minify input for token efficiency
     const modulesList = proposedModules.map((m, i) => `${i+1}. ${m}`).join('\n');
@@ -305,7 +331,18 @@ Returns a flat list of modules grouped by tool.
     const prompt = `
 CONTEXT:
 You are a **Senior ${tool} Specialist** and Technical Instructor.
-You are designing the detailed syllabus for the tool: **"${tool}"** (Category: ${category}).
+The user is learning a FULL STACK: [${allTools.join(', ')}].
+You are designing the detailed syllabus for: **"${tool}"** (Category: ${category}).
+
+----- FULL STACK INTEGRATION (CRITICAL) -----
+While teaching "${tool}", you MUST create natural bridges to these other technologies:
+${integrationHints}
+
+Do NOT teach the other tools in depth, but DO include topics on INTEGRATION POINTS.
+Examples:
+- If Node.js in stack with PostgreSQL: Include "Connecting to PostgreSQL with Drivers/ORMs"
+- If React in stack with Tailwind: Include "Styling React Components with Tailwind"
+- If Docker in stack with AWS/Kubernetes: Include "Deploying Containers to Production"
 
 INPUT MODULES (The Skeleton):
 ${modulesList}
@@ -326,6 +363,7 @@ QUALITY CHECKS:
 - **No Fluff**: Avoid generic titles like "What is X?". Use "The Role of X in System Design".
 - **Modern Standards**: If teaching React, teach Hooks/Server Components (not Classes). If Java, teach Modern Java (17+).
 - **Projects**: For the final module of any Core Tech, include a "Capstone Unit".
+- **Integration**: At least ONE module should include an integration unit connecting to another tool in the stack.
 
 JSON STRUCTURE:
 The output must match the schema EXACTLY.
@@ -437,6 +475,124 @@ JSON OUTPUT:
 
     } catch (error) {
       console.error(`   ❌ [Fundamentals] Failed to generate.`, error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Helper: Generate Integration Hints
+   * Creates bullet points of which tools to bridge to based on the full stack
+   */
+  generateIntegrationHints(currentTool, allTools) {
+    const hints = [];
+    const toolLower = currentTool.toLowerCase();
+
+    // Smart pairing logic
+    const pairings = {
+      'node.js': ['postgres', 'mongodb', 'redis', 'react', 'typescript'],
+      'react': ['tailwind', 'css', 'typescript', 'webpack', 'vite'],
+      'python': ['django', 'flask', 'postgres', 'docker'],
+      'docker': ['kubernetes', 'aws', 'gcp', 'azure', 'jenkins'],
+      'postgres': ['node.js', 'python', 'java', 'prisma', 'sequelize'],
+      'typescript': ['node.js', 'react', 'express', 'nest.js'],
+      'kubernetes': ['docker', 'helm', 'aws', 'gcp'],
+      'react': ['tailwind', 'next.js', 'typescript', 'jest']
+    };
+
+    const relatedTools = pairings[toolLower] || [];
+    
+    allTools.forEach(tool => {
+      const toolNameLower = tool.toLowerCase();
+      if (toolNameLower !== toolLower && relatedTools.some(t => toolNameLower.includes(t) || t.includes(toolNameLower))) {
+        hints.push(`- **${tool}** in the stack: Create integration topic(s) showing how ${currentTool} connects to ${tool}.`);
+      }
+    });
+
+    // If no specific pairings found, create generic integration guidance
+    if (hints.length === 0) {
+      const otherTools = allTools.filter(t => t.toLowerCase() !== toolLower);
+      if (otherTools.length > 0) {
+        hints.push(`- Other tools in stack: ${otherTools.join(', ')} - Consider where ${currentTool} integrates with these technologies.`);
+      }
+    }
+
+    return hints.length > 0 ? hints.join('\n') : '- No other tools in the stack, focus on core mastery.';
+  }
+
+  /**
+   * PHASE 3: THE INTEGRATION MANAGER
+   * After all tools are developed individually, scan for missing "glue" topics
+   * and generate an "Integration & Deployment" domain if needed.
+   */
+  async runIntegrationPhase(completedSyllabus) {
+    console.log(`🔗 [Integration Manager] Analyzing stack for missing connection points...`);
+
+    const allTools = Object.values(this.selectedTools).flat();
+    
+    // Only run integration phase if we have 3+ tools (need to integrate multiple pieces)
+    if (allTools.length < 3) {
+      console.log(`   ℹ️ [Integration] Stack has < 3 tools, skipping integration phase`);
+      return null;
+    }
+
+    const toolsList = allTools.join(', ');
+
+    const prompt = `
+Analyze this full-stack configuration: [${toolsList}].
+
+Your task is to identify if there is a CRITICAL "Integration" or "Deployment" topic that would be missing from individual tool mastery.
+
+GUIDELINES:
+- If the stack is a web app (Frontend + Backend + Database): Check if there's a "Full Stack Integration" topic covering end-to-end flow.
+- If the stack includes DevOps/Infrastructure (Docker, K8s, CI/CD): Check if there's an "Infrastructure & Deployment Pipeline" topic.
+- If the stack spans data (Python, PostgreSQL, Docker): Check if there's a "Data Pipeline & Containerization" topic.
+
+RETURN JSON:
+{
+  "needed": true or false,
+  "reason": "Brief explanation",
+  "domain": {
+    "category": "Integration & Deployment",
+    "tool": "System Integration",
+    "proposedName": "Full Stack Integration & Deployment",
+    "modules": [
+      {
+        "moduleTitle": "Module name (e.g., 'End-to-End Request Flow')",
+        "topics": [
+          {
+            "topicTitle": "Topic name",
+            "units": [
+              { "title": "Unit title", "type": "concept" },
+              { "title": "Lab: Build integrated feature", "type": "practice" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+`;
+
+    try {
+      const response = await callRoadmapLLM(prompt, {
+        systemPrompt: "You are a systems architect. Identify missing integration points in full-stack architectures. Output strict JSON.",
+        model: process.env.DEFAULT_MODEL || "openrouter/free",
+        maxTokens: 5000,
+        temperature: 0.2
+      });
+
+      const parsed = parseJSONResponse(response);
+      
+      if (parsed.needed && parsed.domain) {
+        console.log(`✅ [Integration] Generated "${parsed.domain.proposedName}" domain`);
+        return parsed.domain;
+      }
+      
+      console.log(`   ℹ️ [Integration] No additional integration domain needed`);
+      return null;
+
+    } catch (error) {
+      console.error(`⚠️ [Integration Manager] Failed to analyze.`, error.message);
       return null;
     }
   }
