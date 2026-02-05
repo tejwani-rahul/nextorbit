@@ -5,6 +5,7 @@ import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
 import InteractiveRoadmap from './InteractiveRoadmap';
+import { validateStackSelection, formatValidationErrors } from '../../utils/stackValidator';
 
 /**
  * Career Roadmap Builder Component
@@ -45,6 +46,8 @@ const CareerRoadmapBuilder = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [validationErrors, setValidationErrors] = useState([]);
+  const [validationWarnings, setValidationWarnings] = useState([]);
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
 
@@ -242,6 +245,16 @@ const CareerRoadmapBuilder = () => {
    * Step 3: Preview configuration
    */
   const handlePreview = () => {
+    // Validate stack selection before preview
+    if (configuration) {
+      const validationResult = validateStackSelection(selectedTools, configuration);
+      const formatted = formatValidationErrors(validationResult);
+      
+      setValidationErrors(formatted.errorMessages);
+      setValidationWarnings(formatted.warningMessages);
+      
+      // Always allow preview, but show validation feedback
+    }
     setCurrentStep(3);
   };
 
@@ -250,6 +263,22 @@ const CareerRoadmapBuilder = () => {
    * New flow: Create blueprint, then enroll user
    */
   const handleGenerateRoadmap = async () => {
+    // CRITICAL: Validate before generating
+    if (configuration) {
+      const validationResult = validateStackSelection(selectedTools, configuration);
+      const formatted = formatValidationErrors(validationResult);
+      
+      if (!formatted.canProceed) {
+        setValidationErrors(formatted.errorMessages);
+        setError('Please fix the validation errors before generating your roadmap.');
+        return; // BLOCK generation
+      }
+      
+      // Clear previous errors, keep warnings
+      setValidationErrors([]);
+      setValidationWarnings(formatted.warningMessages);
+    }
+    
     setIsGenerating(true);
     setError(null);
 
@@ -384,6 +413,66 @@ const CareerRoadmapBuilder = () => {
       </div>
 
       <div className="bg-white rounded-2xl shadow-xl p-8">
+        {/* NEW: Recommended Career Archetypes Quick Select */}
+        {configuration.recommendedStacks && configuration.recommendedStacks.length > 0 && (
+          <div className="mb-8 pb-8 border-b border-gray-200">
+            <div className="flex items-center space-x-2 mb-4">
+              <Sparkles className="w-5 h-5 text-blue-600" />
+              <h3 className="text-xl font-bold text-gray-900">Career Paths</h3>
+              <span className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-semibold rounded">
+                QUICK SELECT
+              </span>
+            </div>
+            <p className="text-sm text-gray-600 mb-4">
+              Choose a pre-configured path or customize your own selection below
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              {configuration.recommendedStacks.map((stack) => (
+                <button
+                  key={stack.name}
+                  onClick={() => {
+                    // Auto-select tools from the recommended stack
+                    const newSelection = {};
+                    Object.keys(configuration.domains || {}).forEach(domain => {
+                      newSelection[domain] = [];
+                    });
+                    
+                    // Map stack tools to domains
+                    stack.tools.forEach(tool => {
+                      Object.entries(configuration.domains || {}).forEach(([domain, tools]) => {
+                        if (tools.includes(tool)) {
+                          newSelection[domain].push(tool);
+                        }
+                      });
+                    });
+                    
+                    setSelectedTools(newSelection);
+                  }}
+                  className="p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left"
+                >
+                  <h4 className="font-semibold text-gray-900 mb-1">{stack.name}</h4>
+                  <p className="text-xs text-gray-600 mb-3">{stack.description}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {stack.tools.slice(0, 3).map(tool => (
+                      <span key={tool} className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded">
+                        {tool}
+                      </span>
+                    ))}
+                    {stack.tools.length > 3 && (
+                      <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded">
+                        +{stack.tools.length - 3}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="text-xs text-gray-500">
+              💡 Click a path above to auto-populate your selection, then customize as needed
+            </div>
+          </div>
+        )}
+
         {/* Locked Domains */}
         <div className="mb-8">
           <div className="flex items-center space-x-2 mb-4">
@@ -560,6 +649,36 @@ const CareerRoadmapBuilder = () => {
           </pre>
         </details>
 
+        {/* Validation Errors */}
+        {validationErrors.length > 0 && (
+          <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+            <div className="flex items-start space-x-2 mb-2">
+              <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
+              <h4 className="font-semibold text-red-900">Validation Errors</h4>
+            </div>
+            <ul className="ml-7 space-y-1">
+              {validationErrors.map((err, idx) => (
+                <li key={idx} className="text-sm text-red-700">• {err}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Validation Warnings */}
+        {validationWarnings.length > 0 && (
+          <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <div className="flex items-start space-x-2 mb-2">
+              <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+              <h4 className="font-semibold text-yellow-900">Suggestions</h4>
+            </div>
+            <ul className="ml-7 space-y-1">
+              {validationWarnings.map((warn, idx) => (
+                <li key={idx} className="text-sm text-yellow-700">{warn}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {error && (
           <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-2">
             <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
@@ -576,7 +695,7 @@ const CareerRoadmapBuilder = () => {
           </button>
           <button
             onClick={handleGenerateRoadmap}
-            disabled={isGenerating}
+            disabled={isGenerating || validationErrors.length > 0}
             className="px-8 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all flex items-center space-x-2"
           >
             {isGenerating ? (

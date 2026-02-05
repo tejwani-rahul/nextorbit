@@ -66,6 +66,16 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
     default: []
   }, // ["JavaScript", "React", "Node.js", "PostgreSQL", "Jest", "Docker"]
   
+  // NEW: Multiple career archetypes ("Broad Menu, Strict Recipes")
+  // Allows users to choose between different valid paths (e.g., ML Engineer vs ML Researcher)
+  recommendedStacks: {
+    type: [{
+      name: String,           // e.g., "The ML Engineer (Production)"
+      description: String,    // e.g., "Focuses on deploying scalable models..."
+      tools: [String]        // e.g., ["Python", "PyTorch", "Docker", "Kubernetes"]
+    }],
+    default: []
+  },
   // Career metadata
   meta: {
     type: mongoose.Schema.Types.Mixed,
