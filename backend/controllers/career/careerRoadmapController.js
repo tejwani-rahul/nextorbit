@@ -213,7 +213,16 @@ exports.createBlueprint = async (req, res) => {
       try {
         // --- REPLACED: Single Prompt Logic with Multi-LLM Class ---
         
-        const generator = new MultiLLMRoadmapGenerator(careerName, selectedTools);
+        // Extract dependencies and fundamentals from career config (if available)
+        const dependencies = req.body.dependencies || {};
+        const careerFundamentals = req.body.fundamentals || fundamentals || [];
+        
+        const generator = new MultiLLMRoadmapGenerator(
+          careerName, 
+          selectedTools,
+          dependencies,    // DEPENDENCY RESOLUTION
+          careerFundamentals // FUNDAMENTALS VIRTUALIZATION
+        );
         
         // This runs the Architect -> Builder loop
         const generatedSyllabus = await generator.generate(); 
@@ -239,7 +248,7 @@ exports.createBlueprint = async (req, res) => {
 
         // Normalize using your existing robust function
         // Note: The generator output format matches what normalizeRoadmapData expects
-        roadmapData = normalizeRoadmapData(generatedSyllabus, careerName, selectedTools, fundamentals);
+        roadmapData = normalizeRoadmapData(generatedSyllabus, careerName, selectedTools, careerFundamentals);
 
         if (!roadmapData.domains || !Array.isArray(roadmapData.domains)) {
           throw new Error('Normalization failed: Invalid roadmap structure');
