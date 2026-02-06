@@ -3,6 +3,7 @@ const { callRoadmapLLM, parseJSONResponse } = require('../../services/roadmapLLM
 const { generateSearchTags } = require('../../utils/stringSimilarity');
 const { semanticCareerSearch, getCareerByName } = require('../../services/semanticSearchService');
 const { generateEmbedding } = require('../../utils/embeddingService');
+const { getCareerTrends } = require('../../services/TrendScoutService');
 
 /**
  * Career Configuration Controller
@@ -153,125 +154,111 @@ exports.analyzeCareer = async (req, res) => {
 
     // CASE D: NO MATCH or FORCE NEW (Generate new with LLM)
     console.log(`🤖 [${forceNew ? 'Force New' : 'No Match'}] Generating Multi-Path Config for: "${careerName}"`);
+  // --- STEP 1: DEPLOY THE SCOUT ---
+  // Fetch live data about 2026 trends before prompting the LLM
+  console.log(`🔭 [Scout] Researching current trends for "${careerName}"...`);
+  const liveTrends = await getCareerTrends(careerName);
+  // --------------------------------
 
-    const prompt = `Act as a Principal Career Strategy Consultant. Analyze the career: "${careerName}".
+
+   const prompt = `
+Act as a Principal Career Architect and Tech Lead operating in 2026.
+Analyze the career path: "${careerName}".
 
 IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" -> "Data Science").
-
-OBJECTIVE:
-Create a comprehensive "Skill Tree Configuration" that covers the DIVERSE valid paths within this career.
-The goal is to allow user choice (e.g., R vs Python, React vs Vue, AWS vs Azure) while enforcing logic so they build a coherent stack.
-
 ---------------------------------------------------------
-1. DOMAINS & TOOLS (The Broad Menu) - CRITICAL EXPANSION
-Identify 5-8 domains covering the entire professional ecosystem for this career.
-- STRICT RULE: You MUST list 4-10 valid, industry-standard options per domain.
-- DO NOT limit this to just the "most popular". Include strong alternatives.
-- Example: For ML Engineer, include BOTH "Python" and "R" in Languages. Include "Pandas", "Polars", "Spark" in Data Processing.
-- Example: For Full Stack, include "React", "Vue", "Svelte" all as valid Frontend options.
-- This creates a comprehensive "Menu" so users don't feel constrained.
-
-2. FUNDAMENTALS (The Foundation)
-List 4-6 conceptual prerequisites (e.g., "Data Structures", "System Design", "API Design").
-
-3. CAREER ARCHETYPES (The Recommended Paths) - CRITICAL NEW FEATURE
-Define 2-3 distinct "Personality/Job Types" within this career.
-For each archetype, specify a curated list of tools that forms a coherent, production-ready stack.
-
-   - Archetype 1: The "Standard/Safe" Path (Most common, easiest entry, broadest job market).
-   - Archetype 2: The "Enterprise/Scale" Path (Large systems, complex deployments, big tech focus).
-   - Archetype 3: The "Specialist/Niche" Path (High performance, specific domain expertise, research-focused).
-
-Each archetype should be 5-8 tools that naturally pair together.
-
-4. FUNDAMENTALS DEPENDENCIES (Basic Prerequisites)
-Map hard technical prerequisites only. (e.g., "React" requires "JavaScript").
-
-5. LOGIC ENGINE (The Guardrails) - ENFORCE COHERENCE
-Define rules to prevent chaotic selections.
-
-   A. "exclusive_group": User must select only ONE primary tool from this domain.
-      (e.g., "Select only one Primary Language").
-
-   B. "requires_tool": If User selects Tool X, they MUST select Tool Y (or one from a category).
-      (e.g., If "React" is selected, "CSS/Tailwind" is required).
-
-   C. "incompatible_pair": Tool X and Tool Y rarely go together and should be discouraged.
-      (e.g., "R Language" and "Spring Boot" is invalid for this career; "Express.js" and ".NET" don't mix).
-
-   D. "tool_suggestion": Recommend pairings based on best practices (soft constraint, non-blocking).
-      (e.g., If "Python" selected, suggest "PyTorch"; if "Java" selected, suggest "PostgreSQL").
-
+    REAL-TIME MARKET INTELLIGENCE (USE THIS TO UPDATE YOUR KNOWLEDGE):
+    ${liveTrends}
 ---------------------------------------------------------
-OUTPUT JSON FORMAT:
+
+
+### **CONTEXT & STANDARDS (2026 Edition)**
+- **Era:** The age of AI Agents, Edge Computing, and Platform Engineering.
+- **Philosophy:** "Production-Grade over Tutorial-Grade."
+- **Trend Focus:** Generative AI (LLMs/RAG), Vector Search, Rust/Go for tooling, Python for AI, consolidated Data Platforms.
+
+### **OBJECTIVE**
+Generate a "Skill Tree Configuration" JSON that allows a user to build a career path that is **employable, modern, and coherent**.
+Avoid "Zombie Tech" (tools that are widely abandoned, e.g., Hadoop, Jenkins, Theano) unless the career explicitly targets legacy systems.
+
+### **INSTRUCTIONS**
+
+#### **1. DOMAINS (The Ecosystem)**
+Identify 6-9 distinct technical or functional domains for this career.
+- **MANDATORY for Tech Roles:** You MUST include a domain for **"Generative AI & LLMs"** and **"Observability/Monitoring"** if applicable.
+- **Selection Rule:** Provide 4-8 industry-standard options per domain.
+- **Diversity:** Include both the "Market Leader" (e.g., React) and the "High-Performance Alternative" (e.g., Svelte/Solid).
+
+#### **2. ARCHETYPES (The Curated Paths)**
+Define 3 distinct "Persona Stacks" that represent real-world job descriptions.
+- **Archetype 1: The Modern Standard (Velocity focus)**
+  - Use the most popular, high-productivity tools (e.g., Python + FastAPI + Docker).
+- **Archetype 2: The Enterprise Scale (Reliability focus)**
+  - Use tools for massive scale and compliance.
+  - *CRITICAL RULE:* Distinguish between "Development" and "Infrastructure".
+  - *Example:* Do NOT suggest "Java for Machine Learning Training." Instead, suggest "Python (Training) + Go/C++ (Serving) + Kubernetes".
+- **Archetype 3: The Specialist/Avant-Garde (Performance/Research focus)**
+  - Use bleeding-edge or niche high-performance tools (e.g., Rust, Jax, Mojo, Zig).
+
+#### **3. LOGIC ENGINE (The Guardrails)**
+Define strictly logical relationships to prevent broken stacks.
+- **exclusive_group:** Enforce choices where only one is needed (e.g., "Choose one Cloud Provider").
+- **requires_tool:** Enforce dependencies (e.g., "Next.js" requires "React").
+- **incompatible_pair:** Ban architectural mismatches.
+  - *Example:* "R Language" cannot pair with "Spring Boot".
+  - *Example:* "SQLite" cannot pair with "Kubernetes" (Production mismatch).
+
+---
+
+### **OUTPUT JSON FORMAT**
+Return **only** the raw JSON object. Do not wrap in markdown blocks.
+
 {
-  "canonicalName": "Title Case Career Name",
-  "description": "A 1-sentence definition of the role.",
-  "fundamentals": ["Concept A", "Concept B", "Concept C"],
+  "canonicalName": "Corrected Title Case Name",
+  "description": "A concise, high-value definition of the role's value proposition.",
+  "fundamentals": ["Hard Skill A", "Hard Skill B", "Hard Skill C"],
   "domains": {
-     "Core Languages": ["Python", "R", "Julia", "C++", "Go"],
-     "ML Frameworks": ["TensorFlow", "PyTorch", "Keras", "Scikit-learn", "XGBoost"],
-     "Data Processing": ["Pandas", "Polars", "Spark", "Dask", "Polars"],
-     "Deployment": ["Docker", "Kubernetes", "AWS SageMaker", "MLFlow"]
+     "Core Languages": ["Tool A", "Tool B"],
+     "GenAI Ecosystem": ["Tool C", "Tool D"],
+     "Databases": ["Tool E", "Tool F"]
   },
   "recommendedStacks": [
      {
-        "name": "The ML Engineer (Production)",
-        "description": "Focuses on deploying scalable models to production. Best for: Job market, team environments.",
-        "tools": ["Python", "PyTorch", "Docker", "Kubernetes", "PostgreSQL"]
-     },
-     {
-        "name": "The Data Scientist (Research)",
-        "description": "Focuses on statistical analysis and experimentation. Best for: Academia, research labs.",
-        "tools": ["R", "TensorFlow", "Jupyter", "Plotly", "Shiny"]
-     },
-     {
-        "name": "The ML Ops Engineer",
-        "description": "Focuses on model deployment, monitoring, and infrastructure. Best for: DevOps teams, ML platforms.",
-        "tools": ["Python", "Kubernetes", "MLFlow", "AWS SageMaker", "Jenkins"]
+        "name": "Name of Archetype",
+        "description": "Who this is for and why.",
+        "tools": ["Tool A", "Tool C", "Tool E"]
      }
   ],
   "constraints": [
     {
        "type": "exclusive_group",
-       "target_domain": "Core Languages",
-       "message": "Please select one primary language for your learning path."
-    },
-    {
-       "type": "requires_tool",
-       "trigger_tool": "TensorFlow",
-       "required_domain": "Core Languages",
-       "message": "TensorFlow requires proficiency in a primary language (Python or C++)."
+       "target_domain": "Domain Name",
+       "message": "User instructions."
     },
     {
        "type": "incompatible_pair",
-       "trigger_tool": "R",
-       "incompatible_tool": "Spring Boot",
-       "reason": "R and Spring Boot serve different ecosystems and rarely combine in professional settings."
-    },
-    {
-       "type": "tool_suggestion",
-       "trigger_tool": "Python",
-       "suggested_tools": ["PyTorch", "Pandas"],
-       "reason": "Python is most powerful in ML when paired with PyTorch for models and Pandas for data."
+       "trigger_tool": "Tool A",
+       "incompatible_tool": "Tool Z",
+       "reason": "Technical explanation of why these don't mix."
     }
   ],
   "dependencies": {
-     "PyTorch": ["Python"],
-     "Pandas": ["Python"]
+     "FrameworkName": ["LanguageName"]
   },
   "meta": {
      "complexity": "High/Medium/Low",
-     "popularity": "Trending/Stable/Niche"
+     "popularity": "Trending/Stable/Niche",
+     "salary_tier": "High/Average/Variable"
   },
-  "reasoning": "This configuration allows users to choose between Research and Production paths while maintaining industry coherence."
-}`;
+  "reasoning": "Brief explanation of why these domains and stacks were chosen for 2026."
+}
+`;
 
 const systemPrompt = 'You are a JSON-only API. Output strict JSON. No Markdown, no explanations outside JSON.';
     const llmResponse = await callRoadmapLLM(prompt, { 
       systemPrompt,
       model: process.env.CareerConfig_MODEL || 'openrouter/free',
-      temperature: 0.2,
+      temperature: 0.3,
       maxTokens: 8000 
     });
 
