@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
+import DownloadCertificate from '../certificates/DownloadCertificate';
 import {
   fetchSkills,
   selectSkills,
@@ -166,7 +167,18 @@ const SkillLearning = () => {
                         <span className="inline-block px-3 py-1.5 bg-slate-100 text-gray-700 text-xs font-medium rounded-full border border-gray-200">
                           {skill.category}
                         </span>
-                        <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-[#416BB3] group-hover:translate-x-1 transition-all" />
+                        {completed ? (
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <DownloadCertificate 
+                              skillId={skill._id}
+                              skillName={skill.name}
+                              progress={100}
+                              compact={true}
+                            />
+                          </div>
+                        ) : (
+                          <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-[#416BB3] group-hover:translate-x-1 transition-all" />
+                        )}
                       </div>
                     </div>
                   );

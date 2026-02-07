@@ -18,6 +18,8 @@ import CourseOverview from './components/skills/CourseOverview';
 import LevelLearning from './components/skills/LevelLearning';
 import SkillProgress from './components/progress/SkillProgress';
 import Settings from './components/settings/Settings';
+import CertificatesPage from './components/certificates/CertificatesPage';
+import PublicCertificateView from './components/certificates/PublicCertificateView';
 
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
@@ -157,6 +159,19 @@ export default function App() {
             <SkillProgress />
           </ProtectedRoute>
         }
+      />
+      <Route
+        path="/certificates"
+        element={
+          <ProtectedRoute>
+            <CertificatesPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Public certificate verification - no auth required */}
+      <Route
+        path="/certificates/verify/:certificateId"
+        element={<PublicCertificateView />}
       />
       <Route
         path="/settings"

@@ -1,4 +1,4 @@
-# Career Counseling AI Chat System - Setup Guide
+npm# Career Counseling AI Chat System - Setup Guide
 
 ## Overview
 This implementation replaces the static AI responses with real Google Gemini AI integration and adds persistent chat functionality with MongoDB.
