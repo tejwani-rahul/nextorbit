@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpen, TrendingUp, Award, Clock, ArrowRight, CheckCircle, ChevronDown, ChevronUp, PlayCircle, XCircle, Star } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
+import DownloadCertificate from '../certificates/DownloadCertificate';
 import {
   fetchEnrollments,
   selectEnrollments,
@@ -345,6 +346,15 @@ const SkillProgress = () => {
                         </span>
                         <ChevronDown className={`w-5 h-5 text-gray-600 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                       </button>
+
+                      {/* Download Certificate Button for Specialization */}
+                      <div className="mt-4">
+                        <DownloadCertificate 
+                          skillId={enrollment.skillId || enrollment.skill?._id}
+                          skillName={enrollment.skillName}
+                          progress={100}
+                        />
+                      </div>
 
                       {/* Expanded Sub-Courses */}
                       {isExpanded && (
