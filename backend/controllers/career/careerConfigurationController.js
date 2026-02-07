@@ -1,5 +1,5 @@
   const CareerRoadmapConfiguration = require('../../models/CareerRoadmapConfiguration');
-const { callRoadmapLLM, parseJSONResponse } = require('../../services/roadmapLLMService');
+const { callRoadmapLLM, callRoadmapLLMGroq, parseJSONResponse } = require('../../services/roadmapLLMService');
 const { generateSearchTags } = require('../../utils/stringSimilarity');
 const { semanticCareerSearch, getCareerByName } = require('../../services/semanticSearchService');
 const { generateEmbedding } = require('../../utils/embeddingService');
@@ -166,22 +166,15 @@ Act as a Principal Career Architect and Tech Lead operating in 2026.
 Analyze the career path: "${careerName}".
 
 IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" -> "Data Science").
+
 ---------------------------------------------------------
-    REAL-TIME MARKET INTELLIGENCE (USE THIS TO UPDATE YOUR KNOWLEDGE):
-    ${liveTrends}
+REAL-TIME MARKET INTELLIGENCE (USE THIS TO UPDATE YOUR KNOWLEDGE):
+${liveTrends}
 ---------------------------------------------------------
 
-
-### **CONTEXT & STANDARDS (2026 Edition)**
-- **Era:** The age of AI Agents, Edge Computing, and Platform Engineering.
-- **Philosophy:** "Production-Grade over Tutorial-Grade."
-- **Trend Focus:** Generative AI (LLMs/RAG), Vector Search, Rust/Go for tooling, Python for AI, consolidated Data Platforms.
-
-### **OBJECTIVE**
 Generate a "Skill Tree Configuration" JSON that allows a user to build a career path that is **employable, modern, and coherent**.
 Avoid "Zombie Tech" (tools that are widely abandoned, e.g., Hadoop, Jenkins, Theano) unless the career explicitly targets legacy systems.
-
-### **INSTRUCTIONS**
+### INSTRUCTIONS
 
 #### **1. DOMAINS (The Ecosystem)**
 Identify 6-9 distinct technical or functional domains for this career.
@@ -189,33 +182,24 @@ Identify 6-9 distinct technical or functional domains for this career.
 - **Selection Rule:** Provide 4-8 industry-standard options per domain.
 - **Diversity:** Include both the "Market Leader" (e.g., React) and the "High-Performance Alternative" (e.g., Svelte/Solid).
 
-#### **2. ARCHETYPES (The Curated Paths)**
-Define 3 distinct "Persona Stacks" that represent real-world job descriptions.
-- **Archetype 1: The Modern Standard (Velocity focus)**
-  - Use the most popular, high-productivity tools (e.g., Python + FastAPI + Docker).
-- **Archetype 2: The Enterprise Scale (Reliability focus)**
-  - Use tools for massive scale and compliance.
-  - *CRITICAL RULE:* Distinguish between "Development" and "Infrastructure".
-  - *Example:* Do NOT suggest "Java for Machine Learning Training." Instead, suggest "Python (Training) + Go/C++ (Serving) + Kubernetes".
-- **Archetype 3: The Specialist/Avant-Garde (Performance/Research focus)**
-  - Use bleeding-edge or niche high-performance tools (e.g., Rust, Jax, Mojo, Zig).
+#### ARCHETYPES
+Define 3 distinct "Persona Stacks" representing real-world job descriptions:
+1. Modern Standard (velocity focus) – most popular high-productivity tools.
+2. Enterprise Scale (reliability focus) – tools for massive scale and compliance.
+3. Specialist/Avant-Garde (performance/research focus) – niche or bleeding-edge tools.
 
-#### **3. LOGIC ENGINE (The Guardrails)**
-Define strictly logical relationships to prevent broken stacks.
-- **exclusive_group:** Enforce choices where only one is needed (e.g., "Choose one Cloud Provider").
-- **requires_tool:** Enforce dependencies (e.g., "Next.js" requires "React").
-- **incompatible_pair:** Ban architectural mismatches.
-  - *Example:* "R Language" cannot pair with "Spring Boot".
-  - *Example:* "SQLite" cannot pair with "Kubernetes" (Production mismatch).
+#### LOGIC ENGINE
+- exclusive_group: Only one tool can be chosen from this domain.
+- requires_tool: Enforce dependencies (e.g., Next.js requires React).
+- incompatible_pair: Ban mismatches (e.g., SQLite cannot pair with Kubernetes).
+- make sure all the tools in recommendedStacks exist in the main domains.
 
----
-
-### **OUTPUT JSON FORMAT**
-Return **only** the raw JSON object. Do not wrap in markdown blocks.
+### OUTPUT JSON FORMAT
+Return **only** the raw JSON object. No Markdown, no explanations.
 
 {
   "canonicalName": "Corrected Title Case Name",
-  "description": "A concise, high-value definition of the role's value proposition.",
+  "description": "Concise high-value definition of the role's value proposition.",
   "fundamentals": ["Hard Skill A", "Hard Skill B", "Hard Skill C"],
   "domains": {
      "Core Languages": ["Tool A", "Tool B"],
@@ -224,7 +208,7 @@ Return **only** the raw JSON object. Do not wrap in markdown blocks.
   },
   "recommendedStacks": [
      {
-        "name": "Name of Archetype",
+        "name": "Modern Standard",
         "description": "Who this is for and why.",
         "tools": ["Tool A", "Tool C", "Tool E"]
      }
@@ -246,20 +230,26 @@ Return **only** the raw JSON object. Do not wrap in markdown blocks.
      "FrameworkName": ["LanguageName"]
   },
   "meta": {
-     "complexity": "High/Medium/Low",
-     "popularity": "Trending/Stable/Niche",
-     "salary_tier": "High/Average/Variable"
+     "complexity": "High",
+     "popularity": "Trending",
+     "salary_tier": "High"
   },
   "reasoning": "Brief explanation of why these domains and stacks were chosen for 2026."
 }
 `;
 
 const systemPrompt = 'You are a JSON-only API. Output strict JSON. No Markdown, no explanations outside JSON.';
-    const llmResponse = await callRoadmapLLM(prompt, { 
+    // const llmResponse = await callRoadmapLLM(prompt, { 
+    //   systemPrompt,
+    //   model: process.env.CareerConfig_MODEL || 'openrouter/free',
+    //   temperature: 0.3,
+    //   maxTokens: 8000 
+    // });
+const llmResponse = await callRoadmapLLMGroq(prompt, { 
       systemPrompt,
-      model: process.env.CareerConfig_MODEL || 'openrouter/free',
+      model: "moonshotai/kimi-k2-instruct-0905" || 'openrouter/free',
       temperature: 0.3,
-      maxTokens: 8000 
+      maxTokens: 5000 
     });
 
     const analysis = parseJSONResponse(llmResponse);
