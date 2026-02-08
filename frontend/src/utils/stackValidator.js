@@ -2,6 +2,15 @@
  * Stack Validation Logic
  * Validates user tool selections against configuration constraints
  * Prevents invalid tech stack combinations before roadmap generation
+ * 
+ * Constraint types supported:
+ *   - exclusive_group:  Pick at most one tool from a domain
+ *   - requires_tool:    If trigger_tool selected, required_tools must also be selected
+ *   - incompatible_pair: Two tools cannot coexist in the same selection
+ *   --- Legacy (backward compat for old DB records) ---
+ *   - requires_category: If trigger_tool selected, required_domain must have a selection
+ *   - tool_suggestion:   Soft recommendation
+ *   - conditional_restriction: Warn about poor pairings
  */
 
 /**
@@ -14,19 +23,35 @@ export function validateStackSelection(userSelection, configData) {
   const errors = [];
   const warnings = [];
 
-  if (!configData?.dependencies?.constraints) {
-    // No constraints defined, allow all selections
+  // Support both shapes: configData.dependencies.constraints (DB) or configData.constraints (direct)
+  const constraints =
+    configData?.dependencies?.constraints ||
+    configData?.constraints ||
+    [];
+
+  if (constraints.length === 0) {
     return { isValid: true, errors: [], warnings: [] };
   }
 
-  const constraints = configData.dependencies.constraints;
+  // Flat set of all selected tools for quick lookup
+  const allSelected = new Set(getAllSelectedTools(userSelection));
 
   constraints.forEach((constraint) => {
     switch (constraint.type) {
+      // ─── Current constraint types ───────────────────
       case 'exclusive_group':
         validateExclusiveGroup(constraint, userSelection, errors);
         break;
 
+      case 'requires_tool':
+        validateRequiresTool(constraint, allSelected, errors);
+        break;
+
+      case 'incompatible_pair':
+        validateIncompatiblePair(constraint, allSelected, errors);
+        break;
+
+      // ─── Legacy constraint types (old DB records) ───
       case 'requires_category':
         validateRequiresCategory(constraint, userSelection, errors);
         break;
@@ -66,6 +91,37 @@ function validateExclusiveGroup(constraint, userSelection, errors) {
   // Also check if no tools selected from critical domain
   if (selectedTools.length === 0) {
     errors.push(`Please select at least one option from "${target_domain}".`);
+  }
+}
+
+/**
+ * Rule Type: Requires Tool
+ * If trigger_tool is selected, ALL required_tools must also be selected
+ */
+function validateRequiresTool(constraint, allSelected, errors) {
+  const { trigger_tool, required_tools, reason } = constraint;
+
+  if (!allSelected.has(trigger_tool)) return;
+
+  const missing = (required_tools || []).filter(t => !allSelected.has(t));
+  if (missing.length > 0) {
+    errors.push(
+      `"${trigger_tool}" requires ${missing.map(t => `"${t}"`).join(' and ')}. ${reason || ''}`
+    );
+  }
+}
+
+/**
+ * Rule Type: Incompatible Pair
+ * Two tools cannot coexist in the same selection
+ */
+function validateIncompatiblePair(constraint, allSelected, errors) {
+  const { trigger_tool, incompatible_tool, reason } = constraint;
+
+  if (allSelected.has(trigger_tool) && allSelected.has(incompatible_tool)) {
+    errors.push(
+      `"${trigger_tool}" and "${incompatible_tool}" cannot be used together. ${reason || ''}`
+    );
   }
 }
 
@@ -197,25 +253,49 @@ export function formatValidationErrors(validationResult) {
 export function getSuggestedFixes(userSelection, configData) {
   const fixes = [];
   const selectedTools = getAllSelectedTools(userSelection);
+  const selectedSet = new Set(selectedTools);
 
-  if (!configData?.dependencies?.constraints) {
+  // Support both shapes
+  const constraints =
+    configData?.dependencies?.constraints ||
+    configData?.constraints ||
+    [];
+
+  if (constraints.length === 0) {
     return { needsFix: false, fixes: [] };
   }
 
-  const constraints = configData.dependencies.constraints;
-
-  // Process requires_category constraints to suggest missing dependencies
   constraints.forEach((constraint) => {
+    // Handle requires_tool — suggest adding missing required tools
+    if (constraint.type === 'requires_tool') {
+      const { trigger_tool, required_tools, reason } = constraint;
+
+      if (selectedSet.has(trigger_tool)) {
+        for (const reqTool of (required_tools || [])) {
+          if (!selectedSet.has(reqTool)) {
+            // Find which domain contains the required tool
+            const domain = findToolDomain(reqTool, configData.domains || {});
+            if (domain) {
+              fixes.push({
+                domain,
+                tool: reqTool,
+                reason: reason || `"${trigger_tool}" requires "${reqTool}".`,
+                triggerTool: trigger_tool
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Legacy: Handle requires_category
     if (constraint.type === 'requires_category') {
       const { trigger_tool, required_domain } = constraint;
 
-      // Check if trigger tool is selected
-      if (selectedTools.includes(trigger_tool)) {
+      if (selectedSet.has(trigger_tool)) {
         const requiredDomainSelection = userSelection[required_domain] || [];
 
-        // If trigger tool is selected but required domain is empty
         if (requiredDomainSelection.length === 0) {
-          // Find default tool from the required domain
           const domainTools = configData.domains?.[required_domain] || [];
           const defaultTool = domainTools[0];
 
@@ -236,6 +316,21 @@ export function getSuggestedFixes(userSelection, configData) {
     needsFix: fixes.length > 0,
     fixes
   };
+}
+
+/**
+ * Find which domain a tool belongs to
+ * @param {string} toolName - Tool to search for
+ * @param {Object} domains - { domainName: [tool, ...] }
+ * @returns {string|null} Domain name or null
+ */
+function findToolDomain(toolName, domains) {
+  for (const [domain, tools] of Object.entries(domains)) {
+    if (Array.isArray(tools) && tools.includes(toolName)) {
+      return domain;
+    }
+  }
+  return null;
 }
 
 /**

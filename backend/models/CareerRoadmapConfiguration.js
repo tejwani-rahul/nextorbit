@@ -31,7 +31,7 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
   intentVector: {
     type: [Number],
     default: null
-  }, // 384-dimensional embedding from sentence-transformers/all-MiniLM-L6-v2
+  }, // 1024-dimensional embedding from BAAI/bge-large-en-v1.5
   
   // Lifecycle management
   status: {
@@ -52,7 +52,7 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
   dependencies: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
-  }, // { "React": ["JavaScript"], "TensorFlow": ["Python"] }
+  }, // Holds { constraints: [...] } — tool relationship rules (requires_tool, incompatible_pair, exclusive_group)
   
   // Legacy field - kept for backward compatibility
   suggestedTools: {
@@ -64,7 +64,7 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
   defaultStack: {
     type: [String],
     default: []
-  }, // ["JavaScript", "React", "Node.js", "PostgreSQL", "Jest", "Docker"]
+  }, // Auto-populated from first recommendedStack — e.g. ["React", "Next.js", "TypeScript", "PostgreSQL"]
   
   // NEW: Multiple career archetypes ("Broad Menu, Strict Recipes")
   // Allows users to choose between different valid paths (e.g., ML Engineer vs ML Researcher)
