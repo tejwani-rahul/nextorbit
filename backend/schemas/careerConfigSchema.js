@@ -77,6 +77,13 @@ const constraintSchema = z.discriminatedUnion('type', [
     trigger_tool: nonEmptyString,
     incompatible_tool: nonEmptyString,
     reason: nonEmptyString
+  }),
+  z.object({
+    type: z.literal('discouraged_pair'),
+    trigger_tool: nonEmptyString,
+    discouraged_tool: nonEmptyString,
+    reason: nonEmptyString,
+    severity: z.enum(['low', 'medium']).default('medium')
   })
 ]);
 
@@ -96,10 +103,11 @@ const validatorOutputSchema = z.object({
   })).min(3),
 
   // NEW: Enrichment fields only generated in Pass 2
-  // All tool relationships are expressed as constraints (requires_tool, incompatible_pair, exclusive_group)
+  // All tool relationships are expressed as constraints
+  // Types: exclusive_group, requires_tool, incompatible_pair, discouraged_pair
   // No separate dependencies map — constraints are the single source of truth.
   constraints: z.array(constraintSchema)
-    .min(5, 'Must define at least 5 constraints'),
+    .min(8, 'Must define at least 8 constraints'),
 
   meta: z.object({
     complexity: z.string(),
@@ -134,7 +142,7 @@ const finalConfigSchema = z.object({
     description: z.string().min(10),
     tools: toolListSchema.min(7)
   })).min(3),
-  constraints: z.array(constraintSchema).min(5),
+  constraints: z.array(constraintSchema).min(8),
   meta: z.object({
     complexity: z.string(),
     popularity: z.string(),
@@ -207,6 +215,14 @@ function validateConstraintReferences(config) {
       }
       if (!allDomainTools.has(constraint.incompatible_tool.toLowerCase().trim())) {
         issues.push(`incompatible_pair target "${constraint.incompatible_tool}" not found in domains`);
+      }
+    }
+    if (constraint.type === 'discouraged_pair') {
+      if (!allDomainTools.has(constraint.trigger_tool.toLowerCase().trim())) {
+        issues.push(`discouraged_pair trigger "${constraint.trigger_tool}" not found in domains`);
+      }
+      if (!allDomainTools.has(constraint.discouraged_tool.toLowerCase().trim())) {
+        issues.push(`discouraged_pair target "${constraint.discouraged_tool}" not found in domains`);
       }
     }
   }

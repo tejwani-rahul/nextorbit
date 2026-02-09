@@ -4,9 +4,10 @@
  * Prevents invalid tech stack combinations before roadmap generation
  * 
  * Constraint types supported:
- *   - exclusive_group:  Pick at most one tool from a domain
- *   - requires_tool:    If trigger_tool selected, required_tools must also be selected
- *   - incompatible_pair: Two tools cannot coexist in the same selection
+ *   - exclusive_group:   Pick at most one tool from a domain
+ *   - requires_tool:     If trigger_tool selected, required_tools must also be selected
+ *   - incompatible_pair: Two tools cannot coexist in the same selection (hard error)
+ *   - discouraged_pair:  Two tools CAN coexist but shouldn't (soft warning)
  *   --- Legacy (backward compat for old DB records) ---
  *   - requires_category: If trigger_tool selected, required_domain must have a selection
  *   - tool_suggestion:   Soft recommendation
@@ -49,6 +50,10 @@ export function validateStackSelection(userSelection, configData) {
 
       case 'incompatible_pair':
         validateIncompatiblePair(constraint, allSelected, errors);
+        break;
+
+      case 'discouraged_pair':
+        validateDiscouragedPair(constraint, allSelected, warnings);
         break;
 
       // ─── Legacy constraint types (old DB records) ───
@@ -121,6 +126,21 @@ function validateIncompatiblePair(constraint, allSelected, errors) {
   if (allSelected.has(trigger_tool) && allSelected.has(incompatible_tool)) {
     errors.push(
       `"${trigger_tool}" and "${incompatible_tool}" cannot be used together. ${reason || ''}`
+    );
+  }
+}
+
+/**
+ * Rule Type: Discouraged Pair (soft warning)
+ * Two tools CAN coexist but it's not recommended — user can proceed
+ */
+function validateDiscouragedPair(constraint, allSelected, warnings) {
+  const { trigger_tool, discouraged_tool, reason, severity } = constraint;
+
+  if (allSelected.has(trigger_tool) && allSelected.has(discouraged_tool)) {
+    const icon = severity === 'low' ? '💡' : '⚠️';
+    warnings.push(
+      `${icon} "${trigger_tool}" + "${discouraged_tool}" is not recommended. ${reason || ''}`
     );
   }
 }
