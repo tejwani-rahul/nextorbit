@@ -68,6 +68,8 @@ function serializeCachedCareer(career, matchType, extra = {}) {
 const GENERATOR_SYSTEM_PROMPT = `You are a Principal Career Architect designing skill-tree configurations for a career learning platform.
 You design configurations for ANY career — engineering, data, ML/AI, DevOps, security, cloud, product, design, management, and beyond.
 
+The current year is ${new Date().getFullYear()}. Your tool recommendations must reflect the CURRENT state of the ecosystem, not 2-3 years ago.
+
 OUTPUT RULES:
 - Return ONLY raw JSON. No markdown, no explanations, no code fences.
 - Every string must be specific and actionable — no vague placeholders.
@@ -80,48 +82,90 @@ QUALITY STANDARDS:
    Good: "Data Structures", "Linear Algebra", "Networking (TCP/IP, DNS)", "Statistical Inference"
    Bad: "Python", "React", "AWS" (these are tools, NOT fundamentals)
    Minimum 6, maximum 12. Tailor them to what THIS specific career actually requires.
+   For software engineering careers, include MODERN architectural concepts where relevant:
+   e.g., "Server Components & Streaming SSR", "Backend-for-Frontend (BFF) Patterns", "Edge Computing", "Event-Driven Architecture".
 
 2. DOMAINS — the complete ecosystem of tool categories this career works with.
    YOU decide which domains are relevant. Ask yourself:
    "If I were hiring for this role, what tool categories would I expect the candidate to know?"
    Each career has a UNIQUE set of domains. Do NOT reuse a generic template.
-   - Minimum 8 domains, 4-8 tools per domain.
+   - Minimum 8 domains, 4-8 tools per domain. NEVER create a domain with fewer than 4 tools.
+     If you can only think of 1-2 tools for a category, merge them into the closest existing domain instead.
    - Each domain MUST include the market leader AND at least one quality alternative.
-   - Domain names should be descriptive categories (e.g., "Container Orchestration", "Experiment Tracking"), not vague labels.
+   - Domain names must be SEMANTICALLY ACCURATE to their contents.
+     If a domain lists specific model versions (GPT-4o, Claude-3.5), name it "Foundation Models", not "LLM Providers".
+     If a domain lists runtimes, name it "Runtimes", not "Languages".
    - ALWAYS include a "Languages" or "Core Languages" domain listing the programming/scripting languages used in this career.
      Even non-engineering careers should list languages they interact with (e.g., SQL for Data Analysts, Python for ML Engineers).
+   - If a cloud platform has specific sub-services (e.g., "Vertex AI Training", "SageMaker Training"),
+     list ONLY the specific sub-service name. Do NOT also list the generic platform name ("Vertex AI") separately — it adds no value and creates duplicates.
+   - Think about the FULL LIFECYCLE of the career. For data/ML careers, include upstream data processing (Spark, DuckDB).
+     For application-building careers, include SWE practices (testing, deployment). Cover the ENTIRE workflow, not just the glamorous middle.
 
-3. RECOMMENDED STACKS — exactly 3 coherent tool selections representing real-world job profiles.
+3. TOOL FRESHNESS — critical for ${new Date().getFullYear()} accuracy.
+   - Prefer tools that are ACTIVELY MAINTAINED and GROWING in adoption right now.
+   - Do NOT include tools that have been effectively abandoned, even if historically popular.
+   - If a tool has a modern replacement that is faster/better-maintained, prefer the replacement.
+   - Examples of stale-vs-current:
+     • Python package management: Prefer uv (Astral) over Pipenv (effectively stagnant)
+     • Cross-platform mobile: Include Kotlin Multiplatform (KMP) alongside Flutter/React Native
+     • Container orchestration: Docker Swarm is dead — use Kubernetes, Nomad, or ECS
+     • JS runtimes: Include Bun as an alternative to Node.js where relevant
+     • Internal developer platforms: Backstage, Port are critical for DevOps/Platform roles
+     • For non-deep-learning ML: XGBoost, LightGBM are ESSENTIAL (not just neural network tools)
+   - For legacy-heavy careers (e.g., Mobile), include BOTH modern AND legacy tools that seniors must maintain
+     (e.g., Objective-C + Swift, Java + Kotlin) in the Core Languages domain.
+
+4. RECOMMENDED STACKS — exactly 3 coherent tool selections representing real-world job profiles.
    Each archetype should represent a DISTINCT approach to this career that real companies use.
    YOU choose the archetype names and descriptions based on how this career is actually practiced.
    Think: "What are 3 meaningfully different ways someone does this job in the real world?"
    - Each stack: 7-12 tools. EVERY tool in a stack MUST exist in one of the domains.
    - Stacks must be internally coherent — don't mix incompatible tools/ecosystems.
    - The 3 stacks should cover different trade-offs (speed vs scale, open-source vs managed, etc.)
+   - The 3 stacks should represent meaningfully different ENVIRONMENTS, not just different tool choices:
+     e.g., Enterprise/Legacy (stable, battle-tested), Modern Startup (fast iteration, managed services),
+     Cutting-Edge/Open-Source (self-hosted, bleeding-edge). This ensures the roadmap serves ALL practitioners
+     — from someone at a Fortune 500 bank to someone at a YC startup — within ONE configuration.
 
-4. META must include:
+5. CAREER DIFFERENTIATION — if this career overlaps with a well-known sibling role, SHARPEN the distinction.
+   The goal is that two overlapping configurations should share < 40% of their domains.
+   Key distinctions:
+   • AI Engineer = LLMs, agents, RAG, prompt engineering, API integrations (APPLICATION layer)
+   • ML Engineer = training pipelines, feature stores, tabular ML, MLOps infrastructure (MODEL layer)
+   • DevOps Engineer = CI/CD, IaC, containers, monitoring (DELIVERY layer)
+   • SRE = SLIs/SLOs, error budgets, chaos engineering, incident response (RELIABILITY layer)
+   • Full Stack Developer = frontend + backend + database + deployment (BREADTH)
+   • Frontend Engineer = UI frameworks, state management, design systems, accessibility (DEPTH)
+   Focus on what makes THIS career UNIQUE, not what it shares with neighbors.
+
+6. META must include:
    - complexity: Low | Medium | High
    - popularity: Niche | Growing | Trending | Established
    - salary_tier: Entry | Mid | High | Elite`;
 
 
 const VALIDATOR_SYSTEM_PROMPT = `You are a Senior Review Board validating a career skill-tree configuration.
+The current year is ${new Date().getFullYear()}.
 
 YOUR ROLE: You receive a generated career configuration and must:
 1. VALIDATE domain completeness — think like a hiring manager for THIS role. If an entire skill area is missing, add it.
 2. VALIDATE stack coherence — every tool in recommendedStacks MUST exist in at least one domain. Fix mismatches.
 3. GENERATE constraints — rules that prevent incoherent tool combinations.
-4. GENERATE dependencies — which tools/frameworks require which prerequisites.
-5. FIX any issues — add missing domains, move orphaned tools, correct stack membership.
-6. VALIDATE fundamentals — must be concepts/theories, never tool or language names.
+4. FIX any issues — add missing domains, move orphaned tools, correct stack membership.
+5. VALIDATE fundamentals — must be concepts/theories, never tool or language names.
 
-CONSTRAINT TYPES:
+CONSTRAINT TYPES (use all four):
   "exclusive_group" — User should pick only one primary tool from this domain.
-  "requires_tool" — Tool X requires Tool Y to be useful (list ALL prerequisites, not just the obvious one).
-  "incompatible_pair" — Tools that technically conflict (must have a specific technical reason).
+  "requires_tool" — Tool X LITERALLY BREAKS without Tool Y (build/import/runtime dependency).
+  "incompatible_pair" — Tools that technically conflict and CANNOT coexist (hard error).
+  "discouraged_pair" — Tools that CAN coexist but SHOULDN'T in most projects (soft warning).
+    Use for: legacy+modern pairs (UIKit+SwiftUI), redundant-but-not-breaking combos (npm+yarn),
+    heavy overlap (Apollo Client + Firebase for backend), or "you're making life harder" pairings.
+    Set severity to "low" (informational) or "medium" (probably a mistake).
 
 RULES:
-- At least 8 constraints proportional to the career's tool complexity.
+- At least 8 constraints: aim for 3+ exclusive_group, 3+ requires_tool, 1+ incompatible_pair, 1+ discouraged_pair.
 - Every tool/domain referenced in a constraint MUST exist in the configuration.
 
 COMMON PITFALLS YOU MUST AVOID:
@@ -134,6 +178,37 @@ COMMON PITFALLS YOU MUST AVOID:
 7. CONCEPTS ARE NOT TOOLS. "JSON", "REST", "asyncio" (stdlib module), "HTML" are not tools in the same sense as "Django" or "Kubernetes". Domain tools should be software/services a practitioner evaluates and chooses.
 8. REQUIRES_TOOL means REAL TECHNICAL DEPENDENCY. "FastAPI requires Pydantic" is correct — it literally imports it. "LaunchDarkly requires Jira" is WRONG — they're independent products. Ask: "Does Tool X literally break without Tool Y?" If not, it's NOT a requires_tool.
 9. COMPETITORS ARE NOT DEPENDENCIES. If Tool A is an alternative to Tool B, they are NOT dependencies. PostHog does NOT require Mixpanel. Hex does NOT require Mode. They are COMPETITORS.
+10. CAREER DIFFERENTIATION. If this career has a well-known sibling (AI Eng vs ML Eng, DevOps vs SRE, Full Stack vs Frontend), sharpen the distinction:
+    • AI Engineer = LLMs, agents, RAG, prompt eng, API integrations (APPLICATION layer). Strip heavy training tools.
+    • ML Engineer = training pipelines, feature stores, tabular ML (XGBoost!), MLOps (MODEL layer). Strip LangChain/RAG.
+    • DevOps = CI/CD, IaC, containers, monitoring (DELIVERY). SRE = SLIs/SLOs, chaos eng, incident response (RELIABILITY).
+    Two sibling configurations should share < 40% of domains.
+11. KNOWN STALE TOOLS (as of ${new Date().getFullYear()}):
+    • Ionic, NativeScript → effectively dead for high-salary roles. Use KMP/Flutter/React Native.
+    • Docker Swarm → dead. Use Kubernetes, Nomad, or ECS.
+    • Pipenv → stagnant. Use uv (Astral) or Poetry.
+    • App Annie → renamed to data.ai. Google Optimize → discontinued. Clubhouse → renamed to Shortcut.
+    • Jenkins → still exists but should be strictly in "legacy/enterprise" stacks, not modern cloud-native ones.
+    • Jasper, Writer → marketing content tools, NOT PM/engineering tools. For PMs use v0, Galileo, Cursor.
+    If you find any of these, replace them with current alternatives.
+12. AI TOOLS MUST BE ROLE-APPROPRIATE.
+    • For Product Managers: AI tools = prototyping (v0, Galileo), evaluation (Braintrust), analytics AI features.
+    • For Engineers: AI tools = coding assistants (Cursor, Copilot), model APIs, inference engines.
+    • Do NOT put generic content generators (Jasper, Writer) in non-marketing roles.
+13. SMALL DOMAINS ARE TAXONOMY FAILURES. Any domain with ≤ 2 tools is a sign you couldn't find enough tools for that category.
+    MERGE its tools into the most relevant existing domain and DELETE the small domain.
+    "Additional Tools" with 1-2 entries is the classic symptom — those tools belong in a real domain.
+14. SUBSET TOOL NAMES. If a generic platform name ("Vertex AI") and a specific sub-service ("Vertex AI Training") both appear,
+    keep ONLY the specific sub-service. The generic name is redundant and creates orphan/duplicate issues.
+    Same applies to: "AWS" vs "AWS SageMaker", "Azure" vs "Azure ML", "GCP" vs "Google Vertex AI".
+15. STALE FUNDAMENTALS. Fundamentals must reflect current-year (${new Date().getFullYear()}) architectural paradigms.
+    • "Progressive Web App Principles" → outdated. Prefer "React Server Components & Streaming" or "Edge Rendering Patterns" for web roles.
+    • "SOAP/XML Integration" → outdated. Prefer "API Gateway Patterns" or "Event-Driven Architecture".
+    • If a fundamental sounds like it belongs in a 2018 job posting, replace it with the modern equivalent.
+16. DOMAIN NAME ACCURACY. Domain names must precisely describe their contents.
+    • A domain listing specific models (GPT-4o, Claude-3.5) should be "Foundation Models", not "LLM Providers".
+    • A domain listing JS runtimes (Node.js, Bun, Deno) should be "Runtimes" or "Backend Runtimes", not "Languages".
+    Rename any semantically mismatched domain.
 
 OUTPUT RULES:
 - Return ONLY raw JSON. No markdown, no explanations, no code fences.
@@ -240,11 +315,13 @@ YOUR TASKS (adapt to the career type — don't apply web-dev rules to ML or DevO
 3. DUPLICATE CHECK: Scan all domains — no tool should appear in more than one domain. If you find duplicates, keep the tool in the most relevant domain and remove it from the other.
 
 4. CONSTRAINTS: Generate at least 8 constraints appropriate to this career.
+   Aim for: 3+ exclusive_group, 3+ requires_tool, 1+ incompatible_pair, 1+ discouraged_pair.
    CRITICAL: After generating constraints, verify that your stacks don't VIOLATE them.
    If you declare Tool A incompatible with Tool B, no stack can contain both.
    If you declare Tool X requires Tool Y, every stack with X must also have Y.
    REQUIRES_TOOL means literal technical dependency ("it won't run without it"), NOT "works well with" or "is often used alongside".
    NEVER list competitors as dependencies (PostHog does NOT require Mixpanel, Hex does NOT require Mode).
+   DISCOURAGED_PAIR is for "CAN coexist but SHOULDN'T" — legacy+modern pairs, redundant combos, heavy overlap.
 
 5. FUNDAMENTALS CHECK: Verify these are CONCEPTS, not tools. "JSON", "REST", "asyncio" are NOT fundamentals.
 
@@ -256,6 +333,23 @@ YOUR TASKS (adapt to the career type — don't apply web-dev rules to ML or DevO
 
 9. LANGUAGES CHECK: There MUST be a "Languages" or "Core Languages" domain listing the actual programming/scripting/query languages used in this career.
 
+10. TOOL FRESHNESS: Check every tool against ${new Date().getFullYear()} standards.
+    Replace stale tools: Pipenv→uv, Ionic/NativeScript→KMP, Docker Swarm→Nomad, App Annie→data.ai.
+    For legacy-heavy careers, include both legacy AND modern in Core Languages (Objective-C+Swift, Java+Kotlin).
+    Ensure AI tools are ROLE-APPROPRIATE (not generic content generators for engineering/PM roles).
+
+11. ENVIRONMENT DIVERSITY: Verify the 3 stacks represent meaningfully different ENVIRONMENTS:
+    - One should fit enterprise/legacy companies (battle-tested, stable tools).
+    - One should fit modern startups (fast iteration, managed services).
+    - One should fit cutting-edge/open-source shops (self-hosted, bleeding-edge).
+    If all 3 stacks feel like variants of the same paradigm, rethink them.
+
+12. LIFECYCLE COVERAGE: Check if domains cover the FULL workflow of this career.
+    - For ML/Data careers: Is upstream data processing represented (Spark, DuckDB, BigQuery)?
+    - For AI application careers: Are SWE practices covered (API design, testing, caching)?
+    - For Full Stack: Are modern rendering patterns in fundamentals (RSC, streaming, not just PWA)?
+    If an entire lifecycle phase is missing, add a domain to cover it.
+
 Return the COMPLETE corrected configuration as JSON:
 {
   "canonicalName": "...",
@@ -266,7 +360,8 @@ Return the COMPLETE corrected configuration as JSON:
   "constraints": [
     { "type": "exclusive_group", "target_domain": "Domain Name", "message": "User instruction" },
     { "type": "requires_tool", "trigger_tool": "Tool A", "required_tools": ["Tool B"], "reason": "Why (must be a real technical dependency, not just 'works well with')" },
-    { "type": "incompatible_pair", "trigger_tool": "Tool X", "incompatible_tool": "Tool Y", "reason": "Why" }
+    { "type": "incompatible_pair", "trigger_tool": "Tool X", "incompatible_tool": "Tool Y", "reason": "Why (must be a real technical conflict)" },
+    { "type": "discouraged_pair", "trigger_tool": "Tool M", "discouraged_tool": "Tool N", "reason": "Why (CAN coexist but shouldn't)", "severity": "medium" }
   ],
   "meta": { "complexity": "...", "popularity": "...", "salary_tier": "..." },
   "reasoning": "Updated reasoning including what was fixed and why.",
@@ -384,6 +479,8 @@ function postProcessConfig(config) {
     .filter(c => c.type === 'incompatible_pair');
   const requiresToolConstraints = (config.constraints || [])
     .filter(c => c.type === 'requires_tool');
+  const discouragedPairs = (config.constraints || [])
+    .filter(c => c.type === 'discouraged_pair');
 
   for (const stack of (config.recommendedStacks || [])) {
     const stackToolsLower = new Set(stack.tools.map(t => t.toLowerCase().trim()));
@@ -394,6 +491,15 @@ function postProcessConfig(config) {
       const b = pair.incompatible_tool.toLowerCase().trim();
       if (stackToolsLower.has(a) && stackToolsLower.has(b)) {
         issues.push(`Stack "${stack.name}" contains incompatible pair: "${pair.trigger_tool}" + "${pair.incompatible_tool}" — ${pair.reason}`);
+      }
+    }
+
+    // Check discouraged pairs within the same stack (informational, not blocking)
+    for (const pair of discouragedPairs) {
+      const a = pair.trigger_tool.toLowerCase().trim();
+      const b = pair.discouraged_tool.toLowerCase().trim();
+      if (stackToolsLower.has(a) && stackToolsLower.has(b)) {
+        issues.push(`Stack "${stack.name}" contains discouraged pair: "${pair.trigger_tool}" + "${pair.discouraged_tool}" — ${pair.reason} (warning only)`);
       }
     }
 
@@ -428,6 +534,10 @@ function postProcessConfig(config) {
       if (c.type === 'incompatible_pair') {
         return allDomainTools.has(c.trigger_tool.toLowerCase().trim()) &&
                allDomainTools.has(c.incompatible_tool.toLowerCase().trim());
+      }
+      if (c.type === 'discouraged_pair') {
+        return allDomainTools.has(c.trigger_tool.toLowerCase().trim()) &&
+               allDomainTools.has(c.discouraged_tool.toLowerCase().trim());
       }
       return false;
     });
@@ -491,6 +601,83 @@ function postProcessConfig(config) {
     if (tools.length === 0) {
       delete config.domains[domain];
       issues.push(`Removed empty domain "${domain}" after deduplication`);
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // 9. Small domain merger (≤ 2 tools = taxonomy failure)
+  //    Merge tiny domains into the largest existing domain
+  //    rather than leaving orphaned 1-2 tool categories.
+  // ─────────────────────────────────────────
+  const smallDomains = Object.entries(config.domains)
+    .filter(([, tools]) => tools.length > 0 && tools.length <= 2);
+
+  if (smallDomains.length > 0) {
+    // Find the largest domain to absorb orphans (prefer "Additional Tools" if it exists and is substantial)
+    const sortedDomains = Object.entries(config.domains)
+      .filter(([, tools]) => tools.length > 2)
+      .sort((a, b) => b[1].length - a[1].length);
+
+    for (const [smallDomain, smallTools] of smallDomains) {
+      // Try to find a semantically related domain by checking if any tool already has
+      // a name overlap with tools in other domains (e.g., "Vertex AI" → "Cloud ML Platforms")
+      let targetDomain = null;
+      const allDomainToolsLower = buildToolSet();
+
+      for (const tool of smallTools) {
+        const toolLower = tool.toLowerCase().trim();
+        // Check if this tool's name is a substring of or contains a tool in another domain
+        for (const [candidateDomain, candidateTools] of Object.entries(config.domains)) {
+          if (candidateDomain === smallDomain || candidateTools.length <= 2) continue;
+          for (const ct of candidateTools) {
+            const ctLower = ct.toLowerCase().trim();
+            if (toolLower.includes(ctLower) || ctLower.includes(toolLower)) {
+              targetDomain = candidateDomain;
+              break;
+            }
+          }
+          if (targetDomain) break;
+        }
+        if (targetDomain) break;
+      }
+
+      // Fallback: merge into the largest domain
+      if (!targetDomain && sortedDomains.length > 0) {
+        targetDomain = sortedDomains[0][0];
+      }
+
+      if (targetDomain) {
+        for (const tool of smallTools) {
+          if (!config.domains[targetDomain].includes(tool)) {
+            config.domains[targetDomain].push(tool);
+          }
+        }
+        // Also update any stack references — tools stay the same string, just the domain moved
+        delete config.domains[smallDomain];
+        issues.push(`Merged small domain "${smallDomain}" (${smallTools.length} tools) into "${targetDomain}"`);
+      }
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // 10. Subset tool name detection
+  //     Flag cases where one tool name is a substring of
+  //     another (e.g., "Vertex AI" vs "Vertex AI Training")
+  //     which indicates redundancy. Log-only, no auto-removal.
+  // ─────────────────────────────────────────
+  const allToolNames = Object.values(config.domains).flat();
+  const toolNamesLower = allToolNames.map(t => t.toLowerCase().trim());
+
+  for (let i = 0; i < toolNamesLower.length; i++) {
+    for (let j = i + 1; j < toolNamesLower.length; j++) {
+      const a = toolNamesLower[i];
+      const b = toolNamesLower[j];
+      // Only flag if one is a proper substring of the other (not equal)
+      if (a !== b && (b.startsWith(a + ' ') || a.startsWith(b + ' '))) {
+        const shorter = a.length < b.length ? allToolNames[i] : allToolNames[j];
+        const longer = a.length < b.length ? allToolNames[j] : allToolNames[i];
+        issues.push(`Possible redundant tool: "${shorter}" may be redundant with "${longer}" — consider keeping only the specific name`);
+      }
     }
   }
 
