@@ -113,6 +113,11 @@ function generateSearchQueries(careerName) {
       query: `"${careerName}" emerging technologies ${currentYear} adoption`,
       priority: 'LOW',
       purpose: 'Future trends'
+    },
+    {
+      query: `"${careerName}" role boundaries what it is NOT common misconceptions vs similar roles`,
+      priority: 'MEDIUM',
+      purpose: 'Role boundary detection — helps LLM distinguish this career from similar ones'
     }
   ];
 }
