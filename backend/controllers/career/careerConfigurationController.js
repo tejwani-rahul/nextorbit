@@ -1,12 +1,14 @@
 const CareerRoadmapConfiguration = require('../../models/CareerRoadmapConfiguration');
 const { callRoadmapLLMGroq, parseJSONResponse } = require('../../services/roadmapLLMService');
-const { generateSearchTags } = require('../../utils/stringSimilarity');
+const { generateSearchTags, isWordBoundaryMatch } = require('../../utils/stringSimilarity');
 const { semanticCareerSearch, getCareerByName } = require('../../services/semanticSearchService');
 const { generateEmbedding } = require('../../utils/embeddingService');
 const { getCareerTrends } = require('../../services/TrendScoutService');
+const { detectArchetype, ARCHETYPE_RULES } = require('../../utils/careerArchetypes');
 const {
   generatorOutputSchema,
   validatorOutputSchema,
+  finalConfigSchema,
   analyzeRequestSchema,
   validateStackDomainCoherence,
   validateConstraintReferences
@@ -63,9 +65,11 @@ function serializeCachedCareer(career, matchType, extra = {}) {
 
 // ───────────────────────────────────────────────────────
 // SYSTEM PROMPTS (Expertise lives here, not in user prompt)
+// Dynamic Prompt Assembly (DPA): Base prompts are extended
+// with archetype-specific rules at call time.
 // ───────────────────────────────────────────────────────
 
-const GENERATOR_SYSTEM_PROMPT = `You are a Principal Career Architect designing skill-tree configurations for a career learning platform.
+const GENERATOR_SYSTEM_PROMPT_BASE = `You are a Principal Career Architect designing skill-tree configurations for a career learning platform.
 You design configurations for ANY career — engineering, data, ML/AI, DevOps, security, cloud, product, design, management, and beyond.
 
 The current year is ${new Date().getFullYear()}. Your tool recommendations must reflect the CURRENT state of the ecosystem, not 2-3 years ago.
@@ -144,8 +148,19 @@ QUALITY STANDARDS:
    - popularity: Niche | Growing | Trending | Established
    - salary_tier: Entry | Mid | High | Elite`;
 
+/**
+ * Build the Generator system prompt with archetype-specific rules.
+ * The base prompt contains universal quality standards.
+ * The archetype rules sharpen focus for this career category.
+ */
+function buildGeneratorSystemPrompt(archetype) {
+  const archetypeRules = ARCHETYPE_RULES[archetype];
+  if (!archetypeRules) return GENERATOR_SYSTEM_PROMPT_BASE;
+  return `${GENERATOR_SYSTEM_PROMPT_BASE}\n${archetypeRules.generatorRules}`;
+}
 
-const VALIDATOR_SYSTEM_PROMPT = `You are a Senior Review Board validating a career skill-tree configuration.
+
+const VALIDATOR_SYSTEM_PROMPT_BASE = `You are a Senior Review Board validating a career skill-tree configuration.
 The current year is ${new Date().getFullYear()}.
 
 YOUR ROLE: You receive a generated career configuration and must:
@@ -213,21 +228,35 @@ COMMON PITFALLS YOU MUST AVOID:
 OUTPUT RULES:
 - Return ONLY raw JSON. No markdown, no explanations, no code fences.
 - Return the COMPLETE corrected configuration, not just the changes.
-- Include a "validationReport" summarizing what you added/changed/fixed.`;
+- Include a "validationReport" summarizing what you added/changed/fixed.
+- DO NOT create a domain called "Miscellaneous" or "Additional Tools". 
+  If tools are orphaned, place them into the most semantically appropriate EXISTING domain.`;
+
+/**
+ * Build the Validator system prompt with archetype-specific rules.
+ */
+function buildValidatorSystemPrompt(archetype) {
+  const archetypeRules = ARCHETYPE_RULES[archetype];
+  if (!archetypeRules) return VALIDATOR_SYSTEM_PROMPT_BASE;
+  return `${VALIDATOR_SYSTEM_PROMPT_BASE}\n${archetypeRules.validatorRules}`;
+}
 
 
 // ───────────────────────────────────────────────────────
 // PASS 1: GENERATOR — Creative generation
 // ───────────────────────────────────────────────────────
 
-async function runGeneratorPass(careerName, liveTrends) {
+async function runGeneratorPass(careerName, liveTrends, archetype) {
+  const archetypeLabel = ARCHETYPE_RULES[archetype]?.label || 'Engineering / Implementation';
   const userPrompt = `Analyze the career path: "${careerName}"
+Career Archetype: ${archetype} (${archetypeLabel})
 
 IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" → "Data Science", "Devops" → "DevOps Engineer", "ml engneer" → "ML Engineer").
 
 ${liveTrends ? `--- REAL-TIME MARKET INTELLIGENCE (USE THIS DATA) ---\n${liveTrends}\n--- END MARKET DATA ---` : '(No live market data available — use your training knowledge.)'}
 
-First, identify what TYPE of career this is (e.g., software engineering, data/ML, DevOps/infra, product/design, etc.), then generate domains and stacks appropriate for THAT career type. Do NOT force web-development domains onto non-web careers.
+This career has been classified as archetype "${archetype}". Use the archetype-specific rules in your system prompt to guide domain selection, fundamental style, and tool choices.
+Do NOT force domains from a different archetype onto this career (e.g., no web frameworks for DATA_RESEARCH, no infrastructure tools for PRODUCT_STRATEGY).
 
 Generate the skill-tree configuration JSON with this structure:
 {
@@ -240,18 +269,18 @@ Generate the skill-tree configuration JSON with this structure:
   },
   "recommendedStacks": [
     {
-      "name": "Archetype 1 Name (career-appropriate)",
-      "description": "Who this stack is for and what type of work it optimizes for.",
+      "name": "Enterprise / Legacy (career-appropriate)",
+      "description": "Who this stack is for — Fortune 500, regulated industries, battle-tested tools.",
       "tools": ["Tool A", "Tool E", "Tool G"]
     },
     {
-      "name": "Archetype 2 Name",
-      "description": "Who this is for.",
+      "name": "Modern Startup (career-appropriate)",
+      "description": "Who this is for — fast iteration, managed services, cloud-native.",
       "tools": ["Tool B", "Tool F"]
     },
     {
-      "name": "Archetype 3 Name",
-      "description": "Who this is for.",
+      "name": "Cutting-Edge / Specialized (career-appropriate)",
+      "description": "Who this is for — self-hosted, bleeding-edge, or niche-specific.",
       "tools": ["Tool C", "Tool H"]
     }
   ],
@@ -263,10 +292,10 @@ Generate the skill-tree configuration JSON with this structure:
   "reasoning": "Explain why you chose these specific domains, tools, and archetypes for this career based on current market data."
 }`;
 
-  console.log(`  ⚡ [Pass 1: Generator] Calling LLM...`);
+  console.log(`  ⚡ [Pass 1: Generator] Calling LLM (archetype: ${archetype})...`);
   
   const rawResponse = await callRoadmapLLMGroq(userPrompt, {
-    systemPrompt: GENERATOR_SYSTEM_PROMPT,
+    systemPrompt: buildGeneratorSystemPrompt(archetype),
     model: process.env.CAREER_CONFIG_MODEL || 'moonshotai/kimi-k2-instruct-0905',
     temperature: 0.4,  // Slightly creative for diverse domain generation
     maxTokens: 6000
@@ -291,14 +320,16 @@ Generate the skill-tree configuration JSON with this structure:
 // PASS 2: VALIDATOR/ENRICHER — Analytical validation
 // ───────────────────────────────────────────────────────
 
-async function runValidatorPass(generatorOutput, careerName) {
+async function runValidatorPass(generatorOutput, careerName, archetype) {
+  const archetypeLabel = ARCHETYPE_RULES[archetype]?.label || 'Engineering / Implementation';
   // Pre-check: identify orphaned tools before sending to LLM
   const coherenceCheck = validateStackDomainCoherence(generatorOutput);
   const orphanWarning = coherenceCheck.valid 
     ? '' 
-    : `\n\nWARNING — ORPHANED TOOLS DETECTED:\nThe following tools appear in stacks but NOT in any domain:\n${coherenceCheck.orphanedTools.map(o => `- "${o.tool}" (in stack "${o.stack}")`).join('\n')}\nYou MUST place each orphaned tool into the correct domain or remove it from the stack.`;
+    : `\n\nWARNING — ORPHANED TOOLS DETECTED:\nThe following tools appear in stacks but NOT in any domain:\n${coherenceCheck.orphanedTools.map(o => `- "${o.tool}" (in stack "${o.stack}")`).join('\n')}\nYou MUST place each orphaned tool into the correct EXISTING domain (NOT into an "Additional Tools" junk drawer) or remove it from the stack.`;
 
   const userPrompt = `Review and enrich this career configuration for "${careerName}".
+Career Archetype: ${archetype} (${archetypeLabel})
 
 --- GENERATED CONFIGURATION (from Pass 1) ---
 ${JSON.stringify(generatorOutput, null, 2)}
@@ -373,10 +404,10 @@ Return the COMPLETE corrected configuration as JSON:
   }
 }`;
 
-  console.log(`  🔍 [Pass 2: Validator] Calling LLM...`);
+  console.log(`  🔍 [Pass 2: Validator] Calling LLM (archetype: ${archetype})...`);
   
   const rawResponse = await callRoadmapLLMGroq(userPrompt, {
-    systemPrompt: VALIDATOR_SYSTEM_PROMPT,
+    systemPrompt: buildValidatorSystemPrompt(archetype),
     model: process.env.CAREER_CONFIG_MODEL || 'moonshotai/kimi-k2-instruct-0905',
     temperature: 0.2,  // Low temp for analytical precision
     maxTokens: 8000    // Needs more tokens — returning full config + enrichment
@@ -455,17 +486,52 @@ function postProcessConfig(config) {
 
   // ─────────────────────────────────────────
   // 4. Stack-domain coherence (orphaned tools)
+  //    Instead of dumping into "Additional Tools", use
+  //    semantic word-overlap scoring to find the best domain.
   // ─────────────────────────────────────────
   const coherence = validateStackDomainCoherence(config);
   if (!coherence.valid) {
     for (const orphan of coherence.orphanedTools) {
-      issues.push(`Orphaned tool "${orphan.tool}" in stack "${orphan.stack}" — auto-placed`);
-      if (!config.domains["Additional Tools"]) {
-        config.domains["Additional Tools"] = [];
+      // Semantic placement: tokenize the orphan and score against each domain
+      const orphanTokens = orphan.tool.toLowerCase().trim().split(/[\s\-_\/\.]+/).filter(t => t.length > 1);
+      let bestDomain = null;
+      let bestScore = 0;
+
+      for (const [domainName, domainTools] of Object.entries(config.domains)) {
+        // Score = how many orphan tokens appear in domain name or its tools
+        const domainText = [domainName, ...domainTools].join(' ').toLowerCase();
+        let score = 0;
+        for (const token of orphanTokens) {
+          if (domainText.includes(token)) score++;
+        }
+        // Also check word-boundary matches against individual tools
+        for (const dt of domainTools) {
+          if (isWordBoundaryMatch(orphan.tool.toLowerCase().trim(), dt.toLowerCase().trim())) {
+            score += 3; // Strong bonus for word-boundary match
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestDomain = domainName;
+        }
       }
-      if (!config.domains["Additional Tools"].includes(orphan.tool)) {
-        config.domains["Additional Tools"].push(orphan.tool);
+
+      // Fallback: if no semantic match found, use the largest domain
+      if (!bestDomain || bestScore === 0) {
+        const sortedBySize = Object.entries(config.domains).sort((a, b) => b[1].length - a[1].length);
+        bestDomain = sortedBySize[0]?.[0] || 'Additional Tools';
       }
+
+      if (bestDomain === 'Additional Tools' || !config.domains[bestDomain]) {
+        // Last resort only
+        if (!config.domains["Additional Tools"]) config.domains["Additional Tools"] = [];
+        bestDomain = "Additional Tools";
+      }
+
+      if (!config.domains[bestDomain].includes(orphan.tool)) {
+        config.domains[bestDomain].push(orphan.tool);
+      }
+      issues.push(`Orphaned tool "${orphan.tool}" in stack "${orphan.stack}" → placed in "${bestDomain}" (score: ${bestScore})`);
     }
   }
 
@@ -606,39 +672,51 @@ function postProcessConfig(config) {
 
   // ─────────────────────────────────────────
   // 9. Small domain merger (≤ 2 tools = taxonomy failure)
-  //    Merge tiny domains into the largest existing domain
-  //    rather than leaving orphaned 1-2 tool categories.
+  //    Uses word-boundary matching instead of naive substring
+  //    to prevent "Java" matching "JavaScript" etc.
   // ─────────────────────────────────────────
   const smallDomains = Object.entries(config.domains)
     .filter(([, tools]) => tools.length > 0 && tools.length <= 2);
 
   if (smallDomains.length > 0) {
-    // Find the largest domain to absorb orphans (prefer "Additional Tools" if it exists and is substantial)
+    // Find the largest domain to absorb orphans as fallback
     const sortedDomains = Object.entries(config.domains)
       .filter(([, tools]) => tools.length > 2)
       .sort((a, b) => b[1].length - a[1].length);
 
     for (const [smallDomain, smallTools] of smallDomains) {
-      // Try to find a semantically related domain by checking if any tool already has
-      // a name overlap with tools in other domains (e.g., "Vertex AI" → "Cloud ML Platforms")
+      // Try to find a semantically related domain using word-boundary matching
+      // and token overlap instead of naive substring inclusion
       let targetDomain = null;
-      const allDomainToolsLower = buildToolSet();
+      let bestScore = 0;
 
       for (const tool of smallTools) {
         const toolLower = tool.toLowerCase().trim();
-        // Check if this tool's name is a substring of or contains a tool in another domain
+        const toolTokens = toolLower.split(/[\s\-_\/\.]+/).filter(t => t.length > 1);
+
         for (const [candidateDomain, candidateTools] of Object.entries(config.domains)) {
           if (candidateDomain === smallDomain || candidateTools.length <= 2) continue;
+          
+          let domainScore = 0;
+          
+          // Check domain name token overlap
+          const domainNameLower = candidateDomain.toLowerCase();
+          for (const token of toolTokens) {
+            if (domainNameLower.includes(token)) domainScore += 2;
+          }
+          
+          // Check word-boundary match against candidate tools (safe, no substring bugs)
           for (const ct of candidateTools) {
-            const ctLower = ct.toLowerCase().trim();
-            if (toolLower.includes(ctLower) || ctLower.includes(toolLower)) {
-              targetDomain = candidateDomain;
-              break;
+            if (isWordBoundaryMatch(toolLower, ct.toLowerCase().trim())) {
+              domainScore += 3;
             }
           }
-          if (targetDomain) break;
+          
+          if (domainScore > bestScore) {
+            bestScore = domainScore;
+            targetDomain = candidateDomain;
+          }
         }
-        if (targetDomain) break;
       }
 
       // Fallback: merge into the largest domain
@@ -652,9 +730,8 @@ function postProcessConfig(config) {
             config.domains[targetDomain].push(tool);
           }
         }
-        // Also update any stack references — tools stay the same string, just the domain moved
         delete config.domains[smallDomain];
-        issues.push(`Merged small domain "${smallDomain}" (${smallTools.length} tools) into "${targetDomain}"`);
+        issues.push(`Merged small domain "${smallDomain}" (${smallTools.length} tools) into "${targetDomain}" (score: ${bestScore})`);
       }
     }
   }
@@ -780,18 +857,35 @@ exports.analyzeCareer = async (req, res) => {
 
     // ══════════════════════════════════════════
     // CASE D: NO MATCH or FORCE NEW
-    // 2-Pass LLM Pipeline
+    // 2-Pass LLM Pipeline with Dynamic Prompt Assembly
     // ══════════════════════════════════════════
     console.log(`🤖 [${forceNew ? 'Force New' : 'No Match'}] Starting 2-pass pipeline for: "${careerName}"`);
     const pipelineStart = Date.now();
 
+    // ── Step 0: Detect Career Archetype (lightweight, no LLM call) ──
+    // This determines which specialized prompt rules are injected into both passes
+    const liveTrendsForArchetype = ''; // Will be populated after TrendScout, but we detect early from name
+    const archetypeResult = detectArchetype(careerName, liveTrendsForArchetype);
+    const { archetype } = archetypeResult;
+    console.log(`🎯 [Archetype] Detected: ${archetype} (${archetypeResult.label}) [confidence: ${archetypeResult.confidence}]`);
+
     // ── Step 1: TrendScout (market intelligence) ──
-    console.log(`🔭 [Step 1/4] Fetching market intelligence...`);
+    console.log(`🔭 [Step 1/5] Fetching market intelligence...`);
     const liveTrends = await getCareerTrends(careerName);
 
-    // ── Step 2: Pass 1 — Generator ──
-    console.log(`⚡ [Step 2/4] Running Generator pass...`);
-    const generatorOutput = await runGeneratorPass(careerName, liveTrends);
+    // Re-check archetype with trend context if initial confidence was low
+    let finalArchetype = archetype;
+    if (archetypeResult.confidence === 'default' && liveTrends) {
+      const refinedResult = detectArchetype(careerName, liveTrends);
+      if (refinedResult.confidence !== 'default') {
+        finalArchetype = refinedResult.archetype;
+        console.log(`🎯 [Archetype Refined] ${archetype} → ${finalArchetype} (${refinedResult.label}) after TrendScout context`);
+      }
+    }
+
+    // ── Step 2: Pass 1 — Generator (with archetype-specific prompt) ──
+    console.log(`⚡ [Step 2/5] Running Generator pass...`);
+    const generatorOutput = await runGeneratorPass(careerName, liveTrends, finalArchetype);
 
     if (!generatorOutput.canonicalName || !generatorOutput.domains) {
       throw new Error('Pass 1 (Generator) returned invalid structure — missing canonicalName or domains');
@@ -799,9 +893,9 @@ exports.analyzeCareer = async (req, res) => {
 
     console.log(`  ✅ Generator produced: ${Object.keys(generatorOutput.domains).length} domains, ${generatorOutput.recommendedStacks?.length || 0} stacks`);
 
-    // ── Step 3: Pass 2 — Validator/Enricher ──
-    console.log(`🔍 [Step 3/4] Running Validator/Enricher pass...`);
-    const validatedOutput = await runValidatorPass(generatorOutput, careerName);
+    // ── Step 3: Pass 2 — Validator/Enricher (with archetype-specific prompt) ──
+    console.log(`🔍 [Step 3/5] Running Validator/Enricher pass...`);
+    const validatedOutput = await runValidatorPass(generatorOutput, careerName, finalArchetype);
 
     if (!validatedOutput.canonicalName || !validatedOutput.domains) {
       throw new Error('Pass 2 (Validator) returned invalid structure — missing canonicalName or domains');
@@ -814,8 +908,18 @@ exports.analyzeCareer = async (req, res) => {
     }
 
     // ── Step 4: Post-processing (code-level checks) ──
-    console.log(`🔧 [Step 4/4] Running post-processing checks...`);
+    console.log(`🔧 [Step 4/5] Running post-processing checks...`);
     const { config: finalConfig, issues } = postProcessConfig(validatedOutput);
+
+    // ── Step 5: Final schema validation gate ──
+    // Last-chance structural check before DB save (soft fail, same as Pass 1/2)
+    console.log(`🛡️ [Step 5/5] Running final schema validation...`);
+    const finalValidation = finalConfigSchema.safeParse(finalConfig);
+    if (!finalValidation.success) {
+      console.warn(`⚠️ [Final Schema] Validation warnings (non-blocking):\n${formatZodErrors(finalValidation.error)}`);
+    } else {
+      console.log(`✅ [Final Schema] Configuration passed final validation gate`);
+    }
 
     const pipelineMs = Date.now() - pipelineStart;
     console.log(`✅ [Pipeline Complete] "${careerName}" → "${finalConfig.canonicalName}" in ${pipelineMs}ms`);
@@ -856,10 +960,11 @@ exports.analyzeCareer = async (req, res) => {
         : [],
       meta: finalConfig.meta || {},
       reasoning: finalConfig.reasoning,
+      archetype: finalArchetype,
       usageCount: 1
     });
 
-    console.log(`💾 [Saved] ${newConfig.canonicalName} — Aliases: ${newConfig.aliases.length}, Vector: ${intentVector ? 'Yes' : 'No'}`);
+    console.log(`💾 [Saved] ${newConfig.canonicalName} — Archetype: ${finalArchetype}, Aliases: ${newConfig.aliases.length}, Vector: ${intentVector ? 'Yes' : 'No'}`);
 
     // ── Return response ──
     res.json({
@@ -878,6 +983,8 @@ exports.analyzeCareer = async (req, res) => {
         matchType: 'new',
         pipeline: {
           passes: 2,
+          archetype: finalArchetype,
+          archetypeConfidence: archetypeResult.confidence,
           durationMs: pipelineMs,
           postProcessIssues: issues.length,
           validationReport

@@ -83,6 +83,14 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
   }, // { complexity: "High", popularity: "Trending" }
   
   reasoning: String, // LLM's explanation
+
+  // Career archetype used for Dynamic Prompt Assembly (DPA)
+  // Determines which specialized prompt rules were applied during generation
+  archetype: {
+    type: String,
+    enum: ['ENGINEERING_IMPLEMENTATION', 'DATA_RESEARCH', 'PRODUCT_STRATEGY', 'INFRA_PLATFORM', 'SECURITY_COMPLIANCE'],
+    default: 'ENGINEERING_IMPLEMENTATION'
+  },
   
   createdAt: { 
     type: Date, 
