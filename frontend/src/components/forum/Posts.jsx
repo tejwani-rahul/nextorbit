@@ -487,6 +487,9 @@ const CommunityForum = ({ token: propToken }) => {
                                       <span className="text-xs text-gray-500">
                                         {formatTime(comment.createdAt)}
                                       </span>
+
+
+                                      
                                     </div>
                                     <p className="text-sm text-gray-700">{comment.content}</p>
                                   </div>
