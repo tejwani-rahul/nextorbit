@@ -11,8 +11,10 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const skillRoutes = require('./routes/skills');
+const forumRoutes = require('./routes/forum');
 const enrollmentRoutes = require('./routes/enrollments');
 const errorHandler = require('./middleware/errorHandler');
+
 
 // Load environment variables FIRST
 dotenv.config();
@@ -78,6 +80,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/skills', skillRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
+
+app.use('/forum', forumRoutes);
+
 
 // Error handling
 app.use((err, req, res, next) => {

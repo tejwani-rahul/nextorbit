@@ -18,6 +18,7 @@ import CourseOverview from './components/skills/CourseOverview';
 import LevelLearning from './components/skills/LevelLearning';
 import SkillProgress from './components/progress/SkillProgress';
 import Settings from './components/settings/Settings';
+import Posts from './components/forum/Posts';
 
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
@@ -158,6 +159,19 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+
+   <Route
+  path="/forum"
+  element={
+    <ProtectedRoute>
+      <Posts />
+    </ProtectedRoute>
+  }
+/>
+
+
+
+
 
       {/* 
         Catch-all 404 Route 

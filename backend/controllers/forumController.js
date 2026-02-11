@@ -1,0 +1,392 @@
+const Post = require('../models/Post');
+const Reply = require('../models/Reply');
+const Comment = require('../models/Comment');
+
+// Helper function to get user ID from req.user
+const getUserId = (req) => {
+  // Check if req.user exists and has either _id or id property
+  if (!req.user) {
+    console.error('[FORUM CONTROLLER] req.user is undefined');
+    return null;
+  }
+  
+  // MongoDB documents use _id, but some libraries might expose it as id
+  const userId = req.user._id || req.user.id;
+  
+  if (!userId) {
+    console.error('[FORUM CONTROLLER] No user ID found in req.user:', req.user);
+  }
+  
+  return userId;
+};
+
+// CREATE POST    
+exports.createPost = async (req, res) => {
+    try {
+        const { title, content } = req.body;
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database. Please sync your account first.' 
+            });
+        }
+        
+        const post = await Post.create({
+            title,
+            content,
+            authorId: userId // Use the correct user ID
+        });
+        
+        // Populate author information in response
+        const populatedPost = await Post.findById(post._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        res.status(201).json(populatedPost);
+    } catch (err) {
+        console.error('[CREATE POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// GET POSTS - FIXED VERSION (no replies population since Post model doesn't have replies field)
+exports.getPosts = async (req, res) => {
+  try {
+    console.log('[GET POSTS] Fetching posts...');
+    
+    // First get all posts
+    const posts = await Post.find()
+      .populate('authorId', 'fullName email profilePhoto')
+      .sort({ createdAt: -1 });
+
+    console.log(`[GET POSTS] Found ${posts.length} posts`);
+    
+    // For each post, get its replies separately
+    const postsWithReplies = await Promise.all(
+      posts.map(async (post) => {
+        try {
+          // Get replies for this post
+          const replies = await Reply.find({ postId: post._id })
+            .populate('authorId', 'fullName email profilePhoto')
+            .sort({ createdAt: -1 });
+
+          // For each reply, get its comments
+          const repliesWithComments = await Promise.all(
+            replies.map(async (reply) => {
+              const comments = await Comment.find({ replyId: reply._id })
+                .populate('authorId', 'fullName email profilePhoto')
+                .sort({ createdAt: -1 });
+              
+              return {
+                ...reply.toObject(),
+                comments: comments
+              };
+            })
+          );
+
+          return {
+            ...post.toObject(),
+            replies: repliesWithComments
+          };
+        } catch (err) {
+          console.error(`[GET POSTS] Error processing post ${post._id}:`, err.message);
+          return {
+            ...post.toObject(),
+            replies: [],
+            error: 'Failed to load replies'
+          };
+        }
+      })
+    );
+
+    res.json(postsWithReplies);
+    
+  } catch (err) {
+    console.error('[GET POSTS ERROR]', err.message);
+    
+    // Fallback: return posts without replies
+    try {
+      console.log('[GET POSTS] Falling back to posts only...');
+      const posts = await Post.find()
+        .populate('authorId', 'fullName email profilePhoto')
+        .sort({ createdAt: -1 });
+      res.json(posts);
+    } catch (fallbackErr) {
+      res.status(500).json({ 
+        message: 'Error fetching posts',
+        error: fallbackErr.message 
+      });
+    }
+  }
+};
+
+// ADD REPLY - UPDATED to also update Post model if needed
+exports.addReply = async (req, res) => {
+    try {
+        const { content } = req.body;
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        // Create the reply
+        const reply = await Reply.create({
+            postId: req.params.postId,
+            content,
+            authorId: userId
+        });
+        
+        // Populate author information in response
+        const populatedReply = await Reply.findById(reply._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        res.status(201).json(populatedReply);
+    } catch (err) {
+        console.error('[ADD REPLY ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// ADD COMMENT - UPDATED to also update Reply model if needed
+exports.addComment = async (req, res) => {
+    try {
+        const { content } = req.body;
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        // Create the comment
+        const comment = await Comment.create({
+            replyId: req.params.replyId,
+            content,
+            authorId: userId
+        });
+        
+        // Populate author information in response
+        const populatedComment = await Comment.findById(comment._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        res.status(201).json(populatedComment);
+    } catch (err) {
+        console.error('[ADD COMMENT ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// LIKE/UNLIKE POST
+exports.likePost = async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.postId);
+        
+        if (!post) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        // Check if user already liked the post
+        const hasLiked = post.likes.includes(userId);
+        
+        if (hasLiked) {
+            post.likes.pull(userId); // unlike
+        } else {
+            post.likes.push(userId); // like
+        }
+
+        await post.save();
+        
+        // Get updated post with populated data
+        const updatedPost = await Post.findById(post._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        res.json(updatedPost);
+    } catch (err) {
+        console.error('[LIKE POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// LIKE/UNLIKE REPLY
+exports.likeReply = async (req, res) => {
+    try {
+        const reply = await Reply.findById(req.params.replyId);
+        
+        if (!reply) {
+            return res.status(404).json({ message: 'Reply not found' });
+        }
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        // Check if user already liked the reply
+        const hasLiked = reply.likes.includes(userId);
+        
+        if (hasLiked) {
+            reply.likes.pull(userId);
+        } else {
+            reply.likes.push(userId);
+        }
+
+        await reply.save();
+        
+        // Get updated reply with populated data
+        const updatedReply = await Reply.findById(reply._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        res.json(updatedReply);
+    } catch (err) {
+        console.error('[LIKE REPLY ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// GET SINGLE POST with replies and comments
+exports.getPost = async (req, res) => {
+    try {
+        // Get the post
+        const post = await Post.findById(req.params.postId)
+            .populate('authorId', 'fullName email profilePhoto')
+            .exec();
+            
+        if (!post) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        
+        // Get replies for this post
+        const replies = await Reply.find({ postId: post._id })
+            .populate('authorId', 'fullName email profilePhoto')
+            .sort({ createdAt: -1 });
+
+        // Get comments for each reply
+        const repliesWithComments = await Promise.all(
+            replies.map(async (reply) => {
+                const comments = await Comment.find({ replyId: reply._id })
+                    .populate('authorId', 'fullName email profilePhoto')
+                    .sort({ createdAt: -1 });
+                
+                return {
+                    ...reply.toObject(),
+                    comments: comments
+                };
+            })
+        );
+
+        // Combine post with replies
+        const postWithReplies = {
+            ...post.toObject(),
+            replies: repliesWithComments
+        };
+        
+        res.json(postWithReplies);
+    } catch (err) {
+        console.error('[GET POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// DELETE POST
+exports.deletePost = async (req, res) => {
+    try {
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        const post = await Post.findById(req.params.postId);
+        
+        if (!post) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        
+        // Check if user is the author
+        if (post.authorId.toString() !== userId.toString()) {
+            return res.status(403).json({ message: 'Not authorized to delete this post' });
+        }
+        
+        // Delete all replies associated with this post
+        const replies = await Reply.find({ postId: post._id });
+        const replyIds = replies.map(reply => reply._id);
+        
+        // Delete all comments associated with these replies
+        await Comment.deleteMany({ replyId: { $in: replyIds } });
+        
+        // Delete all replies
+        await Reply.deleteMany({ postId: post._id });
+        
+        // Delete the post
+        await Post.findByIdAndDelete(req.params.postId);
+        
+        res.json({ 
+            success: true,
+            message: 'Post deleted successfully',
+            deletedPostId: post._id,
+            deletedRepliesCount: replies.length
+        });
+    } catch (err) {
+        console.error('[DELETE POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// GET POSTS BY USER
+exports.getPostsByUser = async (req, res) => {
+    try {
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        const posts = await Post.find({ authorId: userId })
+            .populate('authorId', 'fullName email profilePhoto')
+            .sort({ createdAt: -1 });
+            
+        res.json(posts);
+    } catch (err) {
+        console.error('[GET POSTS BY USER ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// GET REPLIES FOR POST
+exports.getRepliesForPost = async (req, res) => {
+    try {
+        const replies = await Reply.find({ postId: req.params.postId })
+            .populate('authorId', 'fullName email profilePhoto')
+            .sort({ createdAt: -1 });
+            
+        res.json(replies);
+    } catch (err) {
+        console.error('[GET REPLIES FOR POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
