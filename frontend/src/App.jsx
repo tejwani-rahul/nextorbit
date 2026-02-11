@@ -20,6 +20,9 @@ import SkillProgress from './components/progress/SkillProgress';
 import Settings from './components/settings/Settings';
 import Posts from './components/forum/Posts';
 
+import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
+import CareerRoadmapsList from './components/career/CareerRoadmapsList';
+
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -108,6 +111,38 @@ export default function App() {
         element={
           <ProtectedRoute>
             <CareerCounseling />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/career-counseling/:chatId"
+        element={
+          <ProtectedRoute>
+            <CareerCounseling />
+          </ProtectedRoute>
+        }
+      />
+            <Route
+        path="/roadmap"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapBuilder />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/roadmap/:enrollmentId"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapBuilder />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/career-roadmaps"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapsList />
           </ProtectedRoute>
         }
       />

@@ -13,6 +13,8 @@ const userRoutes = require('./routes/user');
 const skillRoutes = require('./routes/skills');
 const forumRoutes = require('./routes/forum');
 const enrollmentRoutes = require('./routes/enrollments');
+const chatRoutes = require('./routes/chat');
+const careerRoadmapRoutes = require('./routes/careerRoadmap');
 const errorHandler = require('./middleware/errorHandler');
 
 
@@ -43,6 +45,7 @@ app.use(
     origin: "http://localhost:5173",
     credentials: true,
     allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["X-Chat-Id", "X-User-Message-Id"], // CRITICAL: Expose custom headers
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
   })
 );
@@ -80,6 +83,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/skills', skillRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/roadmap', careerRoadmapRoutes);
 
 app.use('/forum', forumRoutes);
 

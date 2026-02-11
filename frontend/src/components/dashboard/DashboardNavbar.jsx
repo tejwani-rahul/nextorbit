@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   TrendingUp,
+  Map,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
@@ -22,13 +23,14 @@ const navItems = [
   { label: 'Skill Learning', icon: GraduationCap, to: '/skills' },
   { label: 'Career Counseling', icon: Briefcase, to: '/career-counseling' },
   { label: 'Roadmap', icon: Route, to: '/roadmap' },
+  { label: 'Career Roadmaps', icon: Map, to: '/career-roadmaps' },
   { label: 'Progress', icon: TrendingUp, to: '/progress' },
   { label: 'Certificates', icon: Award, to: '/certificates' },
   { label: 'Forum', icon: MessagesSquare, to: '/forum' },
   { label: 'Settings', icon: Settings, to: '/settings' },
 ];
 
-const DashboardNavbar = ({ mobileTitle = 'NextOrbit' }) => {
+const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) => {
   const { user } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -39,7 +41,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit' }) => {
   return (
     <>
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200 px-4 py-4">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200 px-4 py-3">
         <div className="flex items-center justify-between">
           {/* Mobile Menu Button */}
           <button
@@ -51,10 +53,16 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit' }) => {
           </button>
 
           {/* Mobile Title */}
-          <h1 className="text-xl font-semibold text-gray-900">{mobileTitle}</h1>
+          <h1 className="text-lg font-semibold text-gray-900">{mobileTitle}</h1>
 
-          {/* Empty div for centering */}
-          <div className="w-10"></div>
+          {/* Mobile Actions or Empty Space */}
+          {mobileActions ? (
+            <div className="flex items-center gap-2">
+              {mobileActions}
+            </div>
+          ) : (
+            <div className="w-10"></div>
+          )}
         </div>
       </div>
 
@@ -168,4 +176,3 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit' }) => {
 };
 
 export default DashboardNavbar;
-
