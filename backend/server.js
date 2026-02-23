@@ -14,6 +14,7 @@ const skillRoutes = require('./routes/skills');
 const enrollmentRoutes = require('./routes/enrollments');
 const chatRoutes = require('./routes/chat');
 const certificateRoutes = require('./routes/certificates');
+const careerRoadmapRoutes = require('./routes/careerRoadmap');
 const errorHandler = require('./middleware/errorHandler');
 
 // Load environment variables FIRST
@@ -83,6 +84,8 @@ app.use('/api/skills', skillRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/certificates', certificateRoutes);
+app.use('/api/roadmap', careerRoadmapRoutes);
+
 
 // Error handling
 app.use((err, req, res, next) => {

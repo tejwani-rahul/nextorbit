@@ -21,6 +21,9 @@ import Settings from './components/settings/Settings';
 import CertificatesPage from './components/certificates/CertificatesPage';
 import PublicCertificateView from './components/certificates/PublicCertificateView';
 
+import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
+import CareerRoadmapsList from './components/career/CareerRoadmapsList';
+
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -117,6 +120,30 @@ export default function App() {
         element={
           <ProtectedRoute>
             <CareerCounseling />
+          </ProtectedRoute>
+        }
+      />
+            <Route
+        path="/roadmap"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapBuilder />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/roadmap/:enrollmentId"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapBuilder />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/career-roadmaps"
+        element={
+          <ProtectedRoute>
+            <CareerRoadmapsList />
           </ProtectedRoute>
         }
       />
