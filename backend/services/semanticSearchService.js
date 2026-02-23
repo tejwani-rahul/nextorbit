@@ -101,11 +101,14 @@ exports.semanticCareerSearch = async (userInput) => {
       {
         $project: {
           canonicalName: 1,
+          description: 1,
           aliases: 1,
           fundamentals: 1,
           domains: 1,
           dependencies: 1,
-          suggestedTools: 1,
+          recommendedStacks: 1,
+          defaultStack: 1,
+          meta: 1,
           reasoning: 1,
           searchTags: 1,
           score: { $meta: 'vectorSearchScore' }
@@ -144,7 +147,7 @@ exports.semanticCareerSearch = async (userInput) => {
     }
 
     // GATE 2: Ambiguous (Multiple Options)
-    if (bestScore > 0.80) {
+    if (bestScore > 0.85) {
       console.log(`   🤔 AMBIGUOUS (score: ${bestScore.toFixed(3)})`);
       
       // Return top 3 matches for user to choose
