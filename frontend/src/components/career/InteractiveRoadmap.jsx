@@ -287,7 +287,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     <div className="min-h-screen bg-slate-50 flex relative overflow-hidden">
       
       {/* MAIN CONTENT AREA */}
-      <div className={`flex-1 transition-all duration-300 ${isSidebarOpen ? 'mr-[400px]' : ''}`}>
+      <div className="flex-1 transition-all duration-300" style={{ marginRight: isSidebarOpen ? `${sidebarWidth}px` : 0 }}>
         <div className="max-w-5xl mx-auto px-4 py-8 lg:py-12">
           
           {/* Header & Stats */}

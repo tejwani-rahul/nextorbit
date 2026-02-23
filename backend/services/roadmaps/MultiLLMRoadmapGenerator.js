@@ -1,12 +1,32 @@
-const { callRoadmapLLM, parseJSONResponse } = require('../roadmapLLMService');
+﻿const {
+  callLLMWithFallback,
+  parseJSONResponse
+} = require('../roadmapLLMService');
 
 /**
- * DEPENDENCY RESOLUTION: Topological Sort
- * Ensures tools are processed in correct learning order.
- * @param {Array} tools - List of selected tools (strings)
- * @param {Object} dependencies - Dependency map { "React": ["JavaScript"] }
- * @returns {Array} Topologically sorted tools
+ * MultiLLMRoadmapGenerator v2
+ * 
+ * 3-Phase Multi-Agent Pipeline for Dynamic Roadmap Generation
+ * 
+ * Phase 1: ARCHITECT - Designs the curriculum skeleton (module structure per tool)
+ * Phase 2: BUILDER   - Generates deep content per tool in parallel (with concurrency limit)
+ * Phase 3: INTEGRATOR - Adds cross-tool integration domain if gaps detected
+ * 
+ * Features:
+ * - Groq-primary / OpenRouter-fallback LLM calls (via callLLMWithFallback)
+ * - Topological sort for dependency-aware learning order
+ * - Fundamentals virtualization (treated as a synthetic tool)
+ * - Concurrency-limited parallel builder (configurable workers)
+ * - Retry with backoff on per-tool failures
+ * - Output validation (structure + coverage checks)
+ * - Optional onProgress callback for real-time streaming to client
+ * - Dynamic integration hints (category-aware, not hardcoded pairings)
  */
+
+// -------------------------------------------------------
+// DEPENDENCY RESOLUTION: Topological Sort
+// -------------------------------------------------------
+
 function topologicalSortTools(tools, dependencies = {}) {
   const visited = new Set();
   const sorted = [];
@@ -15,14 +35,12 @@ function topologicalSortTools(tools, dependencies = {}) {
   function visit(tool) {
     const normalizedTool = tool.toLowerCase();
     if (visited.has(normalizedTool)) return;
-    
     visited.add(normalizedTool);
 
-    // Find dependencies for this tool that are ALSO in the user's selection
     const deps = Object.entries(dependencies).find(
       ([key]) => key.toLowerCase() === normalizedTool
     )?.[1] || [];
-    
+
     if (Array.isArray(deps)) {
       deps.forEach(dep => {
         if (toolSet.has(dep.toLowerCase())) {
@@ -38,35 +56,78 @@ function topologicalSortTools(tools, dependencies = {}) {
   return sorted;
 }
 
+// -------------------------------------------------------
+// OUTPUT VALIDATION
+// -------------------------------------------------------
+
+function validateToolOutput(parsed, expectedTool, expectedCategory) {
+  const errors = [];
+
+  if (!parsed) { return { valid: false, errors: ['Null response'], data: null }; }
+  if (!parsed.modules || !Array.isArray(parsed.modules)) {
+    errors.push('Missing or invalid "modules" array');
+  } else {
+    parsed.modules.forEach((mod, i) => {
+      if (!mod.moduleTitle) errors.push(`Module ${i} missing "moduleTitle"`);
+      if (!Array.isArray(mod.topics) || mod.topics.length === 0) {
+        errors.push(`Module ${i} ("${mod.moduleTitle || '?'}") has no topics`);
+      } else {
+        mod.topics.forEach((topic, j) => {
+          if (!topic.topicTitle) errors.push(`Module ${i} Topic ${j} missing "topicTitle"`);
+          if (!Array.isArray(topic.units) || topic.units.length === 0) {
+            errors.push(`Topic "${topic.topicTitle || '?'}" has no units`);
+          }
+        });
+      }
+    });
+  }
+
+  // Backfill missing fields
+  if (!parsed.tool) parsed.tool = expectedTool;
+  if (!parsed.category) parsed.category = expectedCategory;
+
+  return { valid: errors.length === 0, errors, data: parsed };
+}
+
+// -------------------------------------------------------
+// MAIN CLASS
+// -------------------------------------------------------
+
 class MultiLLMRoadmapGenerator {
-  
-  constructor(careerName, selectedTools, dependencies = {}, fundamentals = []) {
+
+  /**
+   * @param {string} careerName 
+   * @param {Object} selectedTools - { "Frontend": ["React", "Tailwind"], "Backend": ["Node.js"] }
+   * @param {Object} dependencies - { "React": ["JavaScript"], "TypeScript": ["JavaScript"] }
+   * @param {Array} fundamentals - ["Data Structures", "Networking"]
+   * @param {Object} opts
+   * @param {Function} opts.onProgress - Optional callback: (event) => void
+   *   event shape: { phase, message, current?, total?, tool? }
+   */
+  constructor(careerName, selectedTools, dependencies = {}, fundamentals = [], opts = {}) {
     this.careerName = careerName;
     this.dependencies = dependencies;
     this.fundamentals = fundamentals;
-    
+    this.onProgress = opts.onProgress || (() => {});
+
     // Sort tools topologically to ensure correct learning order
     this.selectedTools = this.buildToolsWithDependencies(selectedTools);
-    
-    // Concurrency limit: Process 5 tools in parallel to avoid rate limits while maintaining speed
-    this.concurrencyLimit = 5; 
+
+    // Sequential: Groq free tier has strict TPM limits (12-30K tokens/min)
+    // Using separate models (architect=70b, builder=scout) gives us separate TPM budgets
+    this.concurrencyLimit = 1;
   }
 
-  /**
-   * Build tools object with topological sorting applied per category
-   * Also inject "Fundamentals" as a virtual tool if fundamentals are provided
-   */
   buildToolsWithDependencies(selectedTools) {
     const result = {};
 
-    // Apply topological sort to each category
     Object.entries(selectedTools).forEach(([category, tools]) => {
       if (Array.isArray(tools) && tools.length > 0) {
         result[category] = topologicalSortTools(tools, this.dependencies);
       }
     });
 
-    // FUNDAMENTALS VIRTUALIZATION: Treat fundamentals as a virtual tool
+    // FUNDAMENTALS VIRTUALIZATION
     if (this.fundamentals && this.fundamentals.length > 0) {
       result['Prerequisites'] = this.fundamentals;
     }
@@ -74,70 +135,124 @@ class MultiLLMRoadmapGenerator {
     return result;
   }
 
+  // -------------------------------------------------
+  // MAIN ORCHESTRATOR
+  // -------------------------------------------------
+
   async generate() {
-    console.log(`🏗️ [Multi-LLM] Starting World-Class Generation for: ${this.careerName}`);
+    console.log(`\u{1F3D7}\uFE0F [Multi-LLM] Starting generation for: ${this.careerName}`);
     const startTime = Date.now();
 
-    // ---------------------------------------------------------
-    // PHASE 1: THE ARCHITECT (High-Level Strategy)
-    // ---------------------------------------------------------
-    // The Architect designs the "Syllabus Structure" but does not write the content.
+    const fundamentalsList = Array.isArray(this.fundamentals) ? this.fundamentals : [];
+    const nonFundamentalTools = Object.entries(this.selectedTools)
+      .filter(([category]) => category !== 'Prerequisites')
+      .flatMap(([, tools]) => tools || []);
+
+    this.onProgress({ phase: 'architect', message: 'Designing curriculum structure...' });
+
+    // -- PHASE 1: ARCHITECT --
     let blueprintStructure = await this.runArchitectPhase();
 
-    // FILTER: Fuzzy matching to handle LLM naming variants (e.g., "Node.js (Primary)")
+    // FILTER: Match architect output against user's actual tool selection
     const allowedTools = new Set(
-      [
-        ...Object.values(this.selectedTools).flat(),
-        ...(this.fundamentals || []) // Include fundamentals in allowed list
-      ].map(t => t.toLowerCase().trim())
+      nonFundamentalTools.map(t => t.toLowerCase().trim())
     );
 
     blueprintStructure = blueprintStructure.map(planItem => {
       const normalizedPlanTool = planItem.tool.toLowerCase().trim();
-      
-      // FUZZY MATCH: Check if plan tool is an exact match OR contains a user tool OR is contained in a user tool
-      const matchedTool = [...allowedTools].find(userTool => 
+
+      const matchedTool = [...allowedTools].find(userTool =>
         normalizedPlanTool === userTool ||
-        normalizedPlanTool.includes(userTool) || 
+        normalizedPlanTool.includes(userTool) ||
         userTool.includes(normalizedPlanTool)
       );
 
       if (!matchedTool) {
-        console.log(`🚫 [Filter] Architect hallucinated unrequested tool: ${planItem.tool}`);
-        return null; // Mark for filtering
+        const isFundamental = fundamentalsList.some(
+          (fundamental) => fundamental.toLowerCase().trim() === normalizedPlanTool
+        );
+        if (!isFundamental) {
+          console.log(`\u{1F6AB} [Filter] Architect hallucinated: "${planItem.tool}"`);
+        }
+        return null;
       }
 
-      // CRITICAL: Normalize the tool name back to what user requested
-      // So the Builder Agent recognizes it correctly
-      planItem.tool = matchedTool;
-      return planItem;
-    }).filter(item => item !== null); // Remove null entries
+      // Normalize back to user's original casing
+      const originalTool = [
+        ...Object.values(this.selectedTools).flat(),
+        ...(this.fundamentals || [])
+      ].find(t => t.toLowerCase().trim() === matchedTool) || matchedTool;
 
-    // ---------------------------------------------------------
-    // PHASE 2: THE BUILDER (Deep Content Generation)
-    // ---------------------------------------------------------
-    // Optimization: We process per-TOOL, not per-category, to maximize LLM attention span.
+      planItem.tool = originalTool;
+      return planItem;
+    }).filter(Boolean);
+
+    // Check for missing tools that the Architect didn't include
+    const architectTools = new Set(blueprintStructure.map(p => p.tool.toLowerCase()));
+    const missingTools = nonFundamentalTools.filter(t =>
+      !architectTools.has(t.toLowerCase())
+    );
+
+    if (missingTools.length > 0) {
+      console.warn(`\u26A0\uFE0F [Architect] Missing ${missingTools.length} tools: ${missingTools.join(', ')}. Adding fallback entries...`);
+      missingTools.forEach(tool => {
+        const category = Object.entries(this.selectedTools).find(
+          ([, tools]) => tools.includes(tool)
+        )?.[0] || 'General';
+
+        blueprintStructure.push({
+          category,
+          tool,
+          proposedModules: [
+            `${tool} Foundations & Core Concepts`,
+            `${tool} Practical Patterns & APIs`,
+            `${tool} Advanced Techniques & Best Practices`,
+            `${tool} Production Workflows & Integration`
+          ]
+        });
+      });
+    }
+
+    if (fundamentalsList.length > 0) {
+      blueprintStructure.push({
+        category: 'Prerequisites',
+        tool: 'Core Fundamentals',
+        proposedModules: fundamentalsList
+      });
+    }
+
+    const totalTools = blueprintStructure.length;
+    this.onProgress({ phase: 'builder', message: `Generating content for ${totalTools} tools...`, current: 0, total: totalTools });
+
+    // -- PHASE 2: BUILDER --
     const fullSyllabus = await this.runBuilderPhase(blueprintStructure);
 
-    // ---------------------------------------------------------
-    // PHASE 3: THE INTEGRATION MANAGER (Connection Points)
-    // ---------------------------------------------------------
-    // After individual tools are developed, scan for missing integration/deployment glue
+    // -- PHASE 3: INTEGRATION MANAGER --
+    this.onProgress({ phase: 'integration', message: 'Analyzing cross-tool integration gaps...' });
     const integrationDomain = await this.runIntegrationPhase(fullSyllabus);
-    
+
     if (integrationDomain) {
-      // Convert the integration domain to the same format as other tools for consistency
-      const integrationModule = {
+      fullSyllabus.push({
         tool: integrationDomain.tool || 'System Integration',
         category: integrationDomain.category || 'Integration & Deployment',
         modules: integrationDomain.modules || []
-      };
-      fullSyllabus.push(integrationModule);
-      console.log(`   ✅ Integrated "${integrationModule.tool}" into final syllabus`);
+      });
+      console.log(`   \u2705 Added integration domain`);
+    }
+
+    // -- COVERAGE REPORT --
+    const coveredTools = new Set(fullSyllabus.map(s => s.tool.toLowerCase()));
+    const uncoveredTools = nonFundamentalTools.filter(t => !coveredTools.has(t.toLowerCase()));
+    if (uncoveredTools.length > 0) {
+      console.warn(`\u{1F4CA} [Coverage] ${uncoveredTools.length} tools not in final syllabus: ${uncoveredTools.join(', ')}`);
+    } else {
+      console.log(`\u{1F4CA} [Coverage] 100% - all ${nonFundamentalTools.length} user tools covered`);
     }
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-    console.log(`✅ [Multi-LLM] Generation Complete in ${duration}s`);
+    console.log(`\u2705 [Multi-LLM] Generation complete in ${duration}s - ${fullSyllabus.length} domains`);
+
+    this.onProgress({ phase: 'complete', message: `Roadmap generated in ${duration}s` });
 
     return {
       career: this.careerName,
@@ -145,454 +260,432 @@ class MultiLLMRoadmapGenerator {
     };
   }
 
-  /**
-   * PHASE 1: THE ARCHITECT
-   * Persona: Senior Staff Engineering Manager / Curriculum Director.
-   * Goal: Define the "Scope" and "Flow" of learning.
-   */
+  // -------------------------------------------------
+  // PHASE 1: THE ARCHITECT
+  // -------------------------------------------------
+
   async runArchitectPhase() {
-    console.log(`📐 [Architect] Designing industry-grade curriculum structure...`);
+    console.log(`\u{1F4D0} [Architect] Designing curriculum structure...`);
 
     const toolContext = Object.entries(this.selectedTools)
       .map(([category, tools]) => `CATEGORY "${category}": ${tools.join(', ')}`)
       .join('\n');
 
-    const prompt = `
-Act as a **Principal Curriculum Director** for a world-class "${this.careerName}" training program.
+    // Build dependency context if available
+    const depContext = Object.keys(this.dependencies).length > 0
+      ? `\nDEPENDENCY MAP (learn prerequisites first):\n${Object.entries(this.dependencies).map(([tool, deps]) => `  ${tool} requires: ${deps.join(', ')}`).join('\n')}`
+      : '';
 
-YOUR GOAL:
-Design the *structural skeleton* (Modules) for the requested technology stack. 
-Do NOT generate learning units yet. Focus purely on the **Learning Path**.
+    const prompt = `You are a **Principal Curriculum Director** designing a world-class "${this.careerName}" training program.
 
-CONTEXT - USER STACK:
+TASK: Design the structural skeleton (module names only, NO content) for each tool in the stack below.
+
+USER STACK:
 ${toolContext}
+${depContext}
 
----------------------------------------------------------
-STRICT RULE - TOOL NAMING:
-You MUST return the "tool" name EXACTLY as it appears in the CONTEXT list above.
-- CORRECT: "Node.js", "React", "Docker, etc."
-- WRONG: "Node.js (Primary)", "React.js", "Docker (Optional)"
-Do NOT rename, suffix, or abbreviate tool names. Use them exactly as listed.
-If you rename a tool, the system will reject it and it will not be included in the curriculum.
+RULES:
+1. TOOL NAMING: Return the "tool" name EXACTLY as listed above. Do NOT rename, suffix, or abbreviate.
+   WRONG: "Node.js (Primary)", "React.js". CORRECT: "Node.js", "React".
 
-CRITICAL STRUCTURAL INSTRUCTION:
-Analyze the stack for **Competing Technologies** (e.g., Java vs Node.js, React vs Vue, PostgreSQL vs MongoDB).
-If you detect competing technologies:
-- DO NOT mix them in the same learning timeline
-- Group them as distinct "Tracks" within your mental model
-- Mark one as "Primary" and the other as "Secondary/Optional" in your reasoning, but output them as completely separate module sequences
-- Use the exact tool names without suffixes when outputting the JSON
+2. MODULE DEPTH (by tool importance):
+   - Core technologies (languages, main frameworks): 6-10 modules
+   - Supporting tools (ORMs, state managers, CSS frameworks): 3-5 modules
+   - Utilities (linters, formatters): 2-3 modules
 
-Important: Include all competing frameworks separately with their EXACT names.
-Example: If user selected "Node.js" and "Spring Boot", output BOTH as:
-  { "tool": "Node.js", ... }
-  { "tool": "Spring Boot", ... }
-NOT as "Node.js (Primary)" or "Spring Boot (Secondary)"
+3. MODULE NAMING - be specific and actionable:
+   BAD: "Introduction", "Basics", "Advanced Topics"
+   GOOD: "Event Loop & Async Patterns", "Component Reconciliation & Fiber", "Query Optimization & Indexing"
 
-ARCHITECTURAL GUIDELINES (STRICT):
-1. **Scope by Complexity**:
-   - **Core Tech (e.g., React, Java)**: 8-12 Modules. Go deep (Internals, Patterns, Performance).
-   - **Tools/Libs (e.g., Git, Redux)**: 4-6 Modules. (Setup -> Core Workflow -> Advanced).
-   - **Utilities**: 2-3 Modules.
+4. LEARNING ORDER: Within each tool, modules should flow:
+   Foundations -> Core APIs -> Patterns & Architecture -> Production & Optimization
 
-2. **Logical Flow**:
-   - Start with "Foundations & Mental Models".
-   - Move to "Core APIs & Syntax".
-   - Move to "Architectural Patterns & Best Practices".
-   - End with "Production/Deployment/Optimization".
+5. COMPETING TOOLS: If the stack has alternatives (e.g., PostgreSQL + MongoDB), keep them as separate entries. Do NOT merge or skip either.
 
-3. **Module Naming Standards**:
-   - BAD: "Introduction", "Basics", "Advanced".
-   - GOOD: "Event Loop & Async Patterns", "Component Lifecycle & Reconciliation", "CI/CD Pipelines with GitHub Actions".
----------------------------------------------------------
+6. EVERY tool in the USER STACK must appear in your output. Missing tools will cause a system error.
 
-OUTPUT FORMAT (JSON ONLY):
-Returns a flat list of modules grouped by tool.
-
+OUTPUT FORMAT (strict JSON, no markdown):
 {
   "plan": [
     {
       "category": "Frontend",
       "tool": "React",
       "proposedModules": [
-        "React Internals & Virtual DOM",
-        "Hooks & Functional Patterns",
-        "Advanced State Management Strategies",
-        "Performance Tuning & Re-rendering"
+        "React Mental Model & JSX Compilation",
+        "Component Patterns & Composition",
+        "Hooks Deep Dive & Custom Hooks",
+        "State Management Architecture",
+        "Server Components & Streaming SSR",
+        "Performance Profiling & Optimization",
+        "Testing React Applications",
+        "Production Build & Deployment"
       ]
     }
   ]
-}
-`;
+}`;
 
     try {
-      const response = await callRoadmapLLM(prompt, { 
-        systemPrompt: "You are a meticulous Curriculum Architect. You hate fluff. You prioritize industry-standard skills over textbook theory. Output strict JSON.",
-        model: process.env.DEFAULT_MODEL || "openrouter/free",
-        maxTokens: 8000,
-        temperature: 0.2
+      const response = await callLLMWithFallback(prompt, {
+        systemPrompt: "You are a meticulous Curriculum Architect for a tech learning platform. You hate fluff. You prioritize industry-standard skills over textbook theory. Output strict JSON only.",
+        maxTokens: 4000,
+        temperature: 0.15,
+        groqModel: process.env.GROQ_ARCHITECT_MODEL || "llama-3.3-70b-versatile",
+        _label: 'Architect'
       });
 
       const parsed = parseJSONResponse(response);
-      if (!parsed.plan) throw new Error("Architect response missing 'plan' array.");
-      
-      console.log(`📐 [Architect] Designed ${parsed.plan.length} tool tracks.`);
+      if (!parsed.plan || !Array.isArray(parsed.plan)) {
+        throw new Error("Architect response missing 'plan' array.");
+      }
+
+      console.log(`\u{1F4D0} [Architect] Designed ${parsed.plan.length} tool tracks`);
       return parsed.plan;
 
     } catch (error) {
-      console.error("❌ [Architect] Critical Failure:", error.message);
-      // Fallback: If Architect fails, return empty to prevent crash, allowing retry or partials
+      console.error("\u274C [Architect] Failed:", error.message);
       return [];
     }
   }
 
-  /**
-   * PHASE 2: THE BUILDER
-   * Persona: Specialized Senior Engineer (e.g., "React Expert").
-   * Strategy: Parallel execution with concurrency limits + retry logic for failures.
-   */
+  // -------------------------------------------------
+  // PHASE 2: THE BUILDER
+  // -------------------------------------------------
+
   async runBuilderPhase(blueprintPlan) {
-    console.log(`🔨 [Builder] Instantiating specialized agents for ${blueprintPlan.length} tools...`);
+    console.log(`\u{1F528} [Builder] Processing ${blueprintPlan.length} tools (concurrency: ${this.concurrencyLimit})...`);
 
     const finalSyllabus = [];
-    
-    // We process individually to give maximum context window to each tool.
-    // This prevents "React" concepts bleeding into "Vue" modules.
     const queue = [...blueprintPlan];
     const workers = [];
-    const failedItems = []; // Track failures for retry
+    const failedItems = [];
+    let completedCount = 0;
+    const totalCount = blueprintPlan.length;
 
-    // Simple concurrency controller with retry logic
     const workerProcess = async () => {
       while (queue.length > 0) {
         const item = queue.shift();
-        if (item) {
-          let result = await this.processTool(item);
-          
-          // RETRY LOGIC: If Builder fails, retry once before giving up
-          if (!result) {
-            console.log(`   ⚠️ [Retry] Failed on first attempt for ${item.tool}, retrying...`);
-            await new Promise(r => setTimeout(r, 1000)); // Back-off 1s
-            result = await this.processTool(item);
-            
-            if (!result) {
-              console.error(`   ❌ [Failed] ${item.tool} failed after retry, skipping...`);
-              failedItems.push(item.tool);
-            }
-          }
-          
-          if (result) finalSyllabus.push(result);
+        if (!item) continue;
+
+        let result = await this.processTool(item);
+
+        // Retry once on failure
+        if (!result) {
+          console.log(`   \u26A0\uFE0F [Retry] ${item.tool} - retrying after 8s...`);
+          await new Promise(r => setTimeout(r, 8000));
+          result = await this.processTool(item);
         }
+
+        if (result) {
+          finalSyllabus.push(result);
+        } else {
+          console.error(`   \u274C [Failed] ${item.tool} - skipped after retry`);
+          failedItems.push(item.tool);
+        }
+
+        completedCount++;
+        this.onProgress({
+          phase: 'builder',
+          message: `Built "${item.tool}" syllabus`,
+          current: completedCount,
+          total: totalCount,
+          tool: item.tool
+        });
       }
     };
 
-    // Start workers
     const activeWorkers = Math.min(this.concurrencyLimit, blueprintPlan.length);
     for (let i = 0; i < activeWorkers; i++) {
       workers.push(workerProcess());
     }
 
     await Promise.all(workers);
-    
+
     if (failedItems.length > 0) {
-      console.warn(`⚠️ [Builder] ${failedItems.length} tools failed: ${failedItems.join(', ')}`);
+      console.warn(`\u26A0\uFE0F [Builder] ${failedItems.length} failed: ${failedItems.join(', ')}`);
     }
-    
+
     return finalSyllabus;
   }
 
-  /**
-   * BUILDER AGENT
-   * Generates deep content for a SINGLE tool.
-   * Handles both regular tools and the virtual "Core Fundamentals" tool.
-   * 
-   * NEW: Injects Full Stack Context to enable smart integration point detection
-   */
+  // -------------------------------------------------
+  // BUILDER AGENT - Single Tool
+  // -------------------------------------------------
+
   async processTool(blueprintItem) {
     const { tool, category, proposedModules } = blueprintItem;
-    
-    // Special handling for Fundamentals: Use a different prompt structure
+
+    // Special handling for Fundamentals
     if (tool === 'Core Fundamentals' || category === 'Prerequisites') {
       return await this.processVirtualFundamentalsTool(proposedModules);
     }
-    
-    console.log(`   > 🤖 [Agent: ${tool}] Generating deep content with full stack awareness...`);
 
-    // --- CONTEXT INJECTION: Build Full Stack Awareness ---
+    console.log(`   > \u{1F916} [Agent: ${tool}] Generating deep content...`);
+
     const allTools = Object.values(this.selectedTools).flat();
-    const otherTools = allTools.filter(t => t.toLowerCase() !== tool.toLowerCase());
-    
-    // Create integration hints based on what other tools are selected
     const integrationHints = this.generateIntegrationHints(tool, allTools);
+    const modulesList = proposedModules.map((m, i) => `${i + 1}. ${m}`).join('\n');
+    const currentYear = new Date().getFullYear();
 
-    // Minify input for token efficiency
-    const modulesList = proposedModules.map((m, i) => `${i+1}. ${m}`).join('\n');
+    const prompt = `You are a **Senior ${tool} Engineer & Technical Instructor**.
+The learner is studying a full stack: [${allTools.join(', ')}].
+You are building the detailed syllabus for **"${tool}"** (Category: ${category}).
 
-    const prompt = `
-CONTEXT:
-You are a **Senior ${tool} Specialist** and Technical Instructor.
-The user is learning a FULL STACK: [${allTools.join(', ')}].
-You are designing the detailed syllabus for: **"${tool}"** (Category: ${category}).
-
------ FULL STACK INTEGRATION (CRITICAL) -----
-While teaching "${tool}", you MUST create natural bridges to these other technologies:
+INTEGRATION CONTEXT - While teaching "${tool}", create natural bridges to these co-selected technologies:
 ${integrationHints}
+Do NOT teach other tools in depth, but DO include integration topics (e.g., "Connecting ${tool} to [other tool]").
 
-Do NOT teach the other tools in depth, but DO include topics on INTEGRATION POINTS.
-Examples:
-- If Node.js in stack with PostgreSQL: Include "Connecting to PostgreSQL with Drivers/ORMs"
-- If React in stack with Tailwind: Include "Styling React Components with Tailwind"
-- If Docker in stack with AWS/Kubernetes: Include "Deploying Containers to Production"
-
-INPUT MODULES (The Skeleton):
+INPUT MODULES (the skeleton - you MUST preserve every module):
 ${modulesList}
 
----------------------------------------------------------
-YOUR TASK:
-Fill these modules with "World-Class" learning topics and units.
+TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's Taxonomy:
+1. Concept - "Mental Model: How X works under the hood"
+2. API/Syntax - "Core API: Implementing X"
+3. Pattern - "Pattern: Real-world usage of X"
+4. Pitfall - "Anti-Pattern: Common mistakes with X"
+5. Practice - "Lab: Build a mini-feature using X"
 
-PEDAGOGICAL RULES (BLOOM'S TAXONOMY):
-For each Module, generate a "Topic" containing 5-8 Units. The units must follow this sequence:
-1. **Concept**: "Mental Model: How X works under the hood".
-2. **Syntax/API**: "Core Syntax: Implementing X".
-3. **Application**: "Pattern: Real-world usage of X".
-4. **Pitfall**: "Anti-Pattern: Common mistakes with X".
-5. **Practice**: "Lab: Build a mini-feature using X".
+QUALITY RULES:
+- NO generic titles ("What is X?", "Introduction to X"). Be SPECIFIC.
+- Use ${currentYear} best practices (e.g., React Server Components, not Class components).
+- Final module MUST include a "Capstone Lab" unit.
+- At least ONE module must include an integration unit connecting to another tool in the stack.
+- Every module from the INPUT list MUST appear in your output. Do NOT drop or merge modules.
 
-QUALITY CHECKS:
-- **No Fluff**: Avoid generic titles like "What is X?". Use "The Role of X in System Design".
-- **Modern Standards**: If teaching React, teach Hooks/Server Components (not Classes). If Java, teach Modern Java (17+).
-- **Projects**: For the final module of any Core Tech, include a "Capstone Unit".
-- **Integration**: At least ONE module should include an integration unit connecting to another tool in the stack.
-
-JSON STRUCTURE:
-The output must match the schema EXACTLY.
----------------------------------------------------------
-    
-OUTPUT FORMAT:
+OUTPUT (strict JSON, no markdown):
 {
   "tool": "${tool}",
   "category": "${category}",
   "modules": [
     {
-      "moduleTitle": "${proposedModules[0] || 'Module Name'}",
+      "moduleTitle": "Module Name Here",
       "topics": [
         {
-          "topicTitle": "${proposedModules[0] || 'Topic Name'}", 
+          "topicTitle": "Topic Name Here",
           "units": [
-            { "title": "Mental Model: Understanding the Virtual DOM", "type": "concept" },
-            { "title": "Deep Dive: Reconciliation Algorithm", "type": "concept" },
-            { "title": "Pattern: Optimizing List Rendering", "type": "practice" },
-            { "title": "Lab: Build a High-Performance Grid", "type": "practice" }
+            { "title": "Mental Model: How X Works", "type": "concept" },
+            { "title": "Core API: Implementing X", "type": "concept" },
+            { "title": "Pattern: Real-World X Usage", "type": "practice" },
+            { "title": "Anti-Pattern: Common X Mistakes", "type": "concept" },
+            { "title": "Lab: Build X Feature", "type": "practice" }
           ]
         }
       ]
     }
   ]
-}
-`;
+}`;
 
     try {
-      const response = await callRoadmapLLM(prompt, {
-        systemPrompt: `You are a specialized instructor for ${tool}. You provide rigorous, production-ready curriculum.`,
-        model: process.env.DEFAULT_MODEL || "openrouter/fast", // Use a high-quality model (GPT-4o or Claude 3.5 Sonnet recommended)
-        maxTokens: 10000,
-        temperature: 0.3
+      const response = await callLLMWithFallback(prompt, {
+        systemPrompt: `You are a specialized ${tool} instructor. Generate rigorous, production-ready curriculum content. Output strict JSON only.`,
+        maxTokens: 5000,
+        temperature: 0.25,
+        groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+        _label: `Builder:${tool}`
       });
 
       const parsed = parseJSONResponse(response);
-      
-      // Validation: Ensure the LLM returned the tool we asked for
-      if (!parsed.tool) parsed.tool = tool; 
-      if (!parsed.category) parsed.category = category;
-      
-      return parsed;
+      const validation = validateToolOutput(parsed, tool, category);
+
+      if (!validation.valid) {
+        console.warn(`   \u26A0\uFE0F [Validation: ${tool}] Issues: ${validation.errors.join('; ')}`);
+      }
+
+      return validation.data;
 
     } catch (error) {
-      console.error(`   ❌ [Agent: ${tool}] Failed to generate syllabus.`, error.message);
+      console.error(`   \u274C [Agent: ${tool}] Failed:`, error.message);
       return null;
     }
   }
 
-  /**
-   * Process Virtual Fundamentals Tool
-   * Generates high-quality fundamental concepts using the same Builder pattern
-   */
+  // -------------------------------------------------
+  // FUNDAMENTALS BUILDER
+  // -------------------------------------------------
+
   async processVirtualFundamentalsTool(fundamentalConcepts) {
-    console.log(`   > 🤖 [Fundamentals] Generating core concepts...`);
+    console.log(`   > \u{1F916} [Fundamentals] Generating core concepts...`);
 
-    const conceptsList = fundamentalConcepts.map((c, i) => `${i+1}. ${c}`).join('\n');
+    const conceptsList = fundamentalConcepts.map((c, i) => `${i + 1}. ${c}`).join('\n');
 
-    const prompt = `
-CONTEXT:
-You are a **Lead Instructor for Core Concepts**.
-You are designing the detailed learning path for fundamental concepts required before specialization.
+    const prompt = `You are a **Lead Instructor for Core Computer Science Concepts**.
 
-INPUT CONCEPTS:
+TASK: Design a detailed learning path for these fundamental concepts:
 ${conceptsList}
 
----------------------------------------------------------
-YOUR TASK:
-For each concept, generate 3-4 "Topics" with 4-6 "Units" each.
-These fundamentals will unlock ALL specialized tools (React, Go, Kubernetes, etc.).
+For EACH concept, generate a Module with 1-2 Topics, each containing 4-6 Units.
+These fundamentals serve as prerequisites before the learner specializes in specific tools.
 
-QUALITY STANDARDS:
-- **Deep yet Accessible**: Explain complex ideas simply without sacrificing rigor.
-- **Universal Application**: Show how each fundamental applies to multiple domains.
-- **Lab-Based**: Include hands-on practice units.
+QUALITY:
+- Deep yet Accessible: Explain complex ideas without sacrificing rigor.
+- Universal: Show how each concept applies across domains.
+- Hands-On: Include practice/lab units.
 
-JSON OUTPUT:
+OUTPUT (strict JSON):
 {
   "tool": "Core Fundamentals",
   "category": "Prerequisites",
   "modules": [
     {
-      "moduleTitle": "Concept Name",
+      "moduleTitle": "Data Structures & Algorithms",
       "topics": [
         {
-          "topicTitle": "Topic Name",
+          "topicTitle": "Arrays, Maps & Time Complexity",
           "units": [
-            { "title": "Unit 1", "type": "concept" },
-            { "title": "Unit 2", "type": "practice" }
+            { "title": "Mental Model: How Arrays Work in Memory", "type": "concept" },
+            { "title": "Core Patterns: Two Pointers & Sliding Window", "type": "concept" },
+            { "title": "Lab: Implement a LRU Cache", "type": "practice" }
           ]
         }
       ]
     }
   ]
-}
-`;
+}`;
 
     try {
-      const response = await callRoadmapLLM(prompt, {
-        systemPrompt: "You are a world-class instructor for computer science fundamentals. Generate rigorous, practical learning paths.",
-        model: process.env.DEFAULT_MODEL || "openrouter/free",
-        maxTokens: 10000,
-        temperature: 0.3
+      const response = await callLLMWithFallback(prompt, {
+        systemPrompt: "You are a world-class instructor for computer science fundamentals. Generate rigorous, practical learning paths. Output strict JSON only.",
+        maxTokens: 5000,
+        temperature: 0.2,
+        groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+        _label: 'Builder:Fundamentals'
       });
 
       const parsed = parseJSONResponse(response);
       return parsed;
 
     } catch (error) {
-      console.error(`   ❌ [Fundamentals] Failed to generate.`, error.message);
+      console.error(`   \u274C [Fundamentals] Failed:`, error.message);
       return null;
     }
   }
 
-  /**
-   * Helper: Generate Integration Hints
-   * Creates bullet points of which tools to bridge to based on the full stack
-   */
+  // -------------------------------------------------
+  // DYNAMIC INTEGRATION HINTS (replaces hardcoded map)
+  // -------------------------------------------------
+
   generateIntegrationHints(currentTool, allTools) {
     const hints = [];
     const toolLower = currentTool.toLowerCase();
 
-    // Smart pairing logic
-    const pairings = {
-      'node.js': ['postgres', 'mongodb', 'redis', 'react', 'typescript'],
-      'react': ['tailwind', 'css', 'typescript', 'webpack', 'vite'],
-      'python': ['django', 'flask', 'postgres', 'docker'],
-      'docker': ['kubernetes', 'aws', 'gcp', 'azure', 'jenkins'],
-      'postgres': ['node.js', 'python', 'java', 'prisma', 'sequelize'],
-      'typescript': ['node.js', 'react', 'express', 'nest.js'],
-      'kubernetes': ['docker', 'helm', 'aws', 'gcp'],
-      'react': ['tailwind', 'next.js', 'typescript', 'jest']
-    };
+    // Category-aware pairing: tools in the same stack are natural integration points
+    const toolCategories = {};
+    Object.entries(this.selectedTools).forEach(([category, tools]) => {
+      tools.forEach(t => { toolCategories[t.toLowerCase()] = category; });
+    });
 
-    const relatedTools = pairings[toolLower] || [];
-    
+    const currentCategory = toolCategories[toolLower] || '';
+
     allTools.forEach(tool => {
-      const toolNameLower = tool.toLowerCase();
-      if (toolNameLower !== toolLower && relatedTools.some(t => toolNameLower.includes(t) || t.includes(toolNameLower))) {
-        hints.push(`- **${tool}** in the stack: Create integration topic(s) showing how ${currentTool} connects to ${tool}.`);
+      const otherLower = tool.toLowerCase();
+      if (otherLower === toolLower) return;
+
+      const otherCategory = toolCategories[otherLower] || '';
+
+      // Cross-category integrations are always relevant
+      if (otherCategory !== currentCategory && otherCategory !== 'Prerequisites') {
+        hints.push(`- **${tool}** (${otherCategory}): Show how ${currentTool} connects to ${tool} in a real project.`);
       }
     });
 
-    // If no specific pairings found, create generic integration guidance
-    if (hints.length === 0) {
-      const otherTools = allTools.filter(t => t.toLowerCase() !== toolLower);
-      if (otherTools.length > 0) {
-        hints.push(`- Other tools in stack: ${otherTools.join(', ')} - Consider where ${currentTool} integrates with these technologies.`);
+    // If same-category tools exist (e.g., React + Next.js both in Frontend), hint at complementary usage
+    allTools.forEach(tool => {
+      const otherLower = tool.toLowerCase();
+      if (otherLower === toolLower) return;
+      const otherCategory = toolCategories[otherLower] || '';
+      if (otherCategory === currentCategory && currentCategory !== 'Prerequisites') {
+        hints.push(`- **${tool}** (same category): Show how ${currentTool} and ${tool} complement each other.`);
       }
+    });
+
+    if (hints.length === 0) {
+      return '- Focus on core mastery - limited integration points with other tools.';
     }
 
-    return hints.length > 0 ? hints.join('\n') : '- No other tools in the stack, focus on core mastery.';
+    return hints.slice(0, 6).join('\n'); // Cap at 6 hints to control prompt size
   }
 
-  /**
-   * PHASE 3: THE INTEGRATION MANAGER
-   * After all tools are developed individually, scan for missing "glue" topics
-   * and generate an "Integration & Deployment" domain if needed.
-   */
-  async runIntegrationPhase(completedSyllabus) {
-    console.log(`🔗 [Integration Manager] Analyzing stack for missing connection points...`);
+  // -------------------------------------------------
+  // PHASE 3: INTEGRATION MANAGER
+  // -------------------------------------------------
 
-    const allTools = Object.values(this.selectedTools).flat();
-    
-    // Only run integration phase if we have 3+ tools (need to integrate multiple pieces)
+  async runIntegrationPhase(completedSyllabus) {
+    console.log(`\u{1F517} [Integration Manager] Scanning for cross-tool gaps...`);
+
+    const allTools = Object.values(this.selectedTools).flat()
+      .filter(t => t !== 'Core Fundamentals');
+
     if (allTools.length < 3) {
-      console.log(`   ℹ️ [Integration] Stack has < 3 tools, skipping integration phase`);
+      console.log(`   \u2139\uFE0F [Integration] < 3 tools, skipping`);
       return null;
     }
 
-    const toolsList = allTools.join(', ');
+    // Summarize what's already covered to avoid duplication
+    const existingTopics = completedSyllabus
+      .map(s => `${s.tool}: ${(s.modules || []).map(m => m.moduleTitle).join(', ')}`)
+      .join('\n');
 
-    const prompt = `
-Analyze this full-stack configuration: [${toolsList}].
+    const prompt = `Analyze this full-stack for a "${this.careerName}" role: [${allTools.join(', ')}].
 
-Your task is to identify if there is a CRITICAL "Integration" or "Deployment" topic that would be missing from individual tool mastery.
+EXISTING COVERAGE (already generated per-tool):
+${existingTopics}
 
-GUIDELINES:
-- If the stack is a web app (Frontend + Backend + Database): Check if there's a "Full Stack Integration" topic covering end-to-end flow.
-- If the stack includes DevOps/Infrastructure (Docker, K8s, CI/CD): Check if there's an "Infrastructure & Deployment Pipeline" topic.
-- If the stack spans data (Python, PostgreSQL, Docker): Check if there's a "Data Pipeline & Containerization" topic.
+TASK: Determine if a CRITICAL cross-tool integration domain is MISSING.
 
-RETURN JSON:
+CHECK FOR:
+- End-to-end request flow (Frontend -> API -> Database -> Response)
+- Deployment pipeline (Build -> Container -> CI/CD -> Cloud)
+- Data flow (Ingestion -> Processing -> Storage -> Serving)
+
+RULES:
+- If the per-tool modules already cover integration well (check EXISTING COVERAGE), return {"needed": false}.
+- Only generate content that is NOT already covered.
+- Each module should have 1 topic with 4-6 units.
+
+OUTPUT (strict JSON):
 {
-  "needed": true or false,
+  "needed": true,
   "reason": "Brief explanation",
   "domain": {
     "category": "Integration & Deployment",
     "tool": "System Integration",
-    "proposedName": "Full Stack Integration & Deployment",
     "modules": [
       {
-        "moduleTitle": "Module name (e.g., 'End-to-End Request Flow')",
+        "moduleTitle": "End-to-End Request Flow",
         "topics": [
           {
-            "topicTitle": "Topic name",
+            "topicTitle": "Full Stack Data Flow",
             "units": [
-              { "title": "Unit title", "type": "concept" },
-              { "title": "Lab: Build integrated feature", "type": "practice" }
+              { "title": "Concept: Request Lifecycle from Browser to DB", "type": "concept" },
+              { "title": "Lab: Build a Complete Feature End-to-End", "type": "practice" }
             ]
           }
         ]
       }
     ]
   }
-}
-`;
+}`;
 
     try {
-      const response = await callRoadmapLLM(prompt, {
-        systemPrompt: "You are a systems architect. Identify missing integration points in full-stack architectures. Output strict JSON.",
-        model: process.env.DEFAULT_MODEL || "openrouter/free",
-        maxTokens: 5000,
-        temperature: 0.2
+      const response = await callLLMWithFallback(prompt, {
+        systemPrompt: "You are a systems architect. Identify missing integration points. Output strict JSON only.",
+        maxTokens: 3000,
+        temperature: 0.15,
+        groqModel: process.env.GROQ_INTEGRATION_MODEL || "llama-3.3-70b-versatile",
+        _label: 'Integration'
       });
 
       const parsed = parseJSONResponse(response);
-      
+
       if (parsed.needed && parsed.domain) {
-        console.log(`✅ [Integration] Generated "${parsed.domain.proposedName}" domain`);
+        console.log(`\u2705 [Integration] Added cross-tool integration domain`);
         return parsed.domain;
       }
-      
-      console.log(`   ℹ️ [Integration] No additional integration domain needed`);
+
+      console.log(`   \u2139\uFE0F [Integration] Not needed - existing coverage is sufficient`);
       return null;
 
     } catch (error) {
-      console.error(`⚠️ [Integration Manager] Failed to analyze.`, error.message);
+      console.error(`\u26A0\uFE0F [Integration] Failed:`, error.message);
       return null;
     }
   }
