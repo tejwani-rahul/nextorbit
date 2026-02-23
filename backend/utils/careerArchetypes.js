@@ -128,8 +128,11 @@ ARCHETYPE-SPECIFIC RULES (Engineering / Implementation Career):
   The practitioner cares about exact versions for compatibility.
 - WARNING: Do NOT list generic productivity tools (Slack, Zoom, Notion) as core tech.
   These are not differentiating skills for this career type.
-- STACK DIFFERENTIATION: The 3 stacks must represent genuinely different tech ecosystems
-  (e.g., TypeScript/Node vs Java/Spring vs Python/Django), not just minor variations.`,
+- STACK DIFFERENTIATION: The 3 stacks should represent TECH ECOSYSTEM divisions:
+  Good: "Node.js/TypeScript Ecosystem", "Java/Spring Ecosystem", "Python/Django Ecosystem"
+  Good: "Frontend-Focused (React/Next.js)", "Full Stack (Node + React)", "Backend-Heavy (Go/gRPC)"
+  Bad: "Enterprise", "Startup", "Cutting-Edge" (too generic for engineering roles)
+  Name stacks based on the PRIMARY TECHNOLOGY STACK, not the company type.`,
 
     validatorRules: `
 ARCHETYPE CONTEXT (Engineering / Implementation):
@@ -156,7 +159,12 @@ ARCHETYPE-SPECIFIC RULES (Data / Research / AI-ML Career):
 - For AI Engineering: Include LLM frameworks (LangChain, LlamaIndex), vector stores, prompt tools.
 - For Data Science: Include statistical analysis, visualization, notebook environments.
 - WARNING: Do NOT include web development frameworks (React, Vue, Next.js) unless the career
-  explicitly requires frontend work. Keep the focus on data and models.`,
+  explicitly requires frontend work. Keep the focus on data and models.
+- STACK DIFFERENTIATION: The 3 stacks should represent WORKFLOW/CONTEXT divisions:
+  Good: "Research/Academic (experiments, papers)", "Production ML (training pipelines, serving)", "Analytics/BI (reporting, insights)"
+  Good: "Deep Learning Focus", "Classical ML Focus", "MLOps/Platform Focus"
+  Bad: "Enterprise", "Startup", "Cutting-Edge" (data careers differ by workflow, not company size)
+  Name stacks based on the TYPE OF WORK being done, not the company type.`,
 
     validatorRules: `
 ARCHETYPE CONTEXT (Data / Research / AI-ML):
@@ -189,7 +197,12 @@ ARCHETYPE-SPECIFIC RULES (Product / Strategy / Management Career):
   A Product Manager does not need Docker, Kubernetes, or CI/CD pipelines in their skill tree.
   Focus on tools that help them DECIDE, MEASURE, and COMMUNICATE — not tools that help them BUILD.
 - WARNING: Do NOT include generic AI content generators (Jasper, Writer) for PM roles.
-  PM-appropriate AI tools are: prototyping (v0, Galileo), evaluation (Braintrust), analytics AI.`,
+  PM-appropriate AI tools are: prototyping (v0, Galileo), evaluation (Braintrust), analytics AI.
+- STACK DIFFERENTIATION: The 3 stacks should represent SCOPE/CONTEXT divisions:
+  Good: "B2B Enterprise PM (enterprise sales, compliance)", "B2C Consumer PM (growth, engagement)", "Technical PM (APIs, platforms)"
+  Good: "Early-Stage PM (0→1, discovery)", "Growth PM (scale, optimization)", "Platform PM (infra, tooling)"
+  Bad: "Enterprise", "Startup", "Cutting-Edge" (PM roles differ by product type and scope, not tech choices)
+  Name stacks based on PRODUCT CONTEXT and SCOPE, not technology or company size.`,
 
     validatorRules: `
 ARCHETYPE CONTEXT (Product / Strategy / Management):
@@ -218,7 +231,12 @@ ARCHETYPE-SPECIFIC RULES (Infrastructure / Platform / DevOps Career):
 - WARNING: Do NOT include frontend frameworks (React, Vue, Angular). 
   DevOps engineers don't build UIs. Keep focus on infrastructure and delivery.
 - For DevOps vs SRE distinction: DevOps = CI/CD, IaC, containers (DELIVERY layer).
-  SRE = SLIs/SLOs, error budgets, chaos engineering, incident response (RELIABILITY layer).`,
+  SRE = SLIs/SLOs, error budgets, chaos engineering, incident response (RELIABILITY layer).
+- STACK DIFFERENTIATION: The 3 stacks should represent SCALE/ENVIRONMENT divisions:
+  Good: "Startup/Fast-Moving (managed services, speed)", "Enterprise/Regulated (compliance, governance)", "Multi-Cloud/Global-Scale (HA, disaster recovery)"
+  Good: "AWS-Native", "Multi-Cloud (AWS+GCP+Azure)", "Kubernetes-Everywhere (cloud-agnostic)"
+  For infra roles, company size/constraints DOES matter, so Enterprise/Startup divisions are appropriate.
+  Name stacks based on SCALE REQUIREMENTS or CLOUD STRATEGY.`,
 
     validatorRules: `
 ARCHETYPE CONTEXT (Infrastructure / Platform / DevOps):
@@ -243,7 +261,12 @@ ARCHETYPE-SPECIFIC RULES (Security / Compliance Career):
   "Cloud Security", "Network Security".
 - TOOL VERSIONING: Important for security tools (specific CVE databases, scanner versions).
 - WARNING: Do NOT include general-purpose web frameworks or databases unless security-specific
-  (e.g., "SQLMap" for database security testing is fine, "PostgreSQL 16" as a general DB is not).`,
+  (e.g., "SQLMap" for database security testing is fine, "PostgreSQL 16" as a general DB is not).
+- STACK DIFFERENTIATION: The 3 stacks should represent SPECIALIZATION divisions:
+  Good: "Offensive Security (pentesting, red team)", "Defensive Security (SOC, blue team)", "Compliance & Governance (audits, frameworks)"
+  Good: "AppSec Focus", "Cloud Security Focus", "Network Security Focus"
+  Bad: "Enterprise", "Startup", "Cutting-Edge" (security careers differ by specialization, not company size)
+  Name stacks based on SECURITY DOMAIN specialization.`,
 
     validatorRules: `
 ARCHETYPE CONTEXT (Security / Compliance):
