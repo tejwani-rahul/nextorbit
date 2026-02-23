@@ -121,16 +121,23 @@ QUALITY STANDARDS:
      (e.g., Objective-C + Swift, Java + Kotlin) in the Core Languages domain.
 
 4. RECOMMENDED STACKS — exactly 3 coherent tool selections representing real-world job profiles.
-   Each archetype should represent a DISTINCT approach to this career that real companies use.
-   YOU choose the archetype names and descriptions based on how this career is actually practiced.
-   Think: "What are 3 meaningfully different ways someone does this job in the real world?"
+   CRITICAL: Do NOT use generic labels like "Enterprise/Startup/Cutting-Edge" for every career.
+   Instead, think deeply about how THIS SPECIFIC CAREER is actually practiced differently:
+   - What are the 3 most meaningful DIVISIONS in how people do this job in the real world?
+   - What different contexts, goals, or constraints create genuinely different workflows?
    - Each stack: 7-12 tools. EVERY tool in a stack MUST exist in one of the domains.
    - Stacks must be internally coherent — don't mix incompatible tools/ecosystems.
-   - The 3 stacks should cover different trade-offs (speed vs scale, open-source vs managed, etc.)
-   - The 3 stacks should represent meaningfully different ENVIRONMENTS, not just different tool choices:
-     e.g., Enterprise/Legacy (stable, battle-tested), Modern Startup (fast iteration, managed services),
-     Cutting-Edge/Open-Source (self-hosted, bleeding-edge). This ensures the roadmap serves ALL practitioners
-     — from someone at a Fortune 500 bank to someone at a YC startup — within ONE configuration.
+   - The 3 stacks should represent MEANINGFULLY DIFFERENT approaches that reflect real job profiles.
+   
+   Examples of good stack differentiations by career type:
+   • Engineering roles: Tech ecosystem differences (Node.js/React vs Java/Spring vs Python/Django)
+   • Data Science: Context differences (Research/Academic vs Production/Engineering vs Business Analytics)
+   • Product Manager: Scope differences (B2B Enterprise vs B2C Consumer vs Technical/Platform PM)
+   • DevOps: Scale differences (Startup/Fast-Moving vs Enterprise/Regulated vs Multi-Cloud/Global)
+   • ML Engineer: Focus differences (Training Pipeline vs Inference/Serving vs MLOps/Platform)
+   
+   The archetype rules in your system prompt will guide you further on what divisions make sense.
+   Use stack names that are DESCRIPTIVE and SPECIFIC to how this career is practiced.
 
 5. CAREER DIFFERENTIATION — if this career overlaps with a well-known sibling role, SHARPEN the distinction.
    The goal is that two overlapping configurations should share < 40% of their domains.
@@ -313,18 +320,18 @@ Generate the skill-tree configuration JSON with this structure:
   },
   "recommendedStacks": [
     {
-      "name": "Enterprise / Legacy (career-appropriate)",
-      "description": "Who this stack is for — Fortune 500, regulated industries, battle-tested tools.",
+      "name": "YOUR CHOICE — name it based on how THIS career is ACTUALLY practiced differently",
+      "description": "WHO uses this approach and WHY — be specific about company type, team context, goals, or constraints that define this division. Examples: 'B2B SaaS PMs at Series A-C startups', 'ML Engineers focused on real-time inference at scale', 'Full Stack devs in TypeScript/React ecosystems'",
       "tools": ["Tool A", "Tool E", "Tool G"]
     },
     {
-      "name": "Modern Startup (career-appropriate)",
-      "description": "Who this is for — fast iteration, managed services, cloud-native.",
+      "name": "YOUR CHOICE — a meaningfully DIFFERENT approach from stack 1",
+      "description": "WHO and WHY for this second approach. What makes their workflow/priorities/constraints different?",
       "tools": ["Tool B", "Tool F"]
     },
     {
-      "name": "Cutting-Edge / Specialized (career-appropriate)",
-      "description": "Who this is for — self-hosted, bleeding-edge, or niche-specific.",
+      "name": "YOUR CHOICE — a third DISTINCT approach",
+      "description": "WHO and WHY for this third approach. Cover a dimension NOT addressed by stacks 1 and 2.",
       "tools": ["Tool C", "Tool H"]
     }
   ],
