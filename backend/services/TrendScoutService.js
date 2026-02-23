@@ -9,10 +9,12 @@
  * - 5 targeted search queries per career (roadmap, hiring, deprecated, enterprise/startup, emerging)
  * - 4-tier source quality scoring (Official > Industry > General > Spam)
  * - Fire-and-forget DB logging to TrendScoutResponse model
+ * - Structured signal extraction to reduce LLM cognitive load
  */
 
 const { tavily } = require("@tavily/core");
 const TrendScoutResponse = require('../models/TrendScoutResponse');
+const { callRoadmapLLMGroq, parseJSONResponse } = require('./roadmapLLMService');
 
 // ────────────────────────────────────────
 // IN-MEMORY CACHE (Redis-ready interface)
@@ -289,6 +291,67 @@ exports.getCareerTrends = async (careerName) => {
     }).catch(() => {});
 
     return ""; // Fail gracefully — LLM will use its own knowledge
+  }
+};
+
+/**
+ * SIGNAL EXTRACTOR — Pre-process raw trends into structured directives
+ * 
+ * Reduces LLM cognitive load by converting unstructured market data into
+ * explicit instructions (rising/declining tools, versions, role boundaries).
+ * 
+ * @param {string} careerName - Career being analyzed
+ * @param {string} rawTrendContext - Raw markdown report from getCareerTrends()
+ * @returns {Promise<object>} - Structured signals for LLM prompt injection
+ */
+exports.extractTrendSignals = async (careerName, rawTrendContext) => {
+  if (!rawTrendContext || rawTrendContext.trim() === '') {
+    console.log(`⚡ [SignalExtractor] No trend data to extract for "${careerName}"`);
+    return null;
+  }
+
+  try {
+    console.log(`🔍 [SignalExtractor] Extracting structured signals for "${careerName}"...`);
+
+    const extractionPrompt = `From this market intelligence about "${careerName}", extract structured signals.
+
+RAW DATA:
+${rawTrendContext}
+
+Return JSON only:
+{
+  "risingTools": [{"name": "tool", "version": "x.x if mentioned", "evidence": "quote or paraphrase"}],
+  "decliningTools": [{"name": "tool", "reason": "why declining"}],
+  "roleDistinctions": ["This role is NOT: X", "Commonly confused with Y but differs by Z"],
+  "enterpriseContext": ["tool/practice common in large orgs"],
+  "startupContext": ["tool/practice common in startups"],
+  "versionSignals": [{"tool": "name", "version": "mentioned version"}]
+}
+
+RULES:
+- Only extract tools/technologies explicitly mentioned in the data
+- risingTools: mentioned as trending, growing, recommended, modern, or in high demand
+- decliningTools: described as legacy, deprecated, outdated, or losing popularity
+- roleDistinctions: boundaries between this career and similar roles
+- versionSignals: specific versions mentioned (e.g., "React 18", "Node 20")
+- If a category has no data, return empty array []`;
+
+    const raw = await callRoadmapLLMGroq(extractionPrompt, {
+      model: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+      temperature: 0.1,
+      maxTokens: 1500,
+      systemPrompt: 'You are a precise data extraction system. Output strict JSON only, no markdown or explanations.'
+    });
+
+    const signals = parseJSONResponse(raw);
+
+    console.log(`✅ [SignalExtractor] Extracted: ${signals.risingTools?.length || 0} rising, ${signals.decliningTools?.length || 0} declining, ${signals.roleDistinctions?.length || 0} distinctions`);
+
+    return signals;
+
+  } catch (error) {
+    console.error(`❌ [SignalExtractor] Extraction failed: ${error.message}`);
+    return null; // Fail gracefully — generator can work without signals
   }
 };
 
