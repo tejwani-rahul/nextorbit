@@ -3,7 +3,7 @@ const { callRoadmapLLMGroq, parseJSONResponse } = require('../../services/roadma
 const { generateSearchTags, isWordBoundaryMatch } = require('../../utils/stringSimilarity');
 const { semanticCareerSearch, getCareerByName } = require('../../services/semanticSearchService');
 const { generateEmbedding } = require('../../utils/embeddingService');
-const { getCareerTrends } = require('../../services/TrendScoutService');
+const { getCareerTrends, extractTrendSignals } = require('../../services/TrendScoutService');
 const { detectArchetype, ARCHETYPE_RULES } = require('../../utils/careerArchetypes');
 const {
   generatorOutputSchema,
@@ -97,7 +97,7 @@ QUALITY STANDARDS:
      If you can only think of 1-2 tools for a category, merge them into the closest existing domain instead.
    - Each domain MUST include the market leader AND at least one quality alternative.
    - Domain names must be SEMANTICALLY ACCURATE to their contents.
-     If a domain lists specific model versions (GPT-4o, Claude-3.5), name it "Foundation Models", not "LLM Providers".
+     If a domain lists specific model versions (GPT, Claude), name it "Foundation Models", not "LLM Providers".
      If a domain lists runtimes, name it "Runtimes", not "Languages".
    - ALWAYS include a "Languages" or "Core Languages" domain listing the programming/scripting languages used in this career.
      Even non-engineering careers should list languages they interact with (e.g., SQL for Data Analysts, Python for ML Engineers).
@@ -221,7 +221,7 @@ COMMON PITFALLS YOU MUST AVOID:
     • "SOAP/XML Integration" → outdated. Prefer "API Gateway Patterns" or "Event-Driven Architecture".
     • If a fundamental sounds like it belongs in a 2018 job posting, replace it with the modern equivalent.
 16. DOMAIN NAME ACCURACY. Domain names must precisely describe their contents.
-    • A domain listing specific models (GPT-4o, Claude-3.5) should be "Foundation Models", not "LLM Providers".
+    • A domain listing specific models (GPT, Claude) should be "Foundation Models", not "LLM Providers".
     • A domain listing JS runtimes (Node.js, Bun, Deno) should be "Runtimes" or "Backend Runtimes", not "Languages".
     Rename any semantically mismatched domain.
 
@@ -246,14 +246,58 @@ function buildValidatorSystemPrompt(archetype) {
 // PASS 1: GENERATOR — Creative generation
 // ───────────────────────────────────────────────────────
 
-async function runGeneratorPass(careerName, liveTrends, archetype) {
+async function runGeneratorPass(careerName, liveTrends, trendSignals, archetype) {
   const archetypeLabel = ARCHETYPE_RULES[archetype]?.label || 'Engineering / Implementation';
+  
+  // Build structured market intelligence section
+  let marketIntelligence = '';
+  if (trendSignals) {
+    marketIntelligence = `--- VERIFIED MARKET SIGNALS (extracted from live sources) ---
+
+RISING TOOLS YOU MUST INCLUDE:
+${trendSignals.risingTools?.length > 0 
+  ? trendSignals.risingTools.map(t => `  • ${t.name}${t.version ? ' ' + t.version : ''} — ${t.evidence}`).join('\n')
+  : '  (No rising tools identified)'}
+
+DECLINING TOOLS YOU MUST NOT INCLUDE:
+${trendSignals.decliningTools?.length > 0
+  ? trendSignals.decliningTools.map(t => `  • ${t.name} — ${t.reason}`).join('\n')
+  : '  (No declining tools identified)'}
+
+ROLE BOUNDARIES (what this career is NOT):
+${trendSignals.roleDistinctions?.length > 0
+  ? trendSignals.roleDistinctions.map(d => `  • ${d}`).join('\n')
+  : '  (No explicit distinctions found)'}
+
+ENTERPRISE CONTEXT:
+${trendSignals.enterpriseContext?.length > 0
+  ? trendSignals.enterpriseContext.map(c => `  • ${c}`).join('\n')
+  : '  (No enterprise-specific signals)'}
+
+STARTUP CONTEXT:
+${trendSignals.startupContext?.length > 0
+  ? trendSignals.startupContext.map(c => `  • ${c}`).join('\n')
+  : '  (No startup-specific signals)'}
+
+VERSION REQUIREMENTS:
+${trendSignals.versionSignals?.length > 0
+  ? trendSignals.versionSignals.map(v => `  • Use ${v.tool} ${v.version}`).join('\n')
+  : '  (No specific versions mentioned)'}
+
+--- END MARKET SIGNALS ---`;
+  } else if (liveTrends) {
+    // Fallback: use raw trends if extraction failed
+    marketIntelligence = `--- REAL-TIME MARKET INTELLIGENCE (USE THIS DATA) ---\n${liveTrends}\n--- END MARKET DATA ---`;
+  } else {
+    marketIntelligence = '(No live market data available — use your training knowledge.)';
+  }
+
   const userPrompt = `Analyze the career path: "${careerName}"
 Career Archetype: ${archetype} (${archetypeLabel})
 
 IMPORTANT: If the career name has spelling errors, correct them (e.g., "Data Sciecne" → "Data Science", "Devops" → "DevOps Engineer", "ml engneer" → "ML Engineer").
 
-${liveTrends ? `--- REAL-TIME MARKET INTELLIGENCE (USE THIS DATA) ---\n${liveTrends}\n--- END MARKET DATA ---` : '(No live market data available — use your training knowledge.)'}
+${marketIntelligence}
 
 This career has been classified as archetype "${archetype}". Use the archetype-specific rules in your system prompt to guide domain selection, fundamental style, and tool choices.
 Do NOT force domains from a different archetype onto this career (e.g., no web frameworks for DATA_RESEARCH, no infrastructure tools for PRODUCT_STRATEGY).
@@ -296,7 +340,7 @@ Generate the skill-tree configuration JSON with this structure:
   
   const rawResponse = await callRoadmapLLMGroq(userPrompt, {
     systemPrompt: buildGeneratorSystemPrompt(archetype),
-    model: process.env.CAREER_CONFIG_MODEL || 'moonshotai/kimi-k2-instruct-0905',
+    model: process.env.DEFAULT_GROQ_MODEL || process.env.CAREER_CONFIG_MODEL,
     temperature: 0.4,  // Slightly creative for diverse domain generation
     maxTokens: 6000
   });
@@ -408,7 +452,7 @@ Return the COMPLETE corrected configuration as JSON:
   
   const rawResponse = await callRoadmapLLMGroq(userPrompt, {
     systemPrompt: buildValidatorSystemPrompt(archetype),
-    model: process.env.CAREER_CONFIG_MODEL || 'moonshotai/kimi-k2-instruct-0905',
+    model: process.env.DEFAULT_GROQ_MODEL || process.env.CAREER_CONFIG_MODEL ,
     temperature: 0.2,  // Low temp for analytical precision
     maxTokens: 8000    // Needs more tokens — returning full config + enrichment
   });
@@ -870,7 +914,7 @@ exports.analyzeCareer = async (req, res) => {
     console.log(`🎯 [Archetype] Detected: ${archetype} (${archetypeResult.label}) [confidence: ${archetypeResult.confidence}]`);
 
     // ── Step 1: TrendScout (market intelligence) ──
-    console.log(`🔭 [Step 1/5] Fetching market intelligence...`);
+    console.log(`🔭 [Step 1/6] Fetching market intelligence...`);
     const liveTrends = await getCareerTrends(careerName);
 
     // Re-check archetype with trend context if initial confidence was low
@@ -883,9 +927,16 @@ exports.analyzeCareer = async (req, res) => {
       }
     }
 
-    // ── Step 2: Pass 1 — Generator (with archetype-specific prompt) ──
-    console.log(`⚡ [Step 2/5] Running Generator pass...`);
-    const generatorOutput = await runGeneratorPass(careerName, liveTrends, finalArchetype);
+    // ── Step 2: Extract structured signals from raw trends ──
+    let trendSignals = null;
+    if (liveTrends) {
+      console.log(`🔍 [Step 2/6] Extracting structured signals...`);
+      trendSignals = await extractTrendSignals(careerName, liveTrends);
+    }
+
+    // ── Step 3: Pass 1 — Generator (with archetype-specific prompt) ──
+    console.log(`⚡ [Step 3/6] Running Generator pass...`);
+    const generatorOutput = await runGeneratorPass(careerName, liveTrends, trendSignals, finalArchetype);
 
     if (!generatorOutput.canonicalName || !generatorOutput.domains) {
       throw new Error('Pass 1 (Generator) returned invalid structure — missing canonicalName or domains');
@@ -893,8 +944,8 @@ exports.analyzeCareer = async (req, res) => {
 
     console.log(`  ✅ Generator produced: ${Object.keys(generatorOutput.domains).length} domains, ${generatorOutput.recommendedStacks?.length || 0} stacks`);
 
-    // ── Step 3: Pass 2 — Validator/Enricher (with archetype-specific prompt) ──
-    console.log(`🔍 [Step 3/5] Running Validator/Enricher pass...`);
+    // ── Step 4: Pass 2 — Validator/Enricher (with archetype-specific prompt) ──
+    console.log(`🔍 [Step 4/6] Running Validator/Enricher pass...`);
     const validatedOutput = await runValidatorPass(generatorOutput, careerName, finalArchetype);
 
     if (!validatedOutput.canonicalName || !validatedOutput.domains) {
@@ -907,13 +958,13 @@ exports.analyzeCareer = async (req, res) => {
       console.log(`  📝 Domains added by validator: ${validationReport.domainsAdded.join(', ')}`);
     }
 
-    // ── Step 4: Post-processing (code-level checks) ──
-    console.log(`🔧 [Step 4/5] Running post-processing checks...`);
+    // ── Step 5: Post-processing (code-level checks) ──
+    console.log(`🔧 [Step 5/6] Running post-processing checks...`);
     const { config: finalConfig, issues } = postProcessConfig(validatedOutput);
 
-    // ── Step 5: Final schema validation gate ──
+    // ── Step 6: Final schema validation gate ──
     // Last-chance structural check before DB save (soft fail, same as Pass 1/2)
-    console.log(`🛡️ [Step 5/5] Running final schema validation...`);
+    console.log(`🛡️ [Step 6/6] Running final schema validation...`);
     const finalValidation = finalConfigSchema.safeParse(finalConfig);
     if (!finalValidation.success) {
       console.warn(`⚠️ [Final Schema] Validation warnings (non-blocking):\n${formatZodErrors(finalValidation.error)}`);
