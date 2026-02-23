@@ -1,6 +1,5 @@
-const { callRoadmapLLM, parseJSONResponse } = require('./roadmapLLMService');
+const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
-const { model } = require('mongoose');
 
 /**
  * Enriches a specific module (Topic) within a roadmap with detailed content.
@@ -17,40 +16,40 @@ exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName,
     // 1. Construct Context for the LLM
     const unitsList = units.map(u => `- ${u.title}`).join('\n');
     
-    const prompt = `
-      You are a Technical Course Author.
-      Generate detailed learning content for the module: "${moduleName}".
-      
-      CONTEXT (Units to cover):
-      ${unitsList}
+    const prompt = `You are a **Senior Technical Course Author** specializing in developer education.
+Generate detailed learning content for the module: "${moduleName}".
 
-      INSTRUCTIONS:
-      For EACH unit listed above, provide a JSON object with:
-      1. "title": The exact title provided.
-      2. "description": A clear, concise explanation (2-3 sentences).
-      3. "keyTakeaways": An array of 2-3 bullet points.
-      4. "exampleCode": A short code snippet demonstrating the concept (string). If not applicable, use null.
+UNITS TO COVER:
+${unitsList}
 
-      OUTPUT FORMAT (Strict JSON):
-      {
-        "enrichedUnits": [
-          {
-            "title": "Unit Title",
-            "description": "Explanation here...",
-            "keyTakeaways": ["Point 1", "Point 2"],
-            "exampleCode": "const x = 1;"
-          }
-        ]
-      }
-    `;
+INSTRUCTIONS:
+For EACH unit listed, produce a JSON object with:
+1. "title": The exact original title.
+2. "description": A clear, in-depth explanation (3-5 sentences). Include WHY this matters, not just WHAT it is.
+3. "keyTakeaways": 3-4 bullet points a developer should remember.
+4. "exampleCode": A practical code snippet demonstrating the concept (null if not applicable).
+   - Use modern syntax (ES2024+, latest framework APIs).
+   - Include brief inline comments.
+
+OUTPUT (strict JSON, no markdown):
+{
+  "enrichedUnits": [
+    {
+      "title": "Unit Title",
+      "description": "Detailed explanation...",
+      "keyTakeaways": ["Point 1", "Point 2", "Point 3"],
+      "exampleCode": "const x = 1; // example"
+    }
+  ]
+}`;
 
     // 2. Call LLM
     console.log(`🤖 [Content Gen] calling LLM for "${moduleName}"...`);
-    const llmResponse = await callRoadmapLLM(prompt, {
-      systemPrompt: "You are a Content Generator API. Output valid JSON only.",
-      model: process.env.CareerContent_MODEL || 'openrouter/free',
-      temperature: 0.3, // Lower temperature for factual consistency
-      maxTokens: 2500
+    const llmResponse = await callLLMWithFallback(prompt, {
+      systemPrompt: "You are a Content Generator API. Output valid JSON only. Be thorough and practical.",
+      temperature: 0.3,
+      maxTokens: 4000,
+      _label: `Content:${moduleName}`
     });
 
     const parsedData = parseJSONResponse(llmResponse);

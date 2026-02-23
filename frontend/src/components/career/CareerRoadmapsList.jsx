@@ -186,7 +186,7 @@ const CareerRoadmapsList = () => {
                             {roadmap.careerName}
                           </h3>
                           <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5">
-                            <span>{formatDate(roadmap.createdAt)}</span>
+                            <span>{formatDate(roadmap.startedAt || roadmap.lastAccessedAt)}</span>
                             <span>•</span>
                             <span>{roadmap.roadmapData?.domains?.length || 0} domains</span>
                           </div>
@@ -244,7 +244,7 @@ const CareerRoadmapsList = () => {
                         <div className="flex items-center gap-4 text-sm text-gray-500 mb-4">
                           <span className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5" />
-                            {formatDate(roadmap.createdAt)}
+                            {formatDate(roadmap.startedAt || roadmap.lastAccessedAt)}
                           </span>
                           {roadmap.roadmapData?.totalEstimatedHours && (
                             <span className="flex items-center gap-1.5">
