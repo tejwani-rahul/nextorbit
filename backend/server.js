@@ -88,11 +88,10 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/roadmap', careerRoadmapRoutes);
 
-<<<<<<< HEAD
+
 app.use('/forum', forumRoutes);
 
-=======
->>>>>>> ffb3114cd767400f3d980acb97dab33a4bbefeee
+
 
 // Error handling
 app.use((err, req, res, next) => {
