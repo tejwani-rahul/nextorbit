@@ -116,6 +116,14 @@ class MultiLLMRoadmapGenerator {
     // Sequential: Groq free tier has strict TPM limits (12-30K tokens/min)
     // Using separate models (architect=70b, builder=scout) gives us separate TPM budgets
     this.concurrencyLimit = 1;
+
+    // Configurable retry delay — default 3s (was hardcoded 8s).
+    // Set to a lower value in streaming scenarios where users watch progress live.
+    // Set higher if hitting sustained rate limits (e.g., 6000-10000).
+    this.builderRetryDelayMs =
+      typeof opts.builderRetryDelayMs === 'number' && opts.builderRetryDelayMs > 0
+        ? opts.builderRetryDelayMs
+        : 3000;
   }
 
   buildToolsWithDependencies(selectedTools) {
@@ -278,11 +286,17 @@ class MultiLLMRoadmapGenerator {
 
     const prompt = `You are a **Principal Curriculum Director** designing a world-class "${this.careerName}" training program.
 
+---
+
 TASK: Design the structural skeleton (module names only, NO content) for each tool in the stack below.
+
+---
 
 USER STACK:
 ${toolContext}
 ${depContext}
+
+---
 
 RULES:
 1. TOOL NAMING: Return the "tool" name EXACTLY as listed above. Do NOT rename, suffix, or abbreviate.
@@ -292,7 +306,7 @@ RULES:
    - Core technologies (languages, main frameworks): 6-10 modules
    - Supporting tools (ORMs, state managers, CSS frameworks): 3-5 modules
    - Utilities (linters, formatters): 2-3 modules
-
+   
 3. MODULE NAMING - be specific and actionable:
    BAD: "Introduction", "Basics", "Advanced Topics"
    GOOD: "Event Loop & Async Patterns", "Component Reconciliation & Fiber", "Query Optimization & Indexing"
@@ -304,7 +318,9 @@ RULES:
 
 6. EVERY tool in the USER STACK must appear in your output. Missing tools will cause a system error.
 
-OUTPUT FORMAT (strict JSON, no markdown):
+---
+
+OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 {
   "plan": [
     {
@@ -370,8 +386,8 @@ OUTPUT FORMAT (strict JSON, no markdown):
 
         // Retry once on failure
         if (!result) {
-          console.log(`   \u26A0\uFE0F [Retry] ${item.tool} - retrying after 8s...`);
-          await new Promise(r => setTimeout(r, 8000));
+          console.log(`   \u26A0\uFE0F [Retry] ${item.tool} - retrying after ${this.builderRetryDelayMs / 1000}s...`);
+          await new Promise(r => setTimeout(r, this.builderRetryDelayMs));
           result = await this.processTool(item);
         }
 
@@ -430,12 +446,19 @@ OUTPUT FORMAT (strict JSON, no markdown):
 The learner is studying a full stack: [${allTools.join(', ')}].
 You are building the detailed syllabus for **"${tool}"** (Category: ${category}).
 
-INTEGRATION CONTEXT - While teaching "${tool}", create natural bridges to these co-selected technologies:
+---
+
+INTEGRATION CONTEXT:
+While teaching "${tool}", create natural bridges to these co-selected technologies:
 ${integrationHints}
 Do NOT teach other tools in depth, but DO include integration topics (e.g., "Connecting ${tool} to [other tool]").
 
-INPUT MODULES (the skeleton - you MUST preserve every module):
+---
+
+INPUT MODULES (preserve every module — do not skip or merge):
 ${modulesList}
+
+---
 
 TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's Taxonomy:
 1. Concept - "Mental Model: How X works under the hood"
@@ -444,6 +467,8 @@ TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's T
 4. Pitfall - "Anti-Pattern: Common mistakes with X"
 5. Practice - "Lab: Build a mini-feature using X"
 
+---
+
 QUALITY RULES:
 - NO generic titles ("What is X?", "Introduction to X"). Be SPECIFIC.
 - Use ${currentYear} best practices (e.g., React Server Components, not Class components).
@@ -451,7 +476,9 @@ QUALITY RULES:
 - At least ONE module must include an integration unit connecting to another tool in the stack.
 - Every module from the INPUT list MUST appear in your output. Do NOT drop or merge modules.
 
-OUTPUT (strict JSON, no markdown):
+---
+
+OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 {
   "tool": "${tool}",
   "category": "${category}",
@@ -509,18 +536,24 @@ OUTPUT (strict JSON, no markdown):
 
     const prompt = `You are a **Lead Instructor for Core Computer Science Concepts**.
 
+---
+
 TASK: Design a detailed learning path for these fundamental concepts:
 ${conceptsList}
 
 For EACH concept, generate a Module with 1-2 Topics, each containing 4-6 Units.
 These fundamentals serve as prerequisites before the learner specializes in specific tools.
 
-QUALITY:
+---
+
+QUALITY RULES:
 - Deep yet Accessible: Explain complex ideas without sacrificing rigor.
 - Universal: Show how each concept applies across domains.
 - Hands-On: Include practice/lab units.
 
-OUTPUT (strict JSON):
+---
+
+OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 {
   "tool": "Core Fundamentals",
   "category": "Prerequisites",
@@ -601,7 +634,17 @@ OUTPUT (strict JSON):
       return '- Focus on core mastery - limited integration points with other tools.';
     }
 
-    return hints.slice(0, 6).join('\n'); // Cap at 6 hints to control prompt size
+    const maxHints = 6;
+    if (hints.length > maxHints) {
+      console.warn(
+        `[Integration Hints] Generated ${hints.length} hints for "${currentTool}" but truncating to ${maxHints} to control prompt size.`
+      );
+      const visibleHints = hints.slice(0, maxHints).join('\n');
+      const truncationNote = '\n- _Additional integration opportunities exist; focus on these high-impact integrations first._';
+      return visibleHints + truncationNote;
+    }
+
+    return hints.join('\n');
   }
 
   // -------------------------------------------------
@@ -626,22 +669,32 @@ OUTPUT (strict JSON):
 
     const prompt = `Analyze this full-stack for a "${this.careerName}" role: [${allTools.join(', ')}].
 
+---
+
 EXISTING COVERAGE (already generated per-tool):
 ${existingTopics}
 
+---
+
 TASK: Determine if a CRITICAL cross-tool integration domain is MISSING.
+
+---
 
 CHECK FOR:
 - End-to-end request flow (Frontend -> API -> Database -> Response)
 - Deployment pipeline (Build -> Container -> CI/CD -> Cloud)
 - Data flow (Ingestion -> Processing -> Storage -> Serving)
 
+---
+
 RULES:
 - If the per-tool modules already cover integration well (check EXISTING COVERAGE), return {"needed": false}.
 - Only generate content that is NOT already covered.
 - Each module should have 1 topic with 4-6 units.
 
-OUTPUT (strict JSON):
+---
+
+OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 {
   "needed": true,
   "reason": "Brief explanation",
