@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const ChatMessage = require('../models/ChatMessage');
 const { v4: uuidv4 } = require('uuid');
 const { generateLLMResponse, getCurrentProvider } = require('../services/llmProvider');
@@ -52,8 +53,13 @@ exports.sendMessage = async (req, res) => {
     const currentChatId = chatId || uuidv4();
     let userMessage;
 
-    if (isRetry && messageId) {
-      // RETRY: Update existing message timestamp (no duplicate insert)
+    if (isRetry && messageId && mongoose.Types.ObjectId.isValid(messageId)) {
+      // RETRY: Update existing message timestamp (no duplicate insert).
+      // Guard: only attempt the DB query when messageId is a real ObjectId.
+      // If the client still holds a temp ID (e.g. "temp-1234") from a previous
+      // failed request that never received the X-User-Message-Id header, the
+      // invalid string would cause a Mongoose CastError. Falling through to
+      // ChatMessage.create() is the correct recovery — it re-inserts the message.
       userMessage = await ChatMessage.findOneAndUpdate(
         { _id: messageId, userId, chatId: currentChatId, role: 'user' },
         { $set: { updatedAt: new Date() } },

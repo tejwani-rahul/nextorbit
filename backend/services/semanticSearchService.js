@@ -101,14 +101,14 @@ exports.semanticCareerSearch = async (userInput) => {
       {
         $project: {
           canonicalName: 1,
-          aliases: 1,
-          fundamentals: 1,
-          domains: 1,
-          dependencies: 1,
-          suggestedTools: 1,
-          reasoning: 1,
-          searchTags: 1,
+          description: 1,
+          fundamentals: 1, // Used in AMBIGUOUS display (top 3 items)
+          reasoning: 1,    // Used in AMBIGUOUS display
           score: { $meta: 'vectorSearchScore' }
+          // Heavy fields (domains, dependencies, recommendedStacks, defaultStack, meta,
+          // aliases, searchTags) are intentionally omitted here. For a confirmed MATCH
+          // they are fetched in full via findById below, avoiding the cost of transmitting
+          // large nested objects for all candidates regardless of outcome.
         }
       }
     ]);
@@ -135,9 +135,12 @@ exports.semanticCareerSearch = async (userInput) => {
     // GATE 1: Strong Match (Auto-Accept)
     if (bestScore > 0.90) {
       console.log(`   ✅ STRONG MATCH (score: ${bestScore.toFixed(3)})`);
+      // Fetch the full document — the slim projection above omits heavy fields
+      // (domains, dependencies, recommendedStacks, etc.) that the caller needs.
+      const fullDoc = await CareerRoadmapConfiguration.findById(bestMatch._id);
       return {
         status: 'MATCH',
-        data: bestMatch,
+        data: fullDoc || bestMatch, // fallback to slim doc if fetch fails
         score: bestScore,
         matches: [bestMatch]
       };

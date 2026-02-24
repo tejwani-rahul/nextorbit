@@ -18,7 +18,12 @@ import CourseOverview from './components/skills/CourseOverview';
 import LevelLearning from './components/skills/LevelLearning';
 import SkillProgress from './components/progress/SkillProgress';
 import Settings from './components/settings/Settings';
+
 import Posts from './components/forum/Posts';
+
+import CertificatesPage from './components/certificates/CertificatesPage';
+import PublicCertificateView from './components/certificates/PublicCertificateView';
+
 
 import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
 import CareerRoadmapsList from './components/career/CareerRoadmapsList';
@@ -185,6 +190,19 @@ export default function App() {
             <SkillProgress />
           </ProtectedRoute>
         }
+      />
+      <Route
+        path="/certificates"
+        element={
+          <ProtectedRoute>
+            <CertificatesPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Public certificate verification - no auth required */}
+      <Route
+        path="/certificates/verify/:certificateId"
+        element={<PublicCertificateView />}
       />
       <Route
         path="/settings"

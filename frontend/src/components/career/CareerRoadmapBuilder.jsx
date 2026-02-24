@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '@clerk/clerk-react';
 import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
@@ -26,6 +27,7 @@ const CareerRoadmapBuilder = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { enrollmentId } = useParams(); // Get enrollmentId from URL params
+  const { getToken } = useAuth(); // For streaming fetch auth
   
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Result
@@ -51,6 +53,7 @@ const CareerRoadmapBuilder = () => {
   const [suggestedFixes, setSuggestedFixes] = useState([]); // NEW: Auto-fix suggestions
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
+  const [generationProgress, setGenerationProgress] = useState(null); // { phase, message, current, total, tool }
 
   // Load specific roadmap from URL parameter
   useEffect(() => {
@@ -309,17 +312,112 @@ const CareerRoadmapBuilder = () => {
     
     setIsGenerating(true);
     setError(null);
+    setGenerationProgress({ phase: 'starting', message: 'Initializing roadmap generation...' });
 
     try {
-      // Step 1: Create or fetch blueprint
-      const blueprintResponse = await axios.post('/roadmap/blueprint', {
-        careerName: careerName.trim(),
-        selectedTools,
-        fundamentals: configuration.fundamentals || []
+      // Get Clerk auth token for fetch (bypassing axios interceptor)
+      const token = await getToken();
+      const baseURL = axios.defaults.baseURL || 'http://localhost:5000/api';
+
+      // Step 1: Stream blueprint generation with progress
+      const response = await fetch(`${baseURL}/roadmap/blueprint`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          careerName: careerName.trim(),
+          selectedTools,
+          fundamentals: configuration?.fundamentals || [],
+          dependencies: configuration?.dependencies || {}
+        })
       });
 
-      const blueprintData = blueprintResponse.data.blueprint;
-      
+      if (!response.ok) {
+        // Non-streaming error (validation / auth)
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || `Server error: ${response.status}`);
+      }
+
+      const contentType = response.headers.get('Content-Type') || '';
+
+      let blueprintData;
+
+      if (contentType.includes('text/plain')) {
+        // ── STREAMING RESPONSE (new blueprint being generated) ──
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        try {
+          while (true) {
+            // Inner try/catch for reader.read() so that a network-level error
+            // (connection drop, timeout) is converted to a clear message and
+            // allows the finally block to still run reader.cancel().
+            let chunk;
+            try {
+              chunk = await reader.read();
+            } catch (readErr) {
+              console.error('[RoadmapBuilder] Stream read error:', readErr.message);
+              throw new Error(`Stream interrupted: ${readErr.message}`);
+            }
+
+            const { done, value } = chunk;
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+
+            // Process complete JSON lines
+            const lines = buffer.split('\n');
+            buffer = lines.pop(); // Keep incomplete line in buffer
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+
+              // JSON.parse is separated from event handling so parse failures
+              // (malformed chunks) are never confused with intentional throws
+              // (server error events, missing blueprint, etc.).
+              let event;
+              try {
+                event = JSON.parse(trimmed);
+              } catch (parseErr) {
+                // Log every parse failure — even non-fatal ones can indicate
+                // server-side truncation or encoding issues worth investigating.
+                console.warn(
+                  '[RoadmapBuilder] Unparseable stream chunk (skipping):', trimmed,
+                  '| ParseError:', parseErr.message
+                );
+                continue;
+              }
+
+              if (event.type === 'progress') {
+                setGenerationProgress(event);
+              } else if (event.type === 'complete') {
+                blueprintData = event.blueprint;
+              } else if (event.type === 'error') {
+                throw new Error(event.details || event.error || 'Generation failed');
+              }
+            }
+          }
+        } finally {
+          // Always release the reader — whether we exited normally, via a thrown
+          // event error, or a network interruption. Without this, an aborted stream
+          // holds the underlying TCP connection open until GC runs.
+          reader.cancel().catch(() => {}); // best-effort; safe to ignore if already closed
+        }
+
+        if (!blueprintData) {
+          throw new Error('Stream ended without receiving blueprint data');
+        }
+
+      } else {
+        // ── JSON RESPONSE (cache hit) ──
+        const jsonData = await response.json();
+        blueprintData = jsonData.blueprint;
+      }
+
       // Step 2: Enroll user in the blueprint
       const enrollmentResponse = await axios.post('/roadmap/enroll', {
         roadmapHash: blueprintData.hash,
@@ -342,15 +440,15 @@ const CareerRoadmapBuilder = () => {
       setBlueprintId(enrollmentData.enrollmentId);
       
       // Navigate to URL-based route for persistence
-      // This makes the roadmap accessible via /roadmap/:enrollmentId
       navigate(`/roadmap/${enrollmentData.enrollmentId}`);
       
       setCurrentStep(4);
     } catch (err) {
       console.error('Generate error:', err);
-      setError(err.response?.data?.error || 'Failed to generate roadmap. Please try again.');
+      setError(err.response?.data?.error || err.message || 'Failed to generate roadmap. Please try again.');
     } finally {
       setIsGenerating(false);
+      setGenerationProgress(null);
     }
   };
 
@@ -755,7 +853,7 @@ const CareerRoadmapBuilder = () => {
             {isGenerating ? (
               <>
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Generating Roadmap...</span>
+                <span>{generationProgress?.message || 'Generating Roadmap...'}</span>
               </>
             ) : (
               <>
@@ -765,6 +863,46 @@ const CareerRoadmapBuilder = () => {
             )}
           </button>
         </div>
+
+        {/* Streaming Progress Indicator */}
+        {isGenerating && generationProgress && (
+          <div
+            className="mt-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl animate-in fade-in"
+            aria-live="polite"
+            aria-atomic="false"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              {/* Purely decorative pulsing dot — hidden from screen readers */}
+              <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" aria-hidden="true" />
+              <span className="text-sm font-medium text-indigo-800">
+                {generationProgress.phase === 'architect' && '🏗️ Phase 1/3 — Designing curriculum structure'}
+                {generationProgress.phase === 'builder' && `🔨 Phase 2/3 — Building tool syllabi`}
+                {generationProgress.phase === 'integration' && '🔗 Phase 3/3 — Analyzing integration gaps'}
+                {generationProgress.phase === 'complete' && '✅ Generation complete!'}
+                {generationProgress.phase === 'starting' && '⚡ Initializing...'}
+              </span>
+            </div>
+            {generationProgress.phase === 'builder' && generationProgress.total > 0 && (
+              <div className="mt-2">
+                <div className="flex justify-between text-xs text-indigo-600 mb-1">
+                  <span>{generationProgress.tool ? `Building: ${generationProgress.tool}` : 'Processing...'}</span>
+                  <span aria-hidden="true">{generationProgress.current}/{generationProgress.total}</span>
+                </div>
+                <div className="w-full bg-indigo-200 rounded-full h-2">
+                  <div
+                    role="progressbar"
+                    aria-valuenow={Math.round((generationProgress.current / generationProgress.total) * 100)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`Generating roadmap: ${generationProgress.current} of ${generationProgress.total} tools complete`}
+                    className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.round((generationProgress.current / generationProgress.total) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

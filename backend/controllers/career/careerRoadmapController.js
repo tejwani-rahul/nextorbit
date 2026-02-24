@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const CareerRoadmap = require('../../models/CareerRoadmap');
 const RawLLMResponse = require('../../models/RawLLMResponse');
-const { callRoadmapLLM, parseJSONResponse } = require('../../services/roadmapLLMService');
 const MultiLLMRoadmapGenerator = require('../../services/roadmaps/MultiLLMRoadmapGenerator');
 /**
  * Roadmap Blueprint Controller
@@ -176,34 +175,45 @@ exports.createBlueprint = async (req, res) => {
     if (!blueprint) {
       console.log(`🔨 [Blueprint] Generating for ${careerName} using Multi-LLM Engine...`);
       
+      // --- STREAMING SETUP ---
+      // Set headers for chunked transfer (same pattern as chatController)
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Transfer-Encoding', 'chunked');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.flushHeaders();
+
+      // Helper: send a progress event as a JSON line
+      const sendProgress = (event) => {
+        try {
+          if (!res.writableEnded) {
+            res.write(JSON.stringify({ type: 'progress', ...event }) + '\n');
+          }
+        } catch (e) { /* client disconnected */ }
+      };
+
       let roadmapData;
-      let rawResponseLog = ""; // To store combined logs for DB
 
       try {
-        // --- REPLACED: Single Prompt Logic with Multi-LLM Class ---
-        
-        // Extract dependencies and fundamentals from career config (if available)
         const dependencies = req.body.dependencies || {};
         const careerFundamentals = req.body.fundamentals || fundamentals || [];
         
         const generator = new MultiLLMRoadmapGenerator(
           careerName, 
           selectedTools,
-          dependencies,    // DEPENDENCY RESOLUTION
-          careerFundamentals // FUNDAMENTALS VIRTUALIZATION
+          dependencies,
+          careerFundamentals,
+          { onProgress: sendProgress }  // Stream progress to client
         );
         
-        // This runs the Architect -> Builder loop
         const generatedSyllabus = await generator.generate(); 
         
-        // Validate structure
         if (!generatedSyllabus.syllabus || !Array.isArray(generatedSyllabus.syllabus)) {
              throw new Error("Multi-LLM Engine failed to produce valid syllabus array");
         }
 
-        // --- END REPLACEMENT ---
-
-        // Store raw log (Stringify the final object since we don't have a single text string anymore)
+        // Store raw log
         try {
           await RawLLMResponse.create({
             responseText: JSON.stringify(generatedSyllabus),
@@ -215,8 +225,6 @@ exports.createBlueprint = async (req, res) => {
           console.warn('⚠️ [Blueprint] Failed to store raw LLM response:', storeError.message);
         }
 
-        // Normalize using your existing robust function
-        // Note: The generator output format matches what normalizeRoadmapData expects
         roadmapData = normalizeRoadmapData(generatedSyllabus, careerName, selectedTools, careerFundamentals);
 
         if (!roadmapData.domains || !Array.isArray(roadmapData.domains)) {
@@ -225,11 +233,11 @@ exports.createBlueprint = async (req, res) => {
 
       } catch (llmError) {
         console.error('❌ [Blueprint] Blueprint generation failed:', llmError.message);
-        return res.status(500).json({ 
-          error: 'Failed to generate roadmap',
-          details: llmError.message,
-          message: 'Could not create your career roadmap. Please try again.'
-        });
+        if (!res.writableEnded) {
+          res.write(JSON.stringify({ type: 'error', error: 'Failed to generate roadmap', details: llmError.message }) + '\n');
+          res.end();
+        }
+        return;
       }
 
       // Create Database Entry
@@ -244,20 +252,25 @@ exports.createBlueprint = async (req, res) => {
 
       console.log(`💾 [Blueprint] Created: ${blueprint.careerName}`);
 
-      return res.json({
-        success: true,
-        blueprint: {
-          hash: requestHash,
-          careerName: blueprint.careerName,
-          selectedTools: blueprint.selectedTools,
-          roadmapData: blueprint.roadmapData,
-          isNew: true
-        }
-      });
+      // Send final result as the last event
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({
+          type: 'complete',
+          success: true,
+          blueprint: {
+            hash: requestHash,
+            careerName: blueprint.careerName,
+            selectedTools: blueprint.selectedTools,
+            roadmapData: blueprint.roadmapData,
+            isNew: true
+          }
+        }) + '\n');
+        res.end();
+      }
 
     } else {
-      // ... (Keep existing Cache Hit logic) ...
-       console.log(`⚡ [Blueprint Cache Hit] ${blueprint.careerName}`);
+      // Cache hit — return immediately (no streaming needed)
+      console.log(`⚡ [Blueprint Cache Hit] ${blueprint.careerName}`);
       
       await CareerRoadmap.updateOne(
         { requestHash }, 
@@ -279,10 +292,17 @@ exports.createBlueprint = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Blueprint] Error:', error);
-    res.status(500).json({ 
-      error: 'Failed to create blueprint',
-      details: error.message 
-    });
+      const errorPayload = {
+        type: 'error',
+        message: 'Failed to create blueprint',
+         details: error.message
+      };
+      if (!res.headersSent) {
+        res.status(500).json(errorPayload);
+        } else if (!res.writableEnded) {
+          res.write(JSON.stringify(errorPayload) + '\n');
+      res.end();
+    }
   }
 };
 
