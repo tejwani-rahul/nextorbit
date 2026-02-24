@@ -350,21 +350,48 @@ const CareerRoadmapBuilder = () => {
         const decoder = new TextDecoder();
         let buffer = '';
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-
-          // Process complete JSON lines
-          const lines = buffer.split('\n');
-          buffer = lines.pop(); // Keep incomplete line in buffer
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
+        try {
+          while (true) {
+            // Inner try/catch for reader.read() so that a network-level error
+            // (connection drop, timeout) is converted to a clear message and
+            // allows the finally block to still run reader.cancel().
+            let chunk;
             try {
-              const event = JSON.parse(trimmed);
+              chunk = await reader.read();
+            } catch (readErr) {
+              console.error('[RoadmapBuilder] Stream read error:', readErr.message);
+              throw new Error(`Stream interrupted: ${readErr.message}`);
+            }
+
+            const { done, value } = chunk;
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+
+            // Process complete JSON lines
+            const lines = buffer.split('\n');
+            buffer = lines.pop(); // Keep incomplete line in buffer
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+
+              // JSON.parse is separated from event handling so parse failures
+              // (malformed chunks) are never confused with intentional throws
+              // (server error events, missing blueprint, etc.).
+              let event;
+              try {
+                event = JSON.parse(trimmed);
+              } catch (parseErr) {
+                // Log every parse failure — even non-fatal ones can indicate
+                // server-side truncation or encoding issues worth investigating.
+                console.warn(
+                  '[RoadmapBuilder] Unparseable stream chunk (skipping):', trimmed,
+                  '| ParseError:', parseErr.message
+                );
+                continue;
+              }
+
               if (event.type === 'progress') {
                 setGenerationProgress(event);
               } else if (event.type === 'complete') {
@@ -372,14 +399,13 @@ const CareerRoadmapBuilder = () => {
               } else if (event.type === 'error') {
                 throw new Error(event.details || event.error || 'Generation failed');
               }
-            } catch (parseErr) {
-              if (parseErr.message !== 'Generation failed' && !parseErr.message.includes('Server error')) {
-                console.warn('[RoadmapBuilder] Skipping unparseable stream line:', trimmed);
-              } else {
-                throw parseErr;
-              }
             }
           }
+        } finally {
+          // Always release the reader — whether we exited normally, via a thrown
+          // event error, or a network interruption. Without this, an aborted stream
+          // holds the underlying TCP connection open until GC runs.
+          reader.cancel().catch(() => {}); // best-effort; safe to ignore if already closed
         }
 
         if (!blueprintData) {
@@ -840,9 +866,14 @@ const CareerRoadmapBuilder = () => {
 
         {/* Streaming Progress Indicator */}
         {isGenerating && generationProgress && (
-          <div className="mt-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl animate-in fade-in">
+          <div
+            className="mt-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl animate-in fade-in"
+            aria-live="polite"
+            aria-atomic="false"
+          >
             <div className="flex items-center space-x-3 mb-2">
-              <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
+              {/* Purely decorative pulsing dot — hidden from screen readers */}
+              <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" aria-hidden="true" />
               <span className="text-sm font-medium text-indigo-800">
                 {generationProgress.phase === 'architect' && '🏗️ Phase 1/3 — Designing curriculum structure'}
                 {generationProgress.phase === 'builder' && `🔨 Phase 2/3 — Building tool syllabi`}
@@ -855,10 +886,15 @@ const CareerRoadmapBuilder = () => {
               <div className="mt-2">
                 <div className="flex justify-between text-xs text-indigo-600 mb-1">
                   <span>{generationProgress.tool ? `Building: ${generationProgress.tool}` : 'Processing...'}</span>
-                  <span>{generationProgress.current}/{generationProgress.total}</span>
+                  <span aria-hidden="true">{generationProgress.current}/{generationProgress.total}</span>
                 </div>
                 <div className="w-full bg-indigo-200 rounded-full h-2">
                   <div
+                    role="progressbar"
+                    aria-valuenow={Math.round((generationProgress.current / generationProgress.total) * 100)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`Generating roadmap: ${generationProgress.current} of ${generationProgress.total} tools complete`}
                     className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
                     style={{ width: `${Math.round((generationProgress.current / generationProgress.total) * 100)}%` }}
                   />

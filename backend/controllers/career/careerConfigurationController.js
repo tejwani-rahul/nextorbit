@@ -296,7 +296,7 @@ ${trendSignals.versionSignals?.length > 0
     // Fallback: use raw trends if extraction failed
     marketIntelligence = `--- REAL-TIME MARKET INTELLIGENCE (USE THIS DATA) ---\n${liveTrends}\n--- END MARKET DATA ---`;
   } else {
-    marketIntelligence = '(No live market data available — use your training knowledge.)';
+    marketIntelligence = 'Use your training knowledge as no live market data is available.';
   }
 
   const userPrompt = `Analyze the career path: "${careerName}"

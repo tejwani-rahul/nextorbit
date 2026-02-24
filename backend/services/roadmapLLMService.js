@@ -24,9 +24,29 @@ class ModelRateLimiter {
     this.requestTimestamps = [];
     this.queue = [];
 
+    // Reentrancy guard for processQueue.
+    // JavaScript is single-threaded, but job.resolve() schedules a microtask that can
+    // itself call acquire() → processQueue() before the current loop iteration completes,
+    // causing the queue and currentTokens to be read/written in an inconsistent state.
+    // The flag ensures only one processQueue invocation runs the dispatch loop at a time;
+    // any reentrant call is a no-op — the active caller drains the queue fully before releasing.
+    this._processing = false;
+
     this.lastRefill = Date.now();
 
-    setInterval(() => this.refill(), 1000);
+    // Store interval ID so the timer can be cleared via dispose().
+    this._refillIntervalId = setInterval(() => this.refill(), 1000);
+  }
+
+  /**
+   * Stop the refill timer so this limiter instance can be garbage-collected.
+   * Call this if you ever tear down or replace a limiter at runtime.
+   */
+  dispose() {
+    if (this._refillIntervalId != null) {
+      clearInterval(this._refillIntervalId);
+      this._refillIntervalId = null;
+    }
   }
 
   refill() {
@@ -52,6 +72,13 @@ class ModelRateLimiter {
   }
 
   processQueue() {
+    // Reentrancy guard: if a microtask from job.resolve() calls acquire() → processQueue()
+    // before this loop finishes, the nested call exits immediately. The active caller
+    // continues iterating and will drain any newly enqueued jobs before releasing the lock.
+    if (this._processing) return;
+    this._processing = true;
+
+    try {
     const now = Date.now();
 
     this.requestTimestamps = this.requestTimestamps.filter(
@@ -76,6 +103,9 @@ class ModelRateLimiter {
       this.queue.shift();
       job.resolve();
     }
+  } finally {
+    this._processing = false;
+    }
   }
 }
 
@@ -85,16 +115,16 @@ class ModelRateLimiter {
 const limiters = {
 
   [GROQ_ARCHITECT_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: process.env.GROQ_ARCHITECT_MODEL_TPM || 12000,
-    requestsPerMinute: process.env.GROQ_ARCHITECT_MODEL_RPM ||30
+    tokensPerMinute: parseInt(process.env.GROQ_ARCHITECT_MODEL_TPM, 10) || 12000,
+    requestsPerMinute: parseInt(process.env.GROQ_ARCHITECT_MODEL_RPM, 10) || 30
   }),
   [GROQ_INTEGRATION_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: process.env.GROQ_INTEGRATION_MODEL_TPM || 12000,
-    requestsPerMinute: process.env.GROQ_INTEGRATION_MODEL_RPM || 30
+    tokensPerMinute: parseInt(process.env.GROQ_INTEGRATION_MODEL_TPM, 10) || 12000,
+    requestsPerMinute: parseInt(process.env.GROQ_INTEGRATION_MODEL_RPM, 10) || 30
   }),
   [GROQ_BUILDER_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: process.env.GROQ_BUILDER_MODEL_TPM || 30000,
-    requestsPerMinute: process.env.GROQ_BUILDER_MODEL_RPM || 60
+    tokensPerMinute: parseInt(process.env.GROQ_BUILDER_MODEL_TPM, 10) || 30000,
+    requestsPerMinute: parseInt(process.env.GROQ_BUILDER_MODEL_RPM, 10) || 60
   })
 };
 

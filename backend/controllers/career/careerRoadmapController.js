@@ -292,10 +292,15 @@ exports.createBlueprint = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Blueprint] Error:', error);
-    if (!res.headersSent) {
-      res.status(500).json({ error: 'Failed to create blueprint', details: error.message });
-    } else if (!res.writableEnded) {
-      res.write(JSON.stringify({ type: 'error', error: error.message }) + '\n');
+      const errorPayload = {
+        type: 'error',
+        message: 'Failed to create blueprint',
+         details: error.message
+      };
+      if (!res.headersSent) {
+        res.status(500).json(errorPayload);
+        } else if (!res.writableEnded) {
+          res.write(JSON.stringify(errorPayload) + '\n');
       res.end();
     }
   }
