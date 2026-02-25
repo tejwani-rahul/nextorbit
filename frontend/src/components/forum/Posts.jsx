@@ -1,25 +1,47 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { Heart, MessageCircle, Clock, Send, MoreVertical, ThumbsUp, Share2, Bookmark } from 'lucide-react';
+import { Heart, MessageCircle, Clock, ThumbsUp, Share2, Image as ImageIcon, Trash2, X } from 'lucide-react';
 
 const CommunityForum = ({ token: propToken }) => {
   // Get auth from Clerk
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
+  const { user: mongoUser } = useAuth();
   const [clerkToken, setClerkToken] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const currentUserProfile = mongoUser || {};
   
   // Use either prop token or fetch from Clerk
   const token = propToken || clerkToken;
   
   const [posts, setPosts] = useState([]);
+  const [userPosts, setUserPosts] = useState([]);
   const [newPostContent, setNewPostContent] = useState('');
+  const [newPostImage, setNewPostImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedPosts, setExpandedPosts] = useState({});
   const [commentInputs, setCommentInputs] = useState({});
   const [replyInputs, setReplyInputs] = useState({});
+  const [deletingId, setDeletingId] = useState(null);
+  const [activeTab, setActiveTab] = useState('all'); // 'all' or 'myPosts'
   const textareaRef = useRef(null);
+  const imageInputRef = useRef(null);
 
   // Backend forum URL
   const API_URL = 'http://localhost:5000/forum';
+
+  // URL resolver for images and profile photos
+  const resolveUrl = (url) => {
+    if (!url) return null;
+    try {
+      if (url.startsWith('http://') || url.startsWith('https://')) return url;
+      const origin = 'http://localhost:5000';
+      if (url.startsWith('/')) return `${origin}${url}`;
+      return `${origin}/${url}`;
+    } catch (e) {
+      return url;
+    }
+  };
 
   // Fetch token from Clerk if not provided as prop
   useEffect(() => {
@@ -27,6 +49,7 @@ const CommunityForum = ({ token: propToken }) => {
       try {
         const token = await getToken();
         setClerkToken(token);
+        setCurrentUserId(userId);
       } catch (error) {
         console.error('[FORUM] Error fetching token:', error);
       }
@@ -35,7 +58,7 @@ const CommunityForum = ({ token: propToken }) => {
     if (!propToken) {
       fetchToken();
     }
-  }, [getToken, propToken]);
+  }, [getToken, propToken, userId]);
 
   // Fetch all posts
   const fetchPosts = async () => {
@@ -65,14 +88,52 @@ const CommunityForum = ({ token: propToken }) => {
     }
   };
 
+  // Fetch user's posts
+  const fetchUserPosts = async () => {
+    if (!token) {
+      console.error('[FORUM] Cannot fetch user posts: No token available');
+      return;
+    }
+    
+    try {
+      const res = await fetch(`${API_URL}/user/posts`, {
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+      });
+
+      if (!res.ok) {
+        console.error('Failed to fetch user posts', res.status);
+        return;
+      }
+
+      const data = await res.json();
+      console.log('[FORUM] Fetched user posts:', data.length);
+      setUserPosts(data);
+    } catch (err) {
+      console.error('Error fetching user posts:', err);
+    }
+  };
+
   // Initial fetch + polling
   useEffect(() => {
     if (token) {
-      fetchPosts();
-      const interval = setInterval(fetchPosts, 5000);
+      if (activeTab === 'all') {
+        fetchPosts();
+      } else {
+        fetchUserPosts();
+      }
+      const interval = setInterval(() => {
+        if (activeTab === 'all') {
+          fetchPosts();
+        } else {
+          fetchUserPosts();
+        }
+      }, 5000);
       return () => clearInterval(interval);
     }
-  }, [token]);
+  }, [token, activeTab]);
 
   // Create new post - FIXED
   const handleCreatePost = async () => {
@@ -86,6 +147,25 @@ const CommunityForum = ({ token: propToken }) => {
     setIsSubmitting(true);
 
     try {
+      // If there's a file selected, upload it first
+      let imageUrl = null;
+      const file = imageInputRef.current?.files?.[0];
+      if (file) {
+        const fd = new FormData();
+        fd.append('image', file);
+        const up = await fetch(`${API_URL}/upload`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`
+          },
+          body: fd
+        });
+        if (!up.ok) throw new Error('Image upload failed');
+        const upData = await up.json();
+        imageUrl = upData.url;
+        console.log('[FORUM] Image uploaded:', imageUrl);
+      }
+
       const res = await fetch(`${API_URL}/posts`, {
         method: 'POST',
         headers: {
@@ -94,7 +174,8 @@ const CommunityForum = ({ token: propToken }) => {
         },
         body: JSON.stringify({ 
           title: 'New Post',
-          content: newPostContent 
+          content: newPostContent,
+          imageUrl
         }),
       });
 
@@ -104,7 +185,14 @@ const CommunityForum = ({ token: propToken }) => {
         
         // Add to beginning of posts array
         setPosts(prevPosts => [newPost, ...prevPosts]);
+        
+        // Also add to user posts if current user is the author
+        if (newPost.authorId?._id === currentUserId || newPost.authorId?.id === currentUserId) {
+          setUserPosts(prevPosts => [newPost, ...prevPosts]);
+        }
+        
         setNewPostContent('');
+        removeImage();
         
         // Clear and focus textarea
         if (textareaRef.current) {
@@ -120,6 +208,168 @@ const CommunityForum = ({ token: propToken }) => {
       alert('Error creating post: ' + err.message);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Handle image selection
+  const handleImageSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setImagePreview(event.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Remove selected image
+  const removeImage = () => {
+    setImagePreview(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
+  };
+
+  // Share a post - creates a new post referencing the original
+  const handleSharePost = async (postId) => {
+    if (!token) { 
+      alert('Please sign in to share posts'); 
+      return; 
+    }
+    try {
+      const res = await fetch(`${API_URL}/posts/${postId}/share`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content: '' })
+      });
+      if (res.ok) {
+        const shared = await res.json();
+        console.log('[FORUM] Shared post:', shared);
+        setPosts(prev => [shared, ...prev]);
+        
+        // Also add to user posts if current user is the sharer
+        if (shared.authorId?._id === currentUserId || shared.authorId?.id === currentUserId) {
+          setUserPosts(prev => [shared, ...prev]);
+        }
+      } else {
+        const errorData = await res.json();
+        console.error('Failed to share post:', res.status, errorData);
+        alert('Failed to share post: ' + (errorData?.message || 'Unknown error'));
+      }
+    } catch (err) {
+      console.error('Error sharing post', err);
+      alert('Error sharing post: ' + err.message);
+    }
+  };
+
+  // Delete post (owner only)
+  const handleDeletePost = async (postId) => {
+    if (!window.confirm('Are you sure you want to delete this post?')) {
+      return;
+    }
+
+    setDeletingId(postId);
+    try {
+      const res = await fetch(`${API_URL}/posts/${postId}`, {
+        method: 'DELETE',
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+      });
+      
+      if (res.ok) {
+        setPosts(prevPosts => prevPosts.filter(p => p._id !== postId));
+        setUserPosts(prevPosts => prevPosts.filter(p => p._id !== postId));
+      } else {
+        alert('Failed to delete post');
+      }
+    } catch (err) {
+      console.error('Error deleting post:', err);
+      alert('Error deleting post');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Delete reply (owner only)
+  const handleDeleteReply = async (postId, replyId) => {
+    if (!window.confirm('Delete this reply?')) {
+      return;
+    }
+
+    setDeletingId(replyId);
+    try {
+      const res = await fetch(`${API_URL}/replies/${replyId}`, {
+        method: 'DELETE',
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+      });
+      
+      if (res.ok) {
+        setPosts(prevPosts =>
+          prevPosts.map(post => {
+            if (post._id === postId) {
+              return {
+                ...post,
+                replies: post.replies.filter(r => r._id !== replyId)
+              };
+            }
+            return post;
+          })
+        );
+      }
+    } catch (err) {
+      console.error('Error deleting reply:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Delete comment (owner only)
+  const handleDeleteComment = async (postId, replyId, commentId) => {
+    if (!window.confirm('Delete this comment?')) {
+      return;
+    }
+
+    setDeletingId(commentId);
+    try {
+      const res = await fetch(`${API_URL}/comments/${commentId}`, {
+        method: 'DELETE',
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+      });
+      
+      if (res.ok) {
+        setPosts(prevPosts =>
+          prevPosts.map(post => {
+            if (post._id === postId) {
+              return {
+                ...post,
+                replies: post.replies?.map(reply => {
+                  if (reply._id === replyId) {
+                    return {
+                      ...reply,
+                      comments: reply.comments.filter(c => c._id !== commentId)
+                    };
+                  }
+                  return reply;
+                }) || []
+              };
+            }
+            return post;
+          })
+        );
+      }
+    } catch (err) {
+      console.error('Error deleting comment:', err);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -272,245 +522,464 @@ const CommunityForum = ({ token: propToken }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-6">
-      {/* Create Post Card - Fixed */}
-      <div className="mb-8 bg-white rounded-2xl shadow-md p-6 border border-gray-100">
-        <div className="flex items-start gap-4">
-          {/* User Avatar */}
-          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-bold text-lg">
-            {token ? (posts[0]?.authorId?.fullName?.charAt(0) || 'U') : '?'}
-          </div>
-          
-          <div className="flex-1">
-            <textarea
-              ref={textareaRef}
-              value={newPostContent}
-              onChange={e => setNewPostContent(e.target.value)}
-              onKeyDown={handleKeyPress}
-              placeholder={token ? "What's on your mind?" : "Sign in to create a post"}
-              className="w-full border-0 focus:ring-0 resize-none text-gray-800 placeholder-gray-500 text-lg"
-              rows="3"
-              disabled={!token}
-            />
-            
-            <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-              <div className="text-sm text-gray-500">
-                {newPostContent.length}/500
-              </div>
-              
-              <button
-                onClick={handleCreatePost}
-                disabled={!newPostContent.trim() || isSubmitting || !token}
-                className={`px-6 py-2 rounded-full font-medium transition-all ${
-                  !newPostContent.trim() || isSubmitting || !token
-                    ? 'bg-gray-300 cursor-not-allowed text-gray-500'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm'
-                }`}
-              >
-                {isSubmitting ? (
-                  <span className="flex items-center">
-                    <svg className="animate-spin h-4 w-4 mr-2" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    Posting...
-                  </span>
-                ) : !token ? 'Sign In Required' : 'Post'}
-              </button>
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+      {/* Animated Header */}
+      <div className="bg-white border-b border-gray-200 shadow-md">
+        <div className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-8">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent animate-pulse">
+                🚀 Community Forum
+              </h1>
+            </div>
+            <div className="hidden md:flex items-center gap-2 text-sm text-gray-600">
+              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+              {posts.length} posts
             </div>
           </div>
+          <p className="text-gray-600 text-sm md:text-base">Connect, share ideas & collaborate with the community</p>
         </div>
       </div>
 
-      {/* Posts List - FIXED RENDERING */}
-      <div className="space-y-6">
-        {posts.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="text-gray-400 mb-4">
-              <MessageCircle size={48} className="mx-auto opacity-50" />
+      {/* Main Content */}
+      <div className="max-w-4xl mx-auto px-4 md:px-6 py-8">
+        {/* Tab Navigation */}
+        <div className="mb-8 flex gap-4 bg-white rounded-xl p-1 shadow-lg border border-gray-100">
+          <button
+            onClick={() => setActiveTab('all')}
+            className={`flex-1 px-6 py-3 font-semibold rounded-lg transition-all duration-300 ${
+              activeTab === 'all'
+                ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg scale-105'
+                : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
+            }`}
+          >
+            ✨ All Posts
+          </button>
+          <button
+            onClick={() => setActiveTab('myPosts')}
+            className={`flex-1 px-6 py-3 font-semibold rounded-lg transition-all duration-300 ${
+              activeTab === 'myPosts'
+                ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg scale-105'
+                : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
+            }`}
+          >
+            👤 My Posts
+          </button>
+        </div>
+
+        {/* Create Post Card */}
+        <div className="mb-8 bg-white rounded-2xl shadow-xl p-6 border border-gray-100 hover:shadow-2xl transition-shadow duration-300">
+          <div className="flex items-start gap-4">
+            {/* Current User Avatar - Always Visible */}
+            <div className="flex-shrink-0">
+              {currentUserProfile?.profilePhoto ? (
+                <img 
+                  src={resolveUrl(currentUserProfile.profilePhoto)} 
+                  alt="my-avatar" 
+                  className="w-14 h-14 rounded-full object-cover border-2 border-gradient-to-r from-blue-500 to-purple-500 shadow-md"
+                />
+              ) : (
+                <div className="w-14 h-14 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md">
+                  {currentUserProfile?.fullName?.split(' ').map(n => n[0]).join('')}
+                </div>
+              )}
             </div>
-            <h3 className="text-xl font-semibold text-gray-600 mb-2">No posts yet</h3>
-            <p className="text-gray-500">Be the first to share something!</p>
-          </div>
-        ) : (
-          posts.map(post => {
-            const isExpanded = expandedPosts[post._id];
-            const postLikes = post.likes?.length || 0;
-            const postReplies = post.replies?.length || 0;
             
-            return (
-              <div 
-                key={post._id} 
-                className="bg-white rounded-2xl shadow-md overflow-hidden border border-gray-100 hover:shadow-lg transition-shadow duration-300"
-              >
-                {/* Post Header */}
-                <div className="p-6">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                        {post.authorId?.fullName?.charAt(0) || 'U'}
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-900">
-                          {post.authorId?.fullName || 'Anonymous User'}
-                        </h3>
-                        <div className="flex items-center gap-2 text-sm text-gray-500">
-                          <Clock size={14} />
-                          <span>{formatTime(post.createdAt)}</span>
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-gray-700 mb-2">
+                {currentUserProfile?.fullName || 'You'}
+              </p>
+              <textarea
+                ref={textareaRef}
+                value={newPostContent}
+                onChange={e => setNewPostContent(e.target.value)}
+                onKeyDown={handleKeyPress}
+                placeholder={token ? "What's on your mind? 💭" : "Sign in to create a post"}
+                className="w-full border-0 focus:ring-2 focus:ring-blue-500 resize-none text-gray-800 placeholder-gray-400 text-base rounded-xl bg-gray-50 p-4"
+                rows="3"
+                disabled={!token}
+              />
+              
+              {/* Image Preview */}
+              {imagePreview && (
+                <div className="relative mt-4 mb-4 group">
+                  <img 
+                    src={imagePreview} 
+                    alt="Preview" 
+                    className="w-full h-40 object-cover rounded-xl shadow-md"
+                  />
+                  <button
+                    onClick={removeImage}
+                    className="absolute top-3 right-3 bg-red-500 hover:bg-red-600 text-white rounded-full p-2 transition-all duration-200 shadow-lg hover:scale-110"
+                  >
+                    <X size={18} />
+                  </button>
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 rounded-xl transition-all duration-200"></div>
+                </div>
+              )}
+              
+              <div className="flex items-center justify-between pt-4 border-t border-gray-200 mt-4">
+                <div className="flex items-center gap-3">
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageSelect}
+                    className="hidden"
+                    disabled={!token}
+                  />
+                  <button
+                    onClick={() => imageInputRef.current?.click()}
+                    className="p-2.5 text-blue-600 hover:bg-blue-50 rounded-full transition-all duration-200 disabled:opacity-50 hover:scale-110"
+                    disabled={!token}
+                    title="Upload image"
+                  >
+                    <ImageIcon size={22} />
+                  </button>
+                  <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+                    {newPostContent.length}/500
+                  </span>
+                </div>
+                
+                <button
+                  onClick={handleCreatePost}
+                  disabled={!newPostContent.trim() || isSubmitting || !token}
+                  className={`px-8 py-2.5 rounded-full font-semibold transition-all duration-300 shadow-lg hover:shadow-xl ${
+                    !newPostContent.trim() || isSubmitting || !token
+                      ? 'bg-gray-300 cursor-not-allowed text-gray-500'
+                      : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white hover:scale-105'
+                  }`}
+                >
+                  {isSubmitting ? (
+                    <span className="flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                      Posting...
+                    </span>
+                  ) : !token ? 'Sign In' : 'Post Now'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Posts List */}
+        <div className="space-y-6">
+          {(activeTab === 'all' ? posts : userPosts).length === 0 ? (
+            <div className="text-center py-16 bg-white rounded-2xl shadow-lg border border-gray-100">
+              <MessageCircle size={64} className="mx-auto mb-4 text-gray-300" />
+              <h3 className="text-2xl font-bold text-gray-800 mb-2">
+                {activeTab === 'all' ? 'No posts yet' : 'You have no posts'}
+              </h3>
+              <p className="text-gray-500 text-lg">
+                {activeTab === 'all' 
+                  ? 'Be the first to share something amazing! 🌟' 
+                  : 'Start a conversation and share your ideas! ✨'}
+              </p>
+            </div>
+          ) : (
+            (activeTab === 'all' ? posts : userPosts).map((post, index) => {
+              const isExpanded = expandedPosts[post._id];
+              const postLikes = post.likes?.length || 0;
+              const postReplies = post.replies?.length || 0;
+              const isPostAuthor = post.authorId?._id === currentUserId || post.authorId?.id === currentUserId;
+              
+              return (
+                <div 
+                  key={post._id} 
+                  className="bg-white rounded-2xl shadow-lg overflow-hidden border border-gray-100 hover:shadow-2xl transition-all duration-300 hover:border-blue-200 animate-in fade-in slide-in-from-bottom-4"
+                  style={{ animationDelay: `${index * 50}ms` }}
+                >
+                  {/* Post Header */}
+                  <div className="p-6">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="ring-2 ring-offset-2 ring-blue-200 rounded-full">
+                          {post.authorId?.profilePhoto ? (
+                            <img 
+                              src={resolveUrl(post.authorId.profilePhoto)} 
+                              alt="avatar" 
+                              className="w-12 h-12 rounded-full object-cover" 
+                            />
+                          ) : (
+                            <div className="w-12 h-12 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                              {post.authorId?.fullName?.split(' ').map(n => n[0]).join('')}
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-gray-900 text-base">
+                            {post.authorId?.fullName || 'Anonymous User'}
+                          </h3>
+                          <div className="flex items-center gap-2 text-xs text-gray-500">
+                            <Clock size={12} />
+                            <span>{formatTime(post.createdAt)}</span>
+                          </div>
                         </div>
                       </div>
+                      
+                      {isPostAuthor && (
+                        <button
+                          onClick={() => handleDeletePost(post._id)}
+                          disabled={deletingId === post._id}
+                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-full transition-all duration-200 hover:scale-110 disabled:opacity-50"
+                          title="Delete this post"
+                        >
+                          <Trash2 size={20} />
+                        </button>
+                      )}
                     </div>
-                    
-                    <button className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100">
-                      <MoreVertical size={20} />
-                    </button>
-                  </div>
 
-                  {/* Post Content */}
-                  <div className="mb-4">
-                    <p className="text-gray-800 text-lg whitespace-pre-wrap break-words">
-                      {post.content}
-                    </p>
-                  </div>
-
-                  {/* Post Stats */}
-                  <div className="flex items-center gap-6 text-sm text-gray-500 mb-4">
-                    <div className="flex items-center gap-1">
-                      <Heart size={16} className="text-red-500" />
-                      <span>{postLikes} like{postLikes !== 1 ? 's' : ''}</span>
+                    {/* Post Content */}
+                    <div className="mb-4">
+                      {post.isShared && (
+                        <div className="mb-3 inline-flex items-center gap-2 px-4 py-1.5 bg-gradient-to-r from-green-100 to-emerald-100 text-green-800 text-xs font-bold rounded-full border border-green-300">
+                          <span>🔄</span>
+                          <span>Shared Post</span>
+                        </div>
+                      )}
+                      <p className="text-gray-800 text-base leading-relaxed whitespace-pre-wrap break-words">
+                        {post.content}
+                      </p>
+                      {post.imageUrl && (
+                        <div className="mt-4 rounded-xl overflow-hidden shadow-md hover:shadow-lg transition-shadow duration-300">
+                          <img 
+                            src={resolveUrl(post.imageUrl)} 
+                            alt="Post" 
+                            className="w-full h-80 object-cover hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                      )}
+                      {post.isShared && post.sharedFrom && (
+                        <div className="mt-4 p-4 border-l-4 border-blue-400 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors duration-200">
+                          <div className="flex items-start gap-3 mb-3">
+                            {post.sharedFrom.authorId?.profilePhoto ? (
+                              <img src={resolveUrl(post.sharedFrom.authorId.profilePhoto)} alt="orig" className="w-8 h-8 rounded-full object-cover" />
+                            ) : (
+                            <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                              {post.sharedFrom.authorId?.fullName?.split(' ').map(n => n[0]).join('')}
+                              </div>
+                            )}
+                            <div>
+                              <div className="text-sm font-bold text-gray-900">
+                                {post.sharedFrom.authorId?.fullName || 'Original Post'}
+                              </div>
+                              <div className="text-xs text-gray-600">
+                                {formatTime(post.sharedFrom.createdAt)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-sm text-gray-800 mb-2">
+                            {post.sharedFrom.content}
+                          </div>
+                          {post.sharedFrom.imageUrl && (
+                            <img 
+                              src={resolveUrl(post.sharedFrom.imageUrl)} 
+                              alt="shared" 
+                              className="w-full h-48 object-cover rounded-lg mt-2"
+                            />
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <MessageCircle size={16} className="text-blue-500" />
-                      <span>{postReplies} repl{postReplies !== 1 ? 'ies' : 'y'}</span>
+
+                    {/* Post Stats */}
+                    <div className="flex items-center gap-6 text-sm text-gray-600 mb-4 px-2 py-3 bg-gray-50 rounded-lg">
+                      <div className="flex items-center gap-1.5 hover:text-red-500 transition-colors cursor-pointer">
+                        <Heart size={16} className="text-red-500" />
+                        <span className="font-semibold">{postLikes}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 hover:text-blue-500 transition-colors cursor-pointer">
+                        <MessageCircle size={16} className="text-blue-500" />
+                        <span className="font-semibold">{postReplies}</span>
+                      </div>
+                      <div className="ml-auto text-xs">
+                        {postReplies > 0 && `${postReplies} comment${postReplies !== 1 ? 's' : ''}`}
+                      </div>
+                    </div>
+
+                    {/* Post Actions */}
+                    <div className="flex gap-1 -mx-2 border-t border-gray-200 pt-4">
+                      <button
+                        onClick={() => handleLikePost(post._id)}
+                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all duration-200 hover:scale-105 ${
+                          post.likes?.some(like => like === (post.authorId?._id || post.authorId?.id)) 
+                            ? 'text-red-500 bg-red-50' 
+                            : 'text-gray-600 hover:text-red-500 hover:bg-red-50'
+                        }`}
+                      >
+                        <Heart size={20} fill={post.likes?.some(like => like === (post.authorId?._id || post.authorId?.id)) ? 'currentColor' : 'none'} />
+                        <span>Like</span>
+                      </button>
+                      
+                      <button
+                        onClick={() => togglePost(post._id)}
+                        className="flex-1 flex items-center justify-center gap-2 py-3 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg font-medium transition-all duration-200 hover:scale-105"
+                      >
+                        <MessageCircle size={20} />
+                        <span>Comment</span>
+                      </button>
+                      
+                      <button 
+                        onClick={() => handleSharePost(post._id)} 
+                        className="flex-1 flex items-center justify-center gap-2 py-3 text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200 hover:scale-105"
+                      >
+                        <Share2 size={20} />
+                        <span>Share</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Post Actions */}
-                  <div className="flex border-t border-b border-gray-100">
-                    <button
-                      onClick={() => handleLikePost(post._id)}
-                      className={`flex-1 flex items-center justify-center gap-2 py-3 hover:bg-gray-50 transition-colors ${
-                        post.likes?.some(like => like === (post.authorId?._id || post.authorId?.id)) 
-                          ? 'text-red-500' 
-                          : 'text-gray-600 hover:text-red-500'
-                      }`}
-                    >
-                      <ThumbsUp size={20} />
-                      <span>Like</span>
-                    </button>
-                    
-                    <button
-                      onClick={() => togglePost(post._id)}
-                      className="flex-1 flex items-center justify-center gap-2 py-3 text-gray-600 hover:text-blue-600 hover:bg-gray-50 transition-colors"
-                    >
-                      <MessageCircle size={20} />
-                      <span>Comment</span>
-                    </button>
-                    
-                    <button className="flex-1 flex items-center justify-center gap-2 py-3 text-gray-600 hover:text-green-600 hover:bg-gray-50 transition-colors">
-                      <Share2 size={20} />
-                      <span>Share</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Replies Section - Only show when expanded */}
-                {isExpanded && (
-                  <div className="bg-gray-50 border-t border-gray-100 p-6">
-                    {/* Reply Input */}
-                    <div className="mb-6">
-                      <div className="flex items-start gap-3">
-                        <div className="w-8 h-8 bg-gray-300 rounded-full"></div>
+                  {/* Replies Section */}
+                  {isExpanded && (
+                    <div className="bg-gradient-to-b from-gray-50 to-white border-t border-gray-200 p-6 space-y-4">
+                      {/* Reply Input */}
+                      <div className="flex items-start gap-3 pb-4 border-b border-gray-200">
+                        <div className="ring-2 ring-offset-1 ring-blue-200 rounded-full flex-shrink-0">
+                          {currentUserProfile?.profilePhoto ? (
+                            <img src={resolveUrl(currentUserProfile.profilePhoto)} alt="my-avatar" className="w-9 h-9 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-9 h-9 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                              {currentUserProfile?.fullName?.split(' ').map(n => n[0]).join('')}
+                            </div>
+                          )}
+                        </div>
                         <div className="flex-1">
+                          <p className="text-xs font-semibold text-gray-600 mb-2">
+                            {currentUserProfile?.fullName || 'You'}
+                          </p>
                           <input
                             type="text"
-                            placeholder="Write a reply..."
+                            placeholder="Share your thoughts..."
                             value={replyInputs[post._id] || ''}
                             onChange={e => setReplyInputs({ ...replyInputs, [post._id]: e.target.value })}
                             onKeyDown={e => e.key === 'Enter' && handleAddReply(post._id)}
-                            className="w-full border border-gray-300 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            className="w-full border border-gray-300 rounded-full px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                           />
                         </div>
                       </div>
-                    </div>
 
-                    {/* Replies List */}
-                    {post.replies?.length > 0 ? (
-                      <div className="space-y-4">
-                        {post.replies.map(reply => (
-                          <div key={reply._id} className="bg-white rounded-xl p-4 border border-gray-200">
-                            <div className="flex items-start justify-between mb-2">
-                              <div className="flex items-center gap-2">
-                                <div className="w-8 h-8 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center text-white text-sm font-semibold">
-                                  {reply.authorId?.fullName?.charAt(0) || 'U'}
-                                </div>
-                                <div>
-                                  <h4 className="font-medium text-gray-900">
-                                    {reply.authorId?.fullName || 'Anonymous'}
-                                  </h4>
-                                  <div className="flex items-center gap-1 text-xs text-gray-500">
-                                    <Clock size={12} />
-                                    <span>{formatTime(reply.createdAt)}</span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
+                      {/* Replies List */}
+                      {post.replies?.length > 0 ? (
+                        <div className="space-y-4">
+                          {post.replies.map(reply => {
+                            const isReplyAuthor = reply.authorId?._id === currentUserId || reply.authorId?.id === currentUserId;
                             
-                            <p className="text-gray-700 mb-3">{reply.content}</p>
-                            
-                            {/* Comment Input for this reply */}
-                            <div className="ml-10 mb-3">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="text"
-                                  placeholder="Add a comment..."
-                                  value={commentInputs[reply._id] || ''}
-                                  onChange={e => setCommentInputs({ ...commentInputs, [reply._id]: e.target.value })}
-                                  onKeyDown={e => e.key === 'Enter' && handleAddComment(reply._id, post._id)}
-                                  className="flex-1 border border-gray-300 rounded-full px-3 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                            </div>
-
-                            {/* Comments List */}
-                            {reply.comments?.length > 0 && (
-                              <div className="ml-10 space-y-2">
-                                {reply.comments.map(comment => (
-                                  <div key={comment._id} className="bg-gray-50 rounded-lg p-3">
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <div className="w-6 h-6 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-semibold">
-                                        {comment.authorId?.fullName?.charAt(0) || 'U'}
+                            return (
+                            <div key={reply._id} className="bg-white rounded-xl p-4 border border-gray-200 hover:border-blue-300 transition-colors duration-200">
+                              <div className="flex items-start justify-between mb-2">
+                                <div className="flex items-center gap-2">
+                                  <div className="ring-2 ring-offset-1 ring-green-200 rounded-full">
+                                    {reply.authorId?.profilePhoto ? (
+                                      <img src={resolveUrl(reply.authorId.profilePhoto)} alt="ravatar" className="w-8 h-8 rounded-full object-cover" />
+                                    ) : (
+                                    <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                                      {reply.authorId?.fullName?.split(' ').map(n => n[0]).join('')}
                                       </div>
-                                      <span className="font-medium text-sm text-gray-900">
-                                        {comment.authorId?.fullName || 'Anonymous'}
-                                      </span>
-                                      <span className="text-xs text-gray-500">
-                                        {formatTime(comment.createdAt)}
-                                      </span>
-
-
-                                      
-                                    </div>
-                                    <p className="text-sm text-gray-700">{comment.content}</p>
+                                    )}
                                   </div>
-                                ))}
+                                  <div>
+                                    <h4 className="font-semibold text-gray-900 text-sm">
+                                      {reply.authorId?.fullName || 'Anonymous'}
+                                    </h4>
+                                    <div className="flex items-center gap-1 text-xs text-gray-500">
+                                      <Clock size={10} />
+                                      <span>{formatTime(reply.createdAt)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                                
+                                {isReplyAuthor && (
+                                  <button
+                                    onClick={() => handleDeleteReply(post._id, reply._id)}
+                                    disabled={deletingId === reply._id}
+                                    className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-full transition-all duration-200 hover:scale-110 disabled:opacity-50"
+                                    title="Delete this reply"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-center py-6 text-gray-500">
-                        <MessageCircle size={24} className="mx-auto mb-2 opacity-50" />
-                        <p>No replies yet. Be the first to respond!</p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
+                              
+                              <p className="text-gray-700 text-sm mb-3 ml-10">{reply.content}</p>
+                              
+                              {/* Comment Input */}
+                              <div className="ml-10 mb-3">
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    placeholder="Add a comment..."
+                                    value={commentInputs[reply._id] || ''}
+                                    onChange={e => setCommentInputs({ ...commentInputs, [reply._id]: e.target.value })}
+                                    onKeyDown={e => e.key === 'Enter' && handleAddComment(reply._id, post._id)}
+                                    className="flex-1 border border-gray-300 rounded-full px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Comments List */}
+                              {reply.comments?.length > 0 && (
+                                <div className="ml-10 space-y-2">
+                                  {reply.comments.map(comment => {
+                                    const isCommentAuthor = comment.authorId?._id === currentUserId || comment.authorId?.id === currentUserId;
+                                    
+                                    return (
+                                    <div key={comment._id} className="bg-gray-100 rounded-lg p-3 hover:bg-gray-150 transition-colors duration-200">
+                                      <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center gap-1.5">
+                                          <div>
+                                            {comment.authorId?.profilePhoto ? (
+                                              <img src={resolveUrl(comment.authorId.profilePhoto)} alt="cavatar" className="w-6 h-6 rounded-full object-cover ring-1 ring-purple-200" />
+                                            ) : (
+                                              <div className="w-6 h-6 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                                                {comment.authorId?.fullName?.split(' ').map(n => n[0]).join('')}
+                                              </div>
+                                            )}
+                                          </div>
+                                          <span className="font-semibold text-xs text-gray-900">
+                                            {comment.authorId?.fullName || 'Anonymous'}
+                                          </span>
+                                          <span className="text-xs text-gray-600">
+                                            · {formatTime(comment.createdAt)}
+                                          </span>
+                                        </div>
+                                        
+                                        {isCommentAuthor && (
+                                          <button
+                                            onClick={() => handleDeleteComment(post._id, reply._id, comment._id)}
+                                            disabled={deletingId === comment._id}
+                                            className="text-red-500 hover:text-red-700 hover:bg-red-50 p-0.5 rounded transition-all duration-200 hover:scale-110 disabled:opacity-50"
+                                            title="Delete comment"
+                                          >
+                                            <Trash2 size={12} />
+                                          </button>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-gray-700 mt-1">{comment.content}</p>
+                                    </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-center py-8">
+                          <MessageCircle size={32} className="mx-auto mb-2 text-gray-300" />
+                          <p className="text-gray-500 text-sm">No replies yet. Be the first to comment! 💬</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
     </div>
   );

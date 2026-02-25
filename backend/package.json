@@ -27,6 +27,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.6.3",
     "morgan": "^1.10.0",
+    "multer": "^2.0.2",
     "pdfkit": "^0.17.2",
     "string-similarity": "^4.0.4",
     "svix": "^1.81.0",

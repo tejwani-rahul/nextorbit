@@ -23,7 +23,7 @@ const getUserId = (req) => {
 // CREATE POST    
 exports.createPost = async (req, res) => {
     try {
-        const { title, content } = req.body;
+        const { title, content, imageUrl } = req.body;
         
         // Get user ID
         const userId = getUserId(req);
@@ -36,6 +36,7 @@ exports.createPost = async (req, res) => {
         const post = await Post.create({
             title,
             content,
+            imageUrl,
             authorId: userId // Use the correct user ID
         });
         
@@ -56,9 +57,13 @@ exports.getPosts = async (req, res) => {
   try {
     console.log('[GET POSTS] Fetching posts...');
     
-    // First get all posts
+    // First get all posts with sharedFrom populated
     const posts = await Post.find()
       .populate('authorId', 'fullName email profilePhoto')
+      .populate({
+        path: 'sharedFrom',
+        populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+      })
       .sort({ createdAt: -1 });
 
     console.log(`[GET POSTS] Found ${posts.length} posts`);
@@ -111,6 +116,10 @@ exports.getPosts = async (req, res) => {
       console.log('[GET POSTS] Falling back to posts only...');
       const posts = await Post.find()
         .populate('authorId', 'fullName email profilePhoto')
+        .populate({
+          path: 'sharedFrom',
+          populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+        })
         .sort({ createdAt: -1 });
       res.json(posts);
     } catch (fallbackErr) {
@@ -368,6 +377,10 @@ exports.getPostsByUser = async (req, res) => {
         
         const posts = await Post.find({ authorId: userId })
             .populate('authorId', 'fullName email profilePhoto')
+            .populate({
+                path: 'sharedFrom',
+                populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+            })
             .sort({ createdAt: -1 });
             
         res.json(posts);
@@ -387,6 +400,150 @@ exports.getRepliesForPost = async (req, res) => {
         res.json(replies);
     } catch (err) {
         console.error('[GET REPLIES FOR POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// UPLOAD IMAGE
+exports.uploadImage = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ 
+                success: false,
+                message: 'No file uploaded' 
+            });
+        }
+
+        const imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+        console.log('[UPLOAD IMAGE] Success:', {
+            filename: req.file.filename,
+            size: req.file.size,
+            url: imageUrl
+        });
+        
+        res.json({ 
+            success: true,
+            url: imageUrl,
+            filename: req.file.filename,
+            message: 'Image uploaded successfully'
+        });
+    } catch (err) {
+        console.error('[UPLOAD IMAGE ERROR]', err);
+        res.status(500).json({ 
+            success: false,
+            message: 'Image upload failed: ' + err.message 
+        });
+    }
+};
+
+// SHARE POST - Create a new post that references the original
+exports.sharePost = async (req, res) => {
+    try {
+        const { postId } = req.params;
+        const { content } = req.body;
+        
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ message: 'User not found' });
+        }
+
+        // Get the original post
+        const originalPost = await Post.findById(postId)
+            .populate('authorId', 'fullName email profilePhoto');
+            
+        if (!originalPost) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        // Create a new post that shares the original
+        const sharedPost = await Post.create({
+            title: `Shared: ${originalPost.title}`,
+            content: content || originalPost.content,
+            authorId: userId,
+            isShared: true,
+            sharedFrom: postId
+        });
+
+        // Populate and return
+        const populatedPost = await Post.findById(sharedPost._id)
+            .populate('authorId', 'fullName email profilePhoto')
+            .populate('sharedFrom', 'content authorId imageUrl createdAt')
+            .exec();
+
+        res.status(201).json(populatedPost);
+    } catch (err) {
+        console.error('[SHARE POST ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// DELETE REPLY
+exports.deleteReply = async (req, res) => {
+    try {
+        const { replyId } = req.params;
+        const userId = getUserId(req);
+        
+        if (!userId) {
+            return res.status(401).json({ message: 'User not found' });
+        }
+
+        const reply = await Reply.findById(replyId);
+        if (!reply) {
+            return res.status(404).json({ message: 'Reply not found' });
+        }
+
+        // Check if user is the author
+        if (reply.authorId.toString() !== userId.toString()) {
+            return res.status(403).json({ message: 'Not authorized to delete this reply' });
+        }
+
+        // Delete associated comments
+        await Comment.deleteMany({ replyId: replyId });
+
+        // Delete the reply
+        await Reply.findByIdAndDelete(replyId);
+
+        res.json({ 
+            success: true,
+            message: 'Reply deleted',
+            deletedReplyId: replyId
+        });
+    } catch (err) {
+        console.error('[DELETE REPLY ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// DELETE COMMENT
+exports.deleteComment = async (req, res) => {
+    try {
+        const { commentId } = req.params;
+        const userId = getUserId(req);
+        
+        if (!userId) {
+            return res.status(401).json({ message: 'User not found' });
+        }
+
+        const comment = await Comment.findById(commentId);
+        if (!comment) {
+            return res.status(404).json({ message: 'Comment not found' });
+        }
+
+        // Check if user is the author
+        if (comment.authorId.toString() !== userId.toString()) {
+            return res.status(403).json({ message: 'Not authorized to delete this comment' });
+        }
+
+        // Delete the comment
+        await Comment.findByIdAndDelete(commentId);
+
+        res.json({ 
+            success: true,
+            message: 'Comment deleted',
+            deletedCommentId: commentId
+        });
+    } catch (err) {
+        console.error('[DELETE COMMENT ERROR]', err);
         res.status(500).json({ message: err.message });
     }
 };
