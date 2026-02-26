@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDispatch } from 'react-redux';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
 import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap } from 'lucide-react';
@@ -7,6 +8,7 @@ import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
 import InteractiveRoadmap from './InteractiveRoadmap';
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
+import { clearAllContent } from '../../store/slices/roadmapContentSlice';
 
 /**
  * Career Roadmap Builder Component
@@ -28,7 +30,8 @@ const CareerRoadmapBuilder = () => {
   const navigate = useNavigate();
   const { enrollmentId } = useParams(); // Get enrollmentId from URL params
   const { getToken } = useAuth(); // For streaming fetch auth
-  
+  const dispatch = useDispatch();
+
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Result
 
@@ -76,21 +79,21 @@ const CareerRoadmapBuilder = () => {
   const loadRoadmapFromEnrollment = async (id) => {
     setIsLoadingFromURL(true);
     setError(null);
-    
+
     try {
       // Fetch the specific enrollment with roadmap data
       const response = await axios.get(`/roadmap/user/all`);
       const roadmaps = response.data.roadmaps || [];
-      
+
       // Find the specific enrollment by ID
       const targetRoadmap = roadmaps.find(r => r.enrollmentId === id);
-      
+
       if (!targetRoadmap) {
         setError('Roadmap not found');
         setIsLoadingFromURL(false);
         return;
       }
-      
+
       // Set all the data
       setCareerName(targetRoadmap.careerName);
       setSelectedTools(targetRoadmap.selectedTools || {});
@@ -110,10 +113,10 @@ const CareerRoadmapBuilder = () => {
    */
   const handleAnalyzeCareer = async (e, selectedCareer = null, forceNew = false) => {
     if (e) e.preventDefault();
-    
+
     // Use selectedCareer if provided (from disambiguation), otherwise use careerName state
     const queryName = selectedCareer || careerName.trim();
-    
+
     if (!queryName) {
       setError('Please enter a career name');
       return;
@@ -124,7 +127,7 @@ const CareerRoadmapBuilder = () => {
 
     try {
       const requestBody = { careerName: queryName };
-      
+
       // If user selected from ambiguous matches, include it for direct lookup
       // This flag tells backend to skip semantic search and fetch by canonicalName
       if (selectedCareer) {
@@ -155,21 +158,21 @@ const CareerRoadmapBuilder = () => {
 
       // Extract the nested data object from new backend structure
       const analysisData = response.data.data;
-      
+
       // Auto-correct typos (backend returns correctedName)
       if (analysisData.correctedName && analysisData.correctedName !== careerName) {
         console.log(`✏️ Auto-corrected: "${careerName}" -> "${analysisData.correctedName}"`);
         setCareerName(analysisData.correctedName); // Update state with correct spelling
       }
-      
+
       setConfiguration(analysisData);
-      
+
       // Pre-select default stack tools (Golden Path)
       // defaultStack is a flat array, we need to match tools to their domains
       const preselected = {};
       if (analysisData.defaultStack && analysisData.domains) {
         Object.entries(analysisData.domains).forEach(([domain, tools]) => {
-          preselected[domain] = tools.filter(tool => 
+          preselected[domain] = tools.filter(tool =>
             analysisData.defaultStack.includes(tool)
           );
         });
@@ -195,13 +198,13 @@ const CareerRoadmapBuilder = () => {
   const handleCareerSelection = (canonicalName) => {
     console.log('🎯 [Selection] User selected canonical name:', canonicalName);
     console.log('🔄 [Selection] Re-analyzing with explicit career name...');
-    
+
     // Update the career name state to the selected canonical name
     setCareerName(canonicalName);
-    
+
     // Clear ambiguous state
     setAmbiguousMatches(null);
-    
+
     // Re-trigger analysis with the canonical name as selectedCareer
     // This bypasses semantic search and does direct lookup in backend
     handleAnalyzeCareer(null, canonicalName);
@@ -213,10 +216,10 @@ const CareerRoadmapBuilder = () => {
    */
   const handleCreateNewCareer = (originalQuery) => {
     console.log('🆕 [Create New] User wants to create new career:', originalQuery);
-    
+
     // Clear ambiguous state
     setAmbiguousMatches(null);
-    
+
     // Re-trigger analysis with forceNew flag
     handleAnalyzeCareer(null, null, true);
   };
@@ -253,10 +256,10 @@ const CareerRoadmapBuilder = () => {
     if (configuration) {
       const validationResult = validateStackSelection(selectedTools, configuration);
       const formatted = formatValidationErrors(validationResult);
-      
+
       setValidationErrors(formatted.errorMessages);
       setValidationWarnings(formatted.warningMessages);
-      
+
       // NEW: Check for suggested auto-fixes (missing dependencies like CSS for React)
       const fixes = getSuggestedFixes(selectedTools, configuration);
       if (fixes.needsFix) {
@@ -264,7 +267,7 @@ const CareerRoadmapBuilder = () => {
       } else {
         setSuggestedFixes([]);
       }
-      
+
       // Always allow preview, but show validation feedback
     }
     setCurrentStep(3);
@@ -278,7 +281,7 @@ const CareerRoadmapBuilder = () => {
       const updatedSelection = applyFixes(selectedTools, suggestedFixes);
       setSelectedTools(updatedSelection);
       setSuggestedFixes([]);
-      
+
       // Re-validate after fixes applied
       if (configuration) {
         const validationResult = validateStackSelection(updatedSelection, configuration);
@@ -298,18 +301,18 @@ const CareerRoadmapBuilder = () => {
     if (configuration) {
       const validationResult = validateStackSelection(selectedTools, configuration);
       const formatted = formatValidationErrors(validationResult);
-      
+
       if (!formatted.canProceed) {
         setValidationErrors(formatted.errorMessages);
         setError('Please fix the validation errors before generating your roadmap.');
         return; // BLOCK generation
       }
-      
+
       // Clear previous errors, keep warnings
       setValidationErrors([]);
       setValidationWarnings(formatted.warningMessages);
     }
-    
+
     setIsGenerating(true);
     setError(null);
     setGenerationProgress({ phase: 'starting', message: 'Initializing roadmap generation...' });
@@ -407,7 +410,7 @@ const CareerRoadmapBuilder = () => {
           // Always release the reader — whether we exited normally, via a thrown
           // event error, or a network interruption. Without this, an aborted stream
           // holds the underlying TCP connection open until GC runs.
-          reader.cancel().catch(() => {}); // best-effort; safe to ignore if already closed
+          reader.cancel().catch(() => { }); // best-effort; safe to ignore if already closed
         }
 
         if (!blueprintData) {
@@ -427,7 +430,7 @@ const CareerRoadmapBuilder = () => {
       });
 
       const enrollmentData = enrollmentResponse.data.enrollment;
-      
+
       // Store both enrollment info and roadmap content
       setGeneratedRoadmap({
         ...enrollmentData.roadmapData, // The blueprint content
@@ -437,13 +440,13 @@ const CareerRoadmapBuilder = () => {
         hash: blueprintData.hash,
         isNewBlueprint: blueprintData.isNew
       });
-      
+
       // Set blueprintId for API calls
       setBlueprintId(enrollmentData.enrollmentId);
-      
+
       // Navigate to URL-based route for persistence
       navigate(`/roadmap/${enrollmentData.enrollmentId}`);
-      
+
       setCurrentStep(4);
     } catch (err) {
       console.error('Generate error:', err);
@@ -465,6 +468,7 @@ const CareerRoadmapBuilder = () => {
     setGeneratedRoadmap(null);
     setBlueprintId(null);
     setError(null);
+    dispatch(clearAllContent()); // Clear cached roadmap content from Redux
   };
 
   /**
@@ -564,7 +568,7 @@ const CareerRoadmapBuilder = () => {
                     Object.keys(configuration.domains || {}).forEach(domain => {
                       newSelection[domain] = [];
                     });
-                    
+
                     // Map stack tools to domains
                     stack.tools.forEach(tool => {
                       Object.entries(configuration.domains || {}).forEach(([domain, tools]) => {
@@ -573,7 +577,7 @@ const CareerRoadmapBuilder = () => {
                         }
                       });
                     });
-                    
+
                     setSelectedTools(newSelection);
                   }}
                   className="p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left"
@@ -631,7 +635,7 @@ const CareerRoadmapBuilder = () => {
             // Deduplicate tools array to prevent duplicate key errors
             const uniqueTools = [...new Set(tools)];
             const selectedCount = selectedTools[category]?.length || 0;
-            
+
             return (
               <div key={category}>
                 <div className="flex items-center justify-between mb-3">
@@ -913,7 +917,7 @@ const CareerRoadmapBuilder = () => {
    * Render Step 4: Generated Roadmap - Interactive Version
    */
   const renderStep4 = () => (
-    <InteractiveRoadmap 
+    <InteractiveRoadmap
       roadmap={generatedRoadmap}
       blueprintId={blueprintId}
       onReset={handleReset}
@@ -939,27 +943,25 @@ const CareerRoadmapBuilder = () => {
               {[1, 2, 3].map((step, index) => (
                 <div key={step} className="flex items-center">
                   <div
-                    className={`w-12 h-12 rounded-full flex items-center justify-center font-bold transition-all ${
-                      step < currentStep
+                    className={`w-12 h-12 rounded-full flex items-center justify-center font-bold transition-all ${step < currentStep
                         ? 'bg-green-500 text-white'
                         : step === currentStep
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-200 text-gray-600'
-                    }`}
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-gray-200 text-gray-600'
+                      }`}
                   >
                     {step < currentStep ? <CheckCircle className="w-6 h-6" /> : step}
                   </div>
                   {index < 2 && (
                     <div
-                      className={`w-40 h-1 mx-4 transition-all ${
-                        step < currentStep ? 'bg-green-500' : 'bg-gray-200'
-                      }`}
+                      className={`w-40 h-1 mx-4 transition-all ${step < currentStep ? 'bg-green-500' : 'bg-gray-200'
+                        }`}
                     />
                   )}
                 </div>
               ))}
             </div>
-            
+
             {/* Step labels - aligned with circles */}
             <div className="flex items-center justify-center">
               {[
@@ -969,9 +971,8 @@ const CareerRoadmapBuilder = () => {
               ].map((item, index) => (
                 <div key={item.step} className="flex items-center">
                   <div className="w-12 flex justify-center">
-                    <span className={`text-sm whitespace-nowrap ${
-                      currentStep === item.step ? 'text-indigo-600 font-semibold' : 'text-gray-600'
-                    }`}>
+                    <span className={`text-sm whitespace-nowrap ${currentStep === item.step ? 'text-indigo-600 font-semibold' : 'text-gray-600'
+                      }`}>
                       {item.label}
                     </span>
                   </div>
