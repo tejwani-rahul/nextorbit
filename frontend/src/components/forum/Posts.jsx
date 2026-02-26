@@ -34,11 +34,25 @@ const CommunityForum = ({ token: propToken }) => {
   const resolveUrl = (url) => {
     if (!url) return null;
     try {
-      if (url.startsWith('http://') || url.startsWith('https://')) return url;
+      // If it's already a full URL, return as is
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        console.log('[IMAGE] Using full URL:', url);
+        return url;
+      }
+      // If it starts with /uploads, prepend the origin
+      if (url.includes('uploads')) {
+        const origin = 'http://localhost:5000';
+        const finalUrl = url.startsWith('/') ? `${origin}${url}` : `${origin}/${url}`;
+        console.log('[IMAGE] Resolved URL:', finalUrl);
+        return finalUrl;
+      }
+      // Default: prepend origin if not already there
       const origin = 'http://localhost:5000';
-      if (url.startsWith('/')) return `${origin}${url}`;
-      return `${origin}/${url}`;
+      const finalUrl = url.startsWith('/') ? `${origin}${url}` : `${origin}/${url}`;
+      console.log('[IMAGE] Resolved URL (default):', finalUrl);
+      return finalUrl;
     } catch (e) {
+      console.error('[IMAGE] Error resolving URL:', e, 'Original:', url);
       return url;
     }
   };
@@ -187,7 +201,7 @@ const CommunityForum = ({ token: propToken }) => {
         setPosts(prevPosts => [newPost, ...prevPosts]);
         
         // Also add to user posts if current user is the author
-        if (newPost.authorId?._id === currentUserId || newPost.authorId?.id === currentUserId) {
+        if (newPost.authorId?.clerkUserId === userId) {
           setUserPosts(prevPosts => [newPost, ...prevPosts]);
         }
         
@@ -249,7 +263,7 @@ const CommunityForum = ({ token: propToken }) => {
         setPosts(prev => [shared, ...prev]);
         
         // Also add to user posts if current user is the sharer
-        if (shared.authorId?._id === currentUserId || shared.authorId?.id === currentUserId) {
+        if (shared.authorId?.clerkUserId === userId) {
           setUserPosts(prev => [shared, ...prev]);
         }
       } else {
@@ -265,7 +279,7 @@ const CommunityForum = ({ token: propToken }) => {
 
   // Delete post (owner only)
   const handleDeletePost = async (postId) => {
-    if (!window.confirm('Are you sure you want to delete this post?')) {
+    if (!window.confirm('Are you sure you want to delete this post? This action cannot be undone.')) {
       return;
     }
 
@@ -280,14 +294,18 @@ const CommunityForum = ({ token: propToken }) => {
       });
       
       if (res.ok) {
+        console.log('[DELETE] Post deleted successfully:', postId);
         setPosts(prevPosts => prevPosts.filter(p => p._id !== postId));
         setUserPosts(prevPosts => prevPosts.filter(p => p._id !== postId));
+        alert('Post deleted successfully');
       } else {
-        alert('Failed to delete post');
+        const error = await res.json();
+        console.error('[DELETE] Failed:', error);
+        alert(`Failed to delete post: ${error.message || 'Unknown error'}`);
       }
     } catch (err) {
-      console.error('Error deleting post:', err);
-      alert('Error deleting post');
+      console.error('[DELETE] Error:', err);
+      alert(`Error deleting post: ${err.message}`);
     } finally {
       setDeletingId(null);
     }
@@ -295,7 +313,7 @@ const CommunityForum = ({ token: propToken }) => {
 
   // Delete reply (owner only)
   const handleDeleteReply = async (postId, replyId) => {
-    if (!window.confirm('Delete this reply?')) {
+    if (!window.confirm('Are you sure you want to delete this reply?')) {
       return;
     }
 
@@ -310,6 +328,7 @@ const CommunityForum = ({ token: propToken }) => {
       });
       
       if (res.ok) {
+        console.log('[DELETE] Reply deleted:', replyId);
         setPosts(prevPosts =>
           prevPosts.map(post => {
             if (post._id === postId) {
@@ -321,9 +340,13 @@ const CommunityForum = ({ token: propToken }) => {
             return post;
           })
         );
+      } else {
+        const error = await res.json();
+        alert(`Failed to delete reply: ${error.message || 'Unknown error'}`);
       }
     } catch (err) {
-      console.error('Error deleting reply:', err);
+      console.error('[DELETE] Error deleting reply:', err);
+      alert(`Error deleting reply: ${err.message}`);
     } finally {
       setDeletingId(null);
     }
@@ -331,7 +354,7 @@ const CommunityForum = ({ token: propToken }) => {
 
   // Delete comment (owner only)
   const handleDeleteComment = async (postId, replyId, commentId) => {
-    if (!window.confirm('Delete this comment?')) {
+    if (!window.confirm('Are you sure you want to delete this comment?')) {
       return;
     }
 
@@ -346,6 +369,7 @@ const CommunityForum = ({ token: propToken }) => {
       });
       
       if (res.ok) {
+        console.log('[DELETE] Comment deleted:', commentId);
         setPosts(prevPosts =>
           prevPosts.map(post => {
             if (post._id === postId) {
@@ -365,9 +389,13 @@ const CommunityForum = ({ token: propToken }) => {
             return post;
           })
         );
+      } else {
+        const error = await res.json();
+        alert(`Failed to delete comment: ${error.message || 'Unknown error'}`);
       }
     } catch (err) {
-      console.error('Error deleting comment:', err);
+      console.error('[DELETE] Error deleting comment:', err);
+      alert(`Error deleting comment: ${err.message}`);
     } finally {
       setDeletingId(null);
     }
@@ -684,7 +712,17 @@ const CommunityForum = ({ token: propToken }) => {
               const isExpanded = expandedPosts[post._id];
               const postLikes = post.likes?.length || 0;
               const postReplies = post.replies?.length || 0;
-              const isPostAuthor = post.authorId?._id === currentUserId || post.authorId?.id === currentUserId;
+              const isPostAuthor = post.authorId?.clerkUserId === userId;
+              
+              // Debug logging
+              if (!isPostAuthor && post.authorId?.clerkUserId) {
+                console.log('[DEBUG] Post author check:', {
+                  postAuthorClerkUserId: post.authorId.clerkUserId,
+                  currentClerkUserId: userId,
+                  isPostAuthor,
+                  match: post.authorId.clerkUserId === userId
+                });
+              }
               
               return (
                 <div 
@@ -747,8 +785,14 @@ const CommunityForum = ({ token: propToken }) => {
                         <div className="mt-4 rounded-xl overflow-hidden shadow-md hover:shadow-lg transition-shadow duration-300">
                           <img 
                             src={resolveUrl(post.imageUrl)} 
-                            alt="Post" 
-                            className="w-full h-80 object-cover hover:scale-105 transition-transform duration-300"
+                            alt="Post image"
+                            onLoad={() => console.log('[IMAGE] Successfully loaded:', post.imageUrl)}
+                            onError={(e) => {
+                              console.error('[IMAGE] Failed to load:', post.imageUrl);
+                              console.error('[IMAGE] Error details:', e);
+                              e.target.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="300"%3E%3Crect fill="%23f0f0f0" width="400" height="300"/%3E%3Ctext x="50%25" y="50%25" text-anchor="middle" dy=".3em" fill="%23999" font-family="sans-serif" font-size="16"%3EImage failed to load%3C/text%3E%3C/svg%3E';
+                            }}
+                            className="w-full max-h-96 object-contain bg-gray-100 rounded-lg hover:scale-105 transition-transform duration-300"
                           />
                         </div>
                       )}
@@ -775,12 +819,14 @@ const CommunityForum = ({ token: propToken }) => {
                             {post.sharedFrom.content}
                           </div>
                           {post.sharedFrom.imageUrl && (
-                            <img 
-                              src={resolveUrl(post.sharedFrom.imageUrl)} 
-                              alt="shared" 
-                              className="w-full h-48 object-cover rounded-lg mt-2"
-                            />
-                          )}
+  <div className="mt-3 flex justify-center">
+    <img
+      src={resolveUrl(post.sharedFrom.imageUrl)}
+      alt="shared post image"
+      className="max-w-full max-h-96 object-contain"
+    />
+  </div>
+)}
                         </div>
                       )}
                     </div>
@@ -865,7 +911,7 @@ const CommunityForum = ({ token: propToken }) => {
                       {post.replies?.length > 0 ? (
                         <div className="space-y-4">
                           {post.replies.map(reply => {
-                            const isReplyAuthor = reply.authorId?._id === currentUserId || reply.authorId?.id === currentUserId;
+                            const isReplyAuthor = reply.authorId?.clerkUserId === userId;
                             
                             return (
                             <div key={reply._id} className="bg-white rounded-xl p-4 border border-gray-200 hover:border-blue-300 transition-colors duration-200">
@@ -923,7 +969,7 @@ const CommunityForum = ({ token: propToken }) => {
                               {reply.comments?.length > 0 && (
                                 <div className="ml-10 space-y-2">
                                   {reply.comments.map(comment => {
-                                    const isCommentAuthor = comment.authorId?._id === currentUserId || comment.authorId?.id === currentUserId;
+                                    const isCommentAuthor = comment.authorId?.clerkUserId === userId;
                                     
                                     return (
                                     <div key={comment._id} className="bg-gray-100 rounded-lg p-3 hover:bg-gray-150 transition-colors duration-200">

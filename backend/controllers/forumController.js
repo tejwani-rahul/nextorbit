@@ -42,7 +42,7 @@ exports.createPost = async (req, res) => {
         
         // Populate author information in response
         const populatedPost = await Post.findById(post._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         res.status(201).json(populatedPost);
@@ -59,10 +59,10 @@ exports.getPosts = async (req, res) => {
     
     // First get all posts with sharedFrom populated
     const posts = await Post.find()
-      .populate('authorId', 'fullName email profilePhoto')
+      .populate('authorId', 'fullName email profilePhoto clerkUserId')
       .populate({
         path: 'sharedFrom',
-        populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+        populate: { path: 'authorId', select: 'fullName email profilePhoto clerkUserId' }
       })
       .sort({ createdAt: -1 });
 
@@ -74,14 +74,14 @@ exports.getPosts = async (req, res) => {
         try {
           // Get replies for this post
           const replies = await Reply.find({ postId: post._id })
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .sort({ createdAt: -1 });
 
           // For each reply, get its comments
           const repliesWithComments = await Promise.all(
             replies.map(async (reply) => {
               const comments = await Comment.find({ replyId: reply._id })
-                .populate('authorId', 'fullName email profilePhoto')
+                .populate('authorId', 'fullName email profilePhoto clerkUserId')
                 .sort({ createdAt: -1 });
               
               return {
@@ -115,10 +115,10 @@ exports.getPosts = async (req, res) => {
     try {
       console.log('[GET POSTS] Falling back to posts only...');
       const posts = await Post.find()
-        .populate('authorId', 'fullName email profilePhoto')
+        .populate('authorId', 'fullName email profilePhoto clerkUserId')
         .populate({
           path: 'sharedFrom',
-          populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+          populate: { path: 'authorId', select: 'fullName email profilePhoto clerkUserId' }
         })
         .sort({ createdAt: -1 });
       res.json(posts);
@@ -153,7 +153,7 @@ exports.addReply = async (req, res) => {
         
         // Populate author information in response
         const populatedReply = await Reply.findById(reply._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         res.status(201).json(populatedReply);
@@ -185,7 +185,7 @@ exports.addComment = async (req, res) => {
         
         // Populate author information in response
         const populatedComment = await Comment.findById(comment._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         res.status(201).json(populatedComment);
@@ -225,7 +225,7 @@ exports.likePost = async (req, res) => {
         
         // Get updated post with populated data
         const updatedPost = await Post.findById(post._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         res.json(updatedPost);
@@ -265,7 +265,7 @@ exports.likeReply = async (req, res) => {
         
         // Get updated reply with populated data
         const updatedReply = await Reply.findById(reply._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         res.json(updatedReply);
@@ -280,7 +280,7 @@ exports.getPost = async (req, res) => {
     try {
         // Get the post
         const post = await Post.findById(req.params.postId)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .exec();
             
         if (!post) {
@@ -289,14 +289,14 @@ exports.getPost = async (req, res) => {
         
         // Get replies for this post
         const replies = await Reply.find({ postId: post._id })
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .sort({ createdAt: -1 });
 
         // Get comments for each reply
         const repliesWithComments = await Promise.all(
             replies.map(async (reply) => {
                 const comments = await Comment.find({ replyId: reply._id })
-                    .populate('authorId', 'fullName email profilePhoto')
+                    .populate('authorId', 'fullName email profilePhoto clerkUserId')
                     .sort({ createdAt: -1 });
                 
                 return {
@@ -376,10 +376,10 @@ exports.getPostsByUser = async (req, res) => {
         }
         
         const posts = await Post.find({ authorId: userId })
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .populate({
                 path: 'sharedFrom',
-                populate: { path: 'authorId', select: 'fullName email profilePhoto' }
+                populate: { path: 'authorId', select: 'fullName email profilePhoto clerkUserId' }
             })
             .sort({ createdAt: -1 });
             
@@ -394,7 +394,7 @@ exports.getPostsByUser = async (req, res) => {
 exports.getRepliesForPost = async (req, res) => {
     try {
         const replies = await Reply.find({ postId: req.params.postId })
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .sort({ createdAt: -1 });
             
         res.json(replies);
@@ -449,7 +449,7 @@ exports.sharePost = async (req, res) => {
 
         // Get the original post
         const originalPost = await Post.findById(postId)
-            .populate('authorId', 'fullName email profilePhoto');
+            .populate('authorId', 'fullName email profilePhoto clerkUserId');
             
         if (!originalPost) {
             return res.status(404).json({ message: 'Post not found' });
@@ -466,7 +466,7 @@ exports.sharePost = async (req, res) => {
 
         // Populate and return
         const populatedPost = await Post.findById(sharedPost._id)
-            .populate('authorId', 'fullName email profilePhoto')
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
             .populate('sharedFrom', 'content authorId imageUrl createdAt')
             .exec();
 

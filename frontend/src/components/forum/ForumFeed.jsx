@@ -65,7 +65,7 @@ const ForumFeed = ({ token: propToken }) => {
     }
     
     try {
-      const res = await fetch(`${API_URL}/posts`, {
+     const res = await fetch(`${API_URL}/posts?ts=${Date.now()}`, {
         headers: { 
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
