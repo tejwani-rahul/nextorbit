@@ -1,10 +1,25 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { 
   Lock, CheckCircle, ChevronRight, Clock, BookOpen, 
-  Play, Award, RotateCcw, Sparkles, TrendingUp, 
-  Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical, Unlock
+  RotateCcw, Layers, X, FileText, Code, Lightbulb, Loader2,
+  Brain, Wrench, AlertTriangle, Trophy, Zap
 } from 'lucide-react';
 import axios from '../../api/axios';
+
+// --- Unit Type → Icon & Style Mapping ---
+const UNIT_TYPE_CONFIG = {
+  concept:  { icon: Brain,          color: 'text-blue-500',   bg: 'bg-blue-50',   label: 'Concept' },
+  practice: { icon: Wrench,         color: 'text-green-500',  bg: 'bg-green-50',  label: 'Practice' },
+  pattern:  { icon: Zap,            color: 'text-purple-500', bg: 'bg-purple-50', label: 'Pattern' },
+  pitfall:  { icon: AlertTriangle,  color: 'text-amber-500',  bg: 'bg-amber-50',  label: 'Pitfall' },
+  capstone: { icon: Trophy,         color: 'text-yellow-600', bg: 'bg-yellow-50', label: 'Capstone' },
+};
+
+const DIFFICULTY_CONFIG = {
+  beginner:     { label: 'Beginner',     color: 'text-green-700',  bg: 'bg-green-100' },
+  intermediate: { label: 'Intermediate', color: 'text-blue-700',   bg: 'bg-blue-100' },
+  advanced:     { label: 'Advanced',     color: 'text-red-700',    bg: 'bg-red-100' },
+};
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   const [activeTopic, setActiveTopic] = useState(null); 
@@ -380,8 +395,15 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                                         <h5 className="font-medium text-gray-900">{topic.name}</h5>
                                         <p className="text-xs text-gray-500 line-clamp-1">{topic.description}</p>
                                       </div>
-                                      <div className="text-xs font-medium text-slate-400">
-                                        {topic.estimatedHours}h
+                                      <div className="flex items-center gap-2">
+                                        {topic.difficulty && DIFFICULTY_CONFIG[topic.difficulty] && (
+                                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${DIFFICULTY_CONFIG[topic.difficulty].bg} ${DIFFICULTY_CONFIG[topic.difficulty].color}`}>
+                                            {DIFFICULTY_CONFIG[topic.difficulty].label}
+                                          </span>
+                                        )}
+                                        <span className="text-xs font-medium text-slate-400">
+                                          {topic.estimatedHours}h
+                                        </span>
                                       </div>
                                     </div>
 
@@ -410,18 +432,32 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                                             >
                                               <div className="flex items-center gap-3">
                                                 {/* Status Icon */}
-                                                <div className={`
-                                                  w-5 h-5 rounded-full flex items-center justify-center transition-colors
-                                                  ${isCompleted ? 'bg-green-100 text-green-600' : 
-                                                    isLocked ? 'bg-slate-200 text-slate-400' : 
-                                                    'bg-blue-100 text-blue-600'}
-                                                `}>
-                                                  {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : 
-                                                   isLocked ? <Lock className="w-3.5 h-3.5" /> :
-                                                   <Play className="w-3.5 h-3.5 fill-current" />}
-                                                </div>
+                                                {(() => {
+                                                  const typeConfig = UNIT_TYPE_CONFIG[unit.type] || UNIT_TYPE_CONFIG.concept;
+                                                  const TypeIcon = typeConfig.icon;
+                                                  
+                                                  if (isCompleted) {
+                                                    return (
+                                                      <div className="w-5 h-5 rounded-full flex items-center justify-center bg-green-100 text-green-600">
+                                                        <CheckCircle className="w-3.5 h-3.5" />
+                                                      </div>
+                                                    );
+                                                  }
+                                                  if (isLocked) {
+                                                    return (
+                                                      <div className="w-5 h-5 rounded-full flex items-center justify-center bg-slate-200 text-slate-400">
+                                                        <Lock className="w-3.5 h-3.5" />
+                                                      </div>
+                                                    );
+                                                  }
+                                                  return (
+                                                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${unit.isCapstone ? 'bg-yellow-100 text-yellow-600' : typeConfig.bg + ' ' + typeConfig.color}`}>
+                                                      {unit.isCapstone ? <Trophy className="w-3.5 h-3.5" /> : <TypeIcon className="w-3.5 h-3.5" />}
+                                                    </div>
+                                                  );
+                                                })()}
 
-                                                <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : 'text-gray-700 font-medium'}`}>
+                                                <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : unit.isCapstone ? 'text-yellow-700 font-semibold' : 'text-gray-700 font-medium'}`}>
                                                   {unit.title}
                                                 </span>
                                               </div>

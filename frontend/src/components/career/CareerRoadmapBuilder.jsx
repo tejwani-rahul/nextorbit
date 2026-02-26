@@ -330,7 +330,9 @@ const CareerRoadmapBuilder = () => {
           careerName: careerName.trim(),
           selectedTools,
           fundamentals: configuration?.fundamentals || [],
-          dependencies: configuration?.dependencies || {}
+          dependencies: configuration?.dependencies || {},
+          archetype: configuration?.pipeline?.archetype || null,
+          trendContext: configuration?.reasoning || null
         })
       });
 
