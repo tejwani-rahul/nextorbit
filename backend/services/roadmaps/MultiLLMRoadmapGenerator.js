@@ -109,6 +109,8 @@ class MultiLLMRoadmapGenerator {
     this.dependencies = dependencies;
     this.fundamentals = fundamentals;
     this.onProgress = opts.onProgress || (() => {});
+    this.trendContext = opts.trendContext || null;
+    this.archetype = opts.archetype || null;
 
     // Sort tools topologically to ensure correct learning order
     this.selectedTools = this.buildToolsWithDependencies(selectedTools);
@@ -203,6 +205,12 @@ class MultiLLMRoadmapGenerator {
 
     if (missingTools.length > 0) {
       console.warn(`\u26A0\uFE0F [Architect] Missing ${missingTools.length} tools: ${missingTools.join(', ')}. Adding fallback entries...`);
+
+      // If ALL tools are missing, Architect fully failed — notify the user
+      if (missingTools.length === nonFundamentalTools.length) {
+        this.onProgress({ phase: 'architect', message: 'Using standard curriculum structure (architect unavailable)' });
+      }
+
       missingTools.forEach(tool => {
         const category = Object.entries(this.selectedTools).find(
           ([, tools]) => tools.includes(tool)
@@ -211,12 +219,7 @@ class MultiLLMRoadmapGenerator {
         blueprintStructure.push({
           category,
           tool,
-          proposedModules: [
-            `${tool} Foundations & Core Concepts`,
-            `${tool} Practical Patterns & APIs`,
-            `${tool} Advanced Techniques & Best Practices`,
-            `${tool} Production Workflows & Integration`
-          ]
+          proposedModules: this.getCategoryAwareFallbackModules(tool, category)
         });
       });
     }
@@ -358,9 +361,96 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       return parsed.plan;
 
     } catch (error) {
-      console.error("\u274C [Architect] Failed:", error.message);
+      console.error("\u274C [Architect] Primary failed:", error.message);
+
+      // Retry with fallback model
+      console.log("\uD83D\uDD04 [Architect] Retrying with fallback model...");
+      this.onProgress({ phase: 'architect', message: 'Retrying curriculum design...' });
+
+      try {
+        const retryResponse = await callLLMWithFallback(prompt, {
+          systemPrompt: "You are a meticulous Curriculum Architect for a tech learning platform. You hate fluff. You prioritize industry-standard skills over textbook theory. Output strict JSON only.",
+          maxTokens: 4000,
+          temperature: 0.15,
+          groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+          _label: 'Architect-Retry'
+        });
+
+        const retryParsed = parseJSONResponse(retryResponse);
+        if (retryParsed.plan && Array.isArray(retryParsed.plan)) {
+          console.log(`\uD83D\uDCD0 [Architect-Retry] Designed ${retryParsed.plan.length} tool tracks`);
+          return retryParsed.plan;
+        }
+      } catch (retryError) {
+        console.error("\u274C [Architect] Retry also failed:", retryError.message);
+      }
+
       return [];
     }
+  }
+
+  // -------------------------------------------------
+  // CATEGORY-AWARE FALLBACK TEMPLATES
+  // -------------------------------------------------
+
+  getCategoryAwareFallbackModules(tool, category) {
+    const cat = (category || '').toLowerCase();
+
+    if (cat.includes('database') || cat.includes('data')) {
+      return [
+        `${tool} Architecture & Data Modeling`,
+        `${tool} Query Language & CRUD Operations`,
+        `${tool} Indexing, Performance & Query Optimization`,
+        `${tool} Replication, Backups & Production Operations`
+      ];
+    }
+    if (cat.includes('frontend') || cat.includes('ui')) {
+      return [
+        `${tool} Component Architecture & Rendering Model`,
+        `${tool} State Management & Data Flow`,
+        `${tool} Routing, Forms & API Integration`,
+        `${tool} Performance Optimization & Testing`
+      ];
+    }
+    if (cat.includes('backend') || cat.includes('server') || cat.includes('api')) {
+      return [
+        `${tool} Runtime Model & Core APIs`,
+        `${tool} Middleware, Routing & Authentication`,
+        `${tool} Database Integration & ORM Patterns`,
+        `${tool} Error Handling, Logging & Production Hardening`
+      ];
+    }
+    if (cat.includes('devops') || cat.includes('infra') || cat.includes('cloud') || cat.includes('ci')) {
+      return [
+        `${tool} Core Concepts & Setup`,
+        `${tool} Configuration as Code & Automation`,
+        `${tool} Monitoring, Observability & Alerting`,
+        `${tool} Scaling, Security & Incident Response`
+      ];
+    }
+    if (cat.includes('testing') || cat.includes('qa')) {
+      return [
+        `${tool} Test Strategy & Framework Setup`,
+        `${tool} Unit & Integration Testing Patterns`,
+        `${tool} Mocking, Fixtures & Test Data`,
+        `${tool} CI Integration & Coverage Optimization`
+      ];
+    }
+    if (cat.includes('style') || cat.includes('css')) {
+      return [
+        `${tool} Design System & Core Utilities`,
+        `${tool} Responsive Layouts & Component Styling`,
+        `${tool} Theming, Customization & Dark Mode`,
+        `${tool} Performance & Production Build`
+      ];
+    }
+    // Generic fallback
+    return [
+      `${tool} Foundations & Core Concepts`,
+      `${tool} Practical Patterns & APIs`,
+      `${tool} Advanced Techniques & Best Practices`,
+      `${tool} Production Workflows & Integration`
+    ];
   }
 
   // -------------------------------------------------
@@ -451,7 +541,14 @@ You are building the detailed syllabus for **"${tool}"** (Category: ${category})
 INTEGRATION CONTEXT:
 While teaching "${tool}", create natural bridges to these co-selected technologies:
 ${integrationHints}
-Do NOT teach other tools in depth, but DO include integration topics (e.g., "Connecting ${tool} to [other tool]").
+Do NOT teach other tools in depth, but DO include integration topics (e.g., "Connecting ${tool} to [other tool]").${this.trendContext ? `
+
+---
+
+MARKET CONTEXT (${currentYear}):
+Career Path: ${this.archetype || this.careerName}
+${this.trendContext}
+Prioritize trending patterns, modern APIs, and current best practices in your topic choices.${this._getArchetypeInstruction()}` : ''}
 
 ---
 
@@ -467,6 +564,8 @@ TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's T
 4. Pitfall - "Anti-Pattern: Common mistakes with X"
 5. Practice - "Lab: Build a mini-feature using X"
 6. Time Estimate - add estimatedHours per topic (integer hours, realistic for an intermediate learner)
+7. Difficulty Tag - "beginner", "intermediate", or "advanced" based on prerequisite knowledge
+8. Description - one-sentence outcome summary (what the learner CAN DO after this topic)
 
 ---
 
@@ -489,19 +588,27 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       "topics": [
         {
           "topicTitle": "Topic Name Here",
+          "description": "What the learner will master in this topic",
+          "difficulty": "intermediate",
           "estimatedHours": 6,
           "units": [
             { "title": "Mental Model: How X Works", "type": "concept" },
             { "title": "Core API: Implementing X", "type": "concept" },
-            { "title": "Pattern: Real-World X Usage", "type": "practice" },
-            { "title": "Anti-Pattern: Common X Mistakes", "type": "concept" },
-            { "title": "Lab: Build X Feature", "type": "practice" }
+            { "title": "Pattern: Real-World X Usage", "type": "pattern" },
+            { "title": "Anti-Pattern: Common X Mistakes", "type": "pitfall" },
+            { "title": "Lab: Build X Feature", "type": "practice" },
+            { "title": "Capstone: Full Feature with X", "type": "capstone" }
           ]
         }
       ]
     }
   ]
-}`;
+}
+
+FIELD RULES:
+- "difficulty": one of "beginner", "intermediate", "advanced"
+- "description": concise, outcome-focused (what the learner CAN DO after completing this topic)
+- "type": one of "concept", "practice", "pattern", "pitfall", "capstone" — drives UI rendering`;
 
     try {
       const response = await callLLMWithFallback(prompt, {
@@ -565,6 +672,9 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       "topics": [
         {
           "topicTitle": "Arrays, Maps & Time Complexity",
+          "description": "Master fundamental array operations, hash maps, and Big-O analysis",
+          "difficulty": "beginner",
+          "estimatedHours": 8,
           "units": [
             { "title": "Mental Model: How Arrays Work in Memory", "type": "concept" },
             { "title": "Core Patterns: Two Pointers & Sliding Window", "type": "concept" },
@@ -574,7 +684,13 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       ]
     }
   ]
-}`;
+}
+
+FIELD RULES:
+- "difficulty": one of "beginner", "intermediate", "advanced"
+- "description": concise, outcome-focused (what the learner CAN DO after completing this topic)
+- "estimatedHours": integer, realistic for an intermediate learner
+- "type": one of "concept", "practice", "pattern", "pitfall" — drives UI rendering`;
 
     try {
       const response = await callLLMWithFallback(prompt, {
@@ -586,12 +702,36 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       });
 
       const parsed = parseJSONResponse(response);
-      return parsed;
+      const validation = validateToolOutput(parsed, 'Core Fundamentals', 'Prerequisites');
+
+      if (!validation.valid) {
+        console.warn(`   \u26A0\uFE0F [Validation: Fundamentals] Issues: ${validation.errors.join('; ')}`);
+      }
+
+      return validation.data;
 
     } catch (error) {
       console.error(`   \u274C [Fundamentals] Failed:`, error.message);
       return null;
     }
+  }
+
+  // -------------------------------------------------
+  // ARCHETYPE-AWARE BUILDER INSTRUCTIONS
+  // -------------------------------------------------
+
+  _getArchetypeInstruction() {
+    if (!this.archetype) return '';
+
+    const instructions = {
+      ENGINEERING_IMPLEMENTATION: '\nFocus: production code quality, design patterns, CI/CD integration, code review practices, and scalable architecture.',
+      DATA_RESEARCH: '\nFocus: datasets, notebooks/REPL workflows, experiment tracking, statistical rigor, and reproducibility. Prefer hands-on data exploration over pure theory.',
+      PRODUCT_STRATEGY: '\nFocus: user-facing features, A/B testing, analytics instrumentation, rapid prototyping, and cross-functional delivery workflows.',
+      INFRA_PLATFORM: '\nFocus: Infrastructure-as-Code patterns, observability & monitoring, incident response, container orchestration, and reliability engineering.',
+      SECURITY_COMPLIANCE: '\nFocus: threat modeling, secure coding patterns, vulnerability scanning, compliance frameworks, and audit trail implementation.'
+    };
+
+    return instructions[this.archetype] || '';
   }
 
   // -------------------------------------------------
@@ -656,8 +796,9 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
   async runIntegrationPhase(completedSyllabus) {
     console.log(`\u{1F517} [Integration Manager] Scanning for cross-tool gaps...`);
 
-    const allTools = Object.values(this.selectedTools).flat()
-      .filter(t => t !== 'Core Fundamentals');
+    const allTools = Object.entries(this.selectedTools)
+      .filter(([category]) => category !== 'Prerequisites')
+      .flatMap(([, tools]) => tools);
 
     if (allTools.length < 3) {
       console.log(`   \u2139\uFE0F [Integration] < 3 tools, skipping`);
