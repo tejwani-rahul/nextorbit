@@ -118,13 +118,18 @@ function normalizeRoadmapData(llmData, careerName, selectedTools, fundamentals =
                       ? null 
                       : `${categorySlug}-${toolSlug}-topic-${topicGlobalIndex - 1}`;
 
+                  const estimatedHours =
+                    Number.isFinite(subTopic.estimatedHours) && subTopic.estimatedHours > 0
+                      ? Math.round(subTopic.estimatedHours)
+                      : Math.max(2, Math.ceil(units.length * 0.75));
+
                   toolTopics.push({
                     id: topicId,
                     name: subTopic.topicTitle || subTopic.title || `Topic ${topicGlobalIndex}`,
                     moduleTitle: module.moduleTitle,
                     description: `Module: ${module.moduleTitle} • ${units.length} learning units`,
                     prerequisites: prevTopicId ? [prevTopicId] : [],
-                    estimatedHours: Math.max(2, Math.ceil(units.length * 0.75)),
+                    estimatedHours,
                     units: units.map((u, uIdx) => ({
                       id: `${topicId}-unit-${uIdx}`,
                       title: u.title,

@@ -466,6 +466,7 @@ TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's T
 3. Pattern - "Pattern: Real-world usage of X"
 4. Pitfall - "Anti-Pattern: Common mistakes with X"
 5. Practice - "Lab: Build a mini-feature using X"
+6. Time Estimate - add estimatedHours per topic (integer hours, realistic for an intermediate learner)
 
 ---
 
@@ -488,6 +489,7 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       "topics": [
         {
           "topicTitle": "Topic Name Here",
+          "estimatedHours": 6,
           "units": [
             { "title": "Mental Model: How X Works", "type": "concept" },
             { "title": "Core API: Implementing X", "type": "concept" },
@@ -691,6 +693,7 @@ RULES:
 - If the per-tool modules already cover integration well (check EXISTING COVERAGE), return {"needed": false}.
 - Only generate content that is NOT already covered.
 - Each module should have 1 topic with 4-6 units.
+- Include estimatedHours (integer hours) for each topic.
 
 ---
 
@@ -707,6 +710,7 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
         "topics": [
           {
             "topicTitle": "Full Stack Data Flow",
+            "estimatedHours": 4,
             "units": [
               { "title": "Concept: Request Lifecycle from Browser to DB", "type": "concept" },
               { "title": "Lab: Build a Complete Feature End-to-End", "type": "practice" }
