@@ -63,8 +63,12 @@ const generatorOutputSchema = z.object({
 const constraintSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('exclusive_group'),
-    target_domain: nonEmptyString,
-    message: nonEmptyString
+    // New scoped format: list the specific competing tools
+    group_name: nonEmptyString,                                   // e.g. "Relational Databases"
+    tools: z.array(nonEmptyString).min(2, 'Exclusive group must list at least 2 competing tools'),
+    message: nonEmptyString,
+    // Legacy: domain-level exclusion (old DB records)
+    target_domain: z.string().optional()
   }),
   z.object({
     type: z.literal('requires_tool'),
@@ -200,8 +204,20 @@ function validateConstraintReferences(config) {
 
   for (const constraint of (config.constraints || [])) {
     if (constraint.type === 'exclusive_group') {
-      if (!allDomainNames.has(constraint.target_domain.toLowerCase().trim())) {
-        issues.push(`exclusive_group references non-existent domain: "${constraint.target_domain}"`);
+      // New scoped format: validate each tool in the group exists in domains
+      if (Array.isArray(constraint.tools) && constraint.tools.length > 0) {
+        for (const tool of constraint.tools) {
+          if (!allDomainTools.has(tool.toLowerCase().trim())) {
+            issues.push(`exclusive_group "${constraint.group_name}" references non-existent tool: "${tool}"`);
+          }
+        }
+      } else if (constraint.target_domain) {
+        // Legacy domain-scoped format
+        if (!allDomainNames.has(constraint.target_domain.toLowerCase().trim())) {
+          issues.push(`exclusive_group references non-existent domain: "${constraint.target_domain}"`);
+        }
+      } else {
+        issues.push(`exclusive_group "${constraint.group_name || '(unnamed)'}" has neither tools[] nor target_domain`);
       }
     }
     if (constraint.type === 'requires_tool') {
