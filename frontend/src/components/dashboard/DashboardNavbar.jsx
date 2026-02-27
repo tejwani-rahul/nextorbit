@@ -94,7 +94,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
                 <p className="text-xs uppercase tracking-[0.5em] text-gray-500">NextOrbit</p>
                 <h2 className="text-2xl font-semibold text-gray-900">Studio</h2>
               </div>
-              
+
               {/* Collapse Button - Desktop: Collapse sidebar, Mobile: Close menu */}
               <button
                 onClick={() => {
@@ -109,7 +109,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
               >
                 <X className="w-4 h-4" />
               </button>
-              
+
               {/* Desktop Collapse Button */}
               <button
                 onClick={toggleCollapse}
@@ -128,7 +128,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
               <div className="w-10 h-10 bg-gray-900 rounded-lg flex items-center justify-center relative group-hover:opacity-0 transition-opacity duration-200">
                 <div className="w-5 h-5 border-3 border-white rounded-full border-t-transparent border-r-transparent transform rotate-45"></div>
               </div>
-              
+
               {/* Expand Button - Shows on hover, positioned absolutely over logo */}
               <button
                 onClick={toggleCollapse}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Map, Calendar, Trash2, Eye, AlertCircle, Loader2, Plus, Clock, ChevronRight } from 'lucide-react';
+import { Map, Calendar, Trash2, Eye, AlertCircle, Loader2, Plus, Clock, ChevronRight, TrendingUp } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
@@ -19,7 +19,7 @@ const CareerRoadmapsList = () => {
   const fetchRoadmaps = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       const response = await axios.get('/roadmap/user/all');
       setRoadmaps(response.data.roadmaps || []);
@@ -38,7 +38,7 @@ const CareerRoadmapsList = () => {
     }
 
     setDeletingId(enrollmentId);
-    
+
     try {
       await axios.delete(`/roadmap/enrollment/${enrollmentId}`);
       setRoadmaps(roadmaps.filter(r => r.enrollmentId !== enrollmentId));
@@ -56,10 +56,10 @@ const CareerRoadmapsList = () => {
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-      year: 'numeric', 
-      month: 'short', 
-      day: 'numeric' 
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
     });
   };
 
@@ -73,10 +73,29 @@ const CareerRoadmapsList = () => {
     return Object.values(selectedTools).flat().filter(Boolean);
   };
 
+  // Calculate progress from roadmap data
+  const getRoadmapProgress = (roadmap) => {
+    // Use the completedUnits array from the API + calculate total units from roadmapData
+    const completedUnitsArr = roadmap.completedUnits || [];
+    let totalUnits = 0;
+    if (roadmap.roadmapData?.domains) {
+      roadmap.roadmapData.domains.forEach(domain => {
+        domain.topics?.forEach(topic => {
+          totalUnits += topic.units?.length || 0;
+        });
+      });
+    }
+    // If we have completedUnits data, compute from it. Otherwise fallback to stored progress number.
+    const percent = totalUnits > 0
+      ? Math.round((completedUnitsArr.length / totalUnits) * 100)
+      : (roadmap.progress || 0);
+    return { completed: completedUnitsArr.length, total: totalUnits, percent };
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <DashboardNavbar />
-      
+
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         <div className="max-w-5xl mx-auto">
           {/* Header */}
@@ -160,25 +179,23 @@ const CareerRoadmapsList = () => {
               {roadmaps.map((roadmap) => {
                 const tools = getAllTools(roadmap.selectedTools);
                 const isHovered = hoveredId === roadmap.enrollmentId;
-                
+
                 return (
                   <div
                     key={roadmap.enrollmentId}
                     onClick={() => handleView(roadmap)}
                     onMouseEnter={() => setHoveredId(roadmap.enrollmentId)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`bg-white rounded-2xl border-2 cursor-pointer transition-all duration-200 group ${
-                      isHovered 
-                        ? 'border-gray-900 shadow-lg' 
-                        : 'border-slate-100 shadow-sm hover:border-slate-200'
-                    }`}
+                    className={`bg-white rounded-2xl border-2 cursor-pointer transition-all duration-200 group ${isHovered
+                      ? 'border-gray-900 shadow-lg'
+                      : 'border-slate-100 shadow-sm hover:border-slate-200'
+                      }`}
                   >
                     {/* Mobile: Compact List Layout */}
                     <div className="md:hidden p-4">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${
-                          isHovered ? 'bg-gray-900' : 'bg-slate-100'
-                        }`}>
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isHovered ? 'bg-gray-900' : 'bg-slate-100'
+                          }`}>
                           <Map className={`w-5 h-5 transition-colors ${isHovered ? 'text-white' : 'text-gray-600'}`} />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -190,6 +207,21 @@ const CareerRoadmapsList = () => {
                             <span>•</span>
                             <span>{roadmap.roadmapData?.domains?.length || 0} domains</span>
                           </div>
+                          {/* Mobile Progress Bar */}
+                          {(() => {
+                            const prog = getRoadmapProgress(roadmap);
+                            return prog.total > 0 ? (
+                              <div className="mt-2">
+                                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${prog.percent === 100 ? 'bg-emerald-500' : 'bg-blue-500'}`}
+                                    style={{ width: `${prog.percent}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] text-gray-400 mt-0.5 block">{prog.percent}% complete</span>
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                         <div className="flex items-center gap-1">
                           <button
@@ -211,19 +243,17 @@ const CareerRoadmapsList = () => {
                     {/* Desktop: Card Layout */}
                     <div className="hidden md:block">
                       {/* Card Header */}
-                      <div className={`p-5 pb-4 border-b transition-colors ${
-                        isHovered ? 'border-gray-200' : 'border-slate-100'
-                      }`}>
+                      <div className={`p-5 pb-4 border-b transition-colors ${isHovered ? 'border-gray-200' : 'border-slate-100'
+                        }`}>
                         <div className="flex items-start justify-between gap-3">
-                          <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${
-                            isHovered ? 'bg-gray-900' : 'bg-slate-100'
-                          }`}>
+                          <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isHovered ? 'bg-gray-900' : 'bg-slate-100'
+                            }`}>
                             <Map className={`w-5 h-5 transition-colors ${isHovered ? 'text-white' : 'text-gray-600'}`} />
                           </div>
                           <button
                             onClick={(e) => handleDelete(e, roadmap.enrollmentId)}
                             disabled={deletingId === roadmap.enrollmentId}
-                          //className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50 opacity-0 group-hover:opacity-100"
+                            //className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50 opacity-0 group-hover:opacity-100"
                             className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50"
                           >
                             {deletingId === roadmap.enrollmentId ? (
@@ -273,14 +303,53 @@ const CareerRoadmapsList = () => {
                           </div>
                         )}
 
+                        {/* Circular Progress Indicator */}
+                        {(() => {
+                          const prog = getRoadmapProgress(roadmap);
+                          const r = 18;
+                          const circ = 2 * Math.PI * r;
+                          const offset = circ - (prog.percent / 100) * circ;
+                          return (
+                            <div className="mb-4 flex items-center gap-4">
+                              <div className="relative w-14 h-14 flex-shrink-0">
+                                <svg className="w-14 h-14 -rotate-90" viewBox="0 0 44 44">
+                                  <circle cx="22" cy="22" r={r} fill="none" stroke="#f1f5f9" strokeWidth="3" />
+                                  <circle
+                                    cx="22" cy="22" r={r} fill="none"
+                                    className={prog.percent === 100 ? 'stroke-emerald-500' : 'stroke-blue-500'}
+                                    strokeWidth="3" strokeLinecap="round"
+                                    strokeDasharray={circ}
+                                    strokeDashoffset={offset}
+                                    style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                                  />
+                                </svg>
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                  <span className={`text-xs font-bold ${prog.percent === 100 ? 'text-emerald-600' : 'text-gray-700'}`}>{prog.percent}%</span>
+                                </div>
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-xs text-gray-500 flex items-center gap-1">
+                                  <TrendingUp className="w-3 h-3" />
+                                  Progress
+                                </div>
+                                <div className="text-sm font-medium text-gray-700 mt-0.5">
+                                  {prog.completed} / {prog.total} lessons
+                                </div>
+                                {prog.percent === 100 && (
+                                  <span className="text-[10px] text-emerald-600 font-medium">Complete ✓</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         {/* Footer */}
                         <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                           <span className="text-sm text-gray-500">
                             {roadmap.roadmapData?.domains?.length || 0} domains
                           </span>
-                          <div className={`flex items-center gap-1 text-sm font-medium transition-colors ${
-                            isHovered ? 'text-gray-900' : 'text-gray-400'
-                          }`}>
+                          <div className={`flex items-center gap-1 text-sm font-medium transition-colors ${isHovered ? 'text-gray-900' : 'text-gray-400'
+                            }`}>
                             <span>View</span>
                             <ChevronRight className="w-4 h-4" />
                           </div>

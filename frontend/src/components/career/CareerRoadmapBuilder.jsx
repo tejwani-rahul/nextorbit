@@ -934,7 +934,7 @@ const CareerRoadmapBuilder = () => {
       </div>
 
       <DashboardNavbar />
-      <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
+      <main className={`flex-1 min-w-0 ${currentStep === 4 ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
         {/* Progress Indicator */}
         {currentStep < 4 && (
           <div className="max-w-3xl mx-auto mb-8">
@@ -944,10 +944,10 @@ const CareerRoadmapBuilder = () => {
                 <div key={step} className="flex items-center">
                   <div
                     className={`w-12 h-12 rounded-full flex items-center justify-center font-bold transition-all ${step < currentStep
-                        ? 'bg-green-500 text-white'
-                        : step === currentStep
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-gray-200 text-gray-600'
+                      ? 'bg-green-500 text-white'
+                      : step === currentStep
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-gray-200 text-gray-600'
                       }`}
                   >
                     {step < currentStep ? <CheckCircle className="w-6 h-6" /> : step}
