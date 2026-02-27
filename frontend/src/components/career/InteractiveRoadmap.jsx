@@ -301,6 +301,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     }
 
     const unitId = selectedUnit.id;
+    // Check current state directly from completedUnits set
     const isNowComplete = !completedUnits.has(unitId);
 
     setIsUpdating(true);
