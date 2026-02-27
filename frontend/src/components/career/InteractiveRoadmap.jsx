@@ -6,11 +6,14 @@ import {
   ArrowRight, AlertTriangle, Navigation
 } from 'lucide-react';
 import axios from '../../api/axios';
+import { useDispatch } from 'react-redux';
+import { updateRoadmapProgressLocally } from '../../store/slices/careerRoadmapSlice';
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   const [activeTopic, setActiveTopic] = useState(null);
   const [showJumpMenu, setShowJumpMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const dispatch = useDispatch();
 
   // Progress State
   const [completedUnits, setCompletedUnits] = useState(new Set()); // Stores IDs: "topicID-unit-0"
@@ -23,27 +26,37 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   const [sidebarWidth, setSidebarWidth] = useState(400);
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef(null);
+  const contentAbortControllerRef = useRef(null);
 
   // Content Cache
   const [contentCache, setContentCache] = useState({});
 
   // --- 1. INITIAL LOAD: Fetch User Progress ---
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchProgress = async () => {
       try {
         if (!blueprintId) return;
-        // Assuming we have an endpoint that returns the enrollment details including progress
-        // If blueprintId passed here is actually the ENROLLMENT ID:
-        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`);
+        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`, {
+          signal: controller.signal
+        });
 
         if (response.data?.data?.progress?.completedUnits) {
           setCompletedUnits(new Set(response.data.data.progress.completedUnits));
         }
       } catch (error) {
-        console.error("Failed to load progress:", error);
+        if (!axios.isCancel(error)) {
+          console.error("Failed to load progress:", error);
+        }
       }
     };
+
     fetchProgress();
+
+    return () => {
+      controller.abort();
+    };
   }, [blueprintId]);
 
   // --- GROUPING LOGIC ---
@@ -75,16 +88,16 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return groups;
   }, [roadmap]);
 
-  const getModuleTitle = (topic) => {
+  const getModuleTitle = useCallback((topic) => {
     if (topic?.moduleTitle) return topic.moduleTitle;
     if (typeof topic?.description === 'string') {
       const match = topic.description.match(/^Module:\s*([^•]+)\s*•/i);
       if (match?.[1]) return match[1].trim();
     }
     return 'Module';
-  };
+  }, []);
 
-  const groupTopicsByModule = (topics = []) => {
+  const groupTopicsByModule = useCallback((topics = []) => {
     const map = new Map();
     topics.forEach((topic) => {
       const title = getModuleTitle(topic);
@@ -96,10 +109,10 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       title,
       topics: items
     }));
-  };
+  }, [getModuleTitle]);
 
   // --- 2. LOGIC: Helper to generate consistent IDs ---
-  const getUnitId = (topicId, index) => `${topicId}-unit-${index}`;
+  const getUnitId = useCallback((topicId, index) => `${topicId}-unit-${index}`, []);
 
   // --- 3. LOGIC: Locking System ---
   // Flatten all units to determine linear order
@@ -123,19 +136,15 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       });
     });
     return units;
-  }, [roadmap]);
+  }, [roadmap, getUnitId]);
 
-  const isUnitLocked = (unitId) => {
+  const isUnitLocked = useCallback((unitId) => {
     const currentIndex = allUnitsLinear.findIndex(u => u.id === unitId);
     if (currentIndex <= 0) return false; // First unit is always unlocked
 
     const prevUnitId = allUnitsLinear[currentIndex - 1].id;
     return !completedUnits.has(prevUnitId);
-  };
-
-  const getNextPlayableUnit = () => {
-    return allUnitsLinear.find(u => !completedUnits.has(u.id));
-  };
+  }, [allUnitsLinear, completedUnits]);
 
   // --- HANDLERS ---
 
@@ -176,12 +185,12 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   }, [isSidebarOpen]);
 
 
-  const handleTopicClick = (topicId) => {
-    setActiveTopic(activeTopic === topicId ? null : topicId);
-  };
+  const handleTopicClick = useCallback((topicId) => {
+    setActiveTopic(prev => prev === topicId ? null : topicId);
+  }, []);
 
   // --- HANDLER: Navigate to next unit ---
-  const handleGoToNextUnit = () => {
+  const handleGoToNextUnit = useCallback(() => {
     if (!selectedUnit) return;
     const currentIdx = allUnitsLinear.findIndex(u => u.id === selectedUnit.id);
     if (currentIdx < 0 || currentIdx >= allUnitsLinear.length - 1) return;
@@ -203,31 +212,44 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
             // Fetch content if not cached
             if (!contentCache[unit.title] && !(unit.description && unit.description.length > 0)) {
               setLoadingContent(true);
+
+              if (contentAbortControllerRef.current) {
+                contentAbortControllerRef.current.abort();
+              }
+              contentAbortControllerRef.current = new AbortController();
+
               axios.post('/roadmap/content', {
                 blueprintId: blueprintId,
                 domainId: domain.id,
                 topicId: topic.id
+              }, {
+                signal: contentAbortControllerRef.current.signal
               }).then(response => {
                 const result = response.data;
-                const newCache = { ...contentCache };
-                result.data.units.forEach(u => newCache[u.title] = u);
-                setContentCache(newCache);
-              }).catch(err => console.error('Content Load Error:', err))
-                .finally(() => setLoadingContent(false));
+                setContentCache(prev => {
+                  const newCache = { ...prev };
+                  result.data.units.forEach(u => newCache[u.title] = u);
+                  return newCache;
+                });
+              }).catch(err => {
+                if (!axios.isCancel(err)) {
+                  console.error('Content Load Error:', err);
+                }
+              }).finally(() => setLoadingContent(false));
             }
             return;
           }
         }
       }
     }
-  };
+  }, [allUnitsLinear, selectedUnit, roadmap.domains, getUnitId, isUnitLocked, contentCache, blueprintId]);
 
   // --- HANDLER: Reset with confirmation ---
-  const handleResetClick = () => {
+  const handleResetClick = useCallback(() => {
     setShowResetConfirm(true);
-  };
+  }, []);
 
-  const handleResetConfirm = async () => {
+  const handleResetConfirm = useCallback(async () => {
     setShowResetConfirm(false);
 
     // Call backend to clear progress in database
@@ -247,19 +269,13 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     setIsSidebarOpen(false);
     setContentCache({});
     if (onReset) onReset();
-  };
+  }, [blueprintId, onReset]);
 
-  const handleUnitClick = async (unit, topic, domainId, unitIndex, e) => {
+  const handleUnitClick = useCallback(async (unit, topic, domainId, unitIndex, e) => {
     e.stopPropagation();
 
     const unitId = getUnitId(topic.id, unitIndex);
     const locked = isUnitLocked(unitId);
-
-    // OPTIONAL: Strict locking (prevent click)
-    // if (locked) {
-    //   alert("Please complete the previous lesson first!");
-    //   return;
-    // }
 
     setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
     setIsSidebarOpen(true);
@@ -271,28 +287,39 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     // Fetch Content
     setLoadingContent(true);
+
+    if (contentAbortControllerRef.current) {
+      contentAbortControllerRef.current.abort();
+    }
+    contentAbortControllerRef.current = new AbortController();
+
     try {
-      // Use blueprintId (which might be enrollment ID) for context
       const response = await axios.post('/roadmap/content', {
         blueprintId: blueprintId,
         domainId,
         topicId: topic.id
+      }, {
+        signal: contentAbortControllerRef.current.signal
       });
 
       const result = response.data;
-      const newCache = { ...contentCache };
-      result.data.units.forEach(u => newCache[u.title] = u);
-      setContentCache(newCache);
+      setContentCache(prev => {
+        const newCache = { ...prev };
+        result.data.units.forEach(u => newCache[u.title] = u);
+        return newCache;
+      });
 
     } catch (error) {
-      console.error("Content Load Error:", error);
+      if (!axios.isCancel(error)) {
+        console.error("Content Load Error:", error);
+      }
     } finally {
       setLoadingContent(false);
     }
-  };
+  }, [getUnitId, isUnitLocked, contentCache, blueprintId]);
 
   // --- 4. PROGRESS HANDLER ---
-  const handleToggleComplete = async () => {
+  const handleToggleComplete = useCallback(async () => {
     if (!selectedUnit || isUpdating) return;
 
     if (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id)) {
@@ -301,12 +328,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     }
 
     const unitId = selectedUnit.id;
-    // Check current state directly from completedUnits set
     const isNowComplete = !completedUnits.has(unitId);
 
     setIsUpdating(true);
 
-    // 1. Optimistic Update (Immediate UI feedback)
+    // 1. Optimistic Update
     setCompletedUnits(prev => {
       const next = new Set(prev);
       if (isNowComplete) next.add(unitId);
@@ -321,10 +347,12 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         isCompleted: isNowComplete
       });
 
-      // 3. If completing, check if we should auto-advance or just notify
-      if (isNowComplete) {
-        // Optionally fetch fresh progress to ensure sync
-      }
+      // Update global cache so the list view is in sync
+      dispatch(updateRoadmapProgressLocally({
+        enrollmentId: blueprintId,
+        unitId,
+        isCompleted: isNowComplete
+      }));
 
     } catch (error) {
       console.error("Progress update failed:", error);
@@ -339,22 +367,30 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     } finally {
       setIsUpdating(false);
     }
-  };
+  }, [selectedUnit, isUpdating, completedUnits, blueprintId, dispatch]);
 
   // Helper to merge prop data with cache data
   const getUnitData = (unit) => {
     return contentCache[unit.title] || unit;
   };
 
-  // Stats Logic
-  const totalModules = roadmap.domains.reduce(
-    (sum, d) => sum + groupTopicsByModule(d.topics).length, 0
-  );
+  // Stats Logic - Memoized to prevent recalculation on every progress toggle
+  const { totalModules, totalHours } = useMemo(() => {
+    if (!roadmap?.domains) return { totalModules: 0, totalHours: 0 };
+
+    const modules = roadmap.domains.reduce(
+      (sum, d) => sum + groupTopicsByModule(d.topics).length, 0
+    );
+
+    const hours = roadmap.domains.reduce(
+      (sum, d) => sum + d.topics.reduce((s, t) => s + (t.estimatedHours || 0), 0), 0
+    );
+
+    return { totalModules: modules, totalHours: hours };
+  }, [roadmap, groupTopicsByModule]);
+
   const totalUnits = allUnitsLinear.length;
   const progressPercent = totalUnits > 0 ? Math.round((completedUnits.size / totalUnits) * 100) : 0;
-  const totalHours = roadmap.domains.reduce(
-    (sum, d) => sum + d.topics.reduce((s, t) => s + (t.estimatedHours || 0), 0), 0
-  );
 
   // --- HELPER: Domain progress ---
   const getDomainProgress = (domain) => {
