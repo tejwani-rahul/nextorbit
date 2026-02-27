@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Map, Calendar, Trash2, Eye, AlertCircle, Loader2, Plus, Clock, ChevronRight, TrendingUp } from 'lucide-react';
+import { Map, Calendar, Trash2, AlertCircle, Loader2, Plus, Clock, ChevronRight, TrendingUp } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
@@ -75,9 +75,11 @@ const CareerRoadmapsList = () => {
 
   // Calculate progress from roadmap data
   const getRoadmapProgress = (roadmap) => {
-    // Use the completedUnits array from the API + calculate total units from roadmapData
+    // Determine completed units based on actual completed data from API
     const completedUnitsArr = roadmap.completedUnits || [];
     let totalUnits = 0;
+
+    // Sum all units across all topics in all domains
     if (roadmap.roadmapData?.domains) {
       roadmap.roadmapData.domains.forEach(domain => {
         domain.topics?.forEach(topic => {
@@ -85,11 +87,17 @@ const CareerRoadmapsList = () => {
         });
       });
     }
-    // If we have completedUnits data, compute from it. Otherwise fallback to stored progress number.
+
+    // Calculate percent based on units, fallback to static API progress if unit calc fails
     const percent = totalUnits > 0
       ? Math.round((completedUnitsArr.length / totalUnits) * 100)
       : (roadmap.progress || 0);
-    return { completed: completedUnitsArr.length, total: totalUnits, percent };
+
+    return {
+      completed: completedUnitsArr.length,
+      total: totalUnits,
+      percent: Math.min(100, Math.max(0, percent)) // Clamp between 0-100
+    };
   };
 
   return (
@@ -248,7 +256,9 @@ const CareerRoadmapsList = () => {
                             {/* Mobile Progress Bar */}
                             {(() => {
                               const prog = getRoadmapProgress(roadmap);
-                              return prog.total > 0 ? (
+                              if (prog.total === 0 && prog.percent === 0) return null;
+
+                              return (
                                 <div className="mt-2">
                                   <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                                     <div
@@ -258,7 +268,7 @@ const CareerRoadmapsList = () => {
                                   </div>
                                   <span className="text-[10px] text-gray-400 mt-0.5 block">{prog.percent}% complete</span>
                                 </div>
-                              ) : null;
+                              );
                             })()}
                           </div>
                           <div className="flex items-center gap-1">
