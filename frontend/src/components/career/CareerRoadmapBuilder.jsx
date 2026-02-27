@@ -21,8 +21,8 @@ import { clearAllContent } from '../../store/slices/roadmapContentSlice';
  * 5. Generate final roadmap
  * 
  * URL Routing:
- * - /roadmap - New roadmap creation
- * - /roadmap/:enrollmentId - View existing roadmap
+ * - /career-roadmap/create - New roadmap creation
+ * - /career-roadmap/:enrollmentId - View existing roadmap
  */
 
 const CareerRoadmapBuilder = () => {
@@ -445,7 +445,7 @@ const CareerRoadmapBuilder = () => {
       setBlueprintId(enrollmentData.enrollmentId);
 
       // Navigate to URL-based route for persistence
-      navigate(`/roadmap/${enrollmentData.enrollmentId}`);
+      navigate(`/career-roadmap/${enrollmentData.enrollmentId}`);
 
       setCurrentStep(4);
     } catch (err) {
