@@ -10,6 +10,7 @@ import userProfileReducer from './slices/userProfileSlice';
 import settingsReducer from './slices/settingsSlice';
 import chatReducer from './slices/chatSlice';
 import roadmapContentReducer from './slices/roadmapContentSlice';
+import careerRoadmapReducer from './slices/careerRoadmapSlice';
 
 export const store = configureStore({
   reducer: {
@@ -24,6 +25,7 @@ export const store = configureStore({
     settings: settingsReducer,
     chat: chatReducer,
     roadmapContent: roadmapContentReducer,
+    careerRoadmap: careerRoadmapReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

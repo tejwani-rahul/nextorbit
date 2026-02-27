@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useDispatch } from 'react-redux';
+import { useState, useEffect, useCallback } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
 import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap } from 'lucide-react';
@@ -9,6 +9,7 @@ import AmbiguousSelection from './AmbiguousSelection';
 import InteractiveRoadmap from './InteractiveRoadmap';
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 import { clearAllContent } from '../../store/slices/roadmapContentSlice';
+import { fetchCareerRoadmaps, selectCareerRoadmaps } from '../../store/slices/careerRoadmapSlice';
 
 /**
  * Career Roadmap Builder Component
@@ -31,6 +32,8 @@ const CareerRoadmapBuilder = () => {
   const { enrollmentId } = useParams(); // Get enrollmentId from URL params
   const { getToken } = useAuth(); // For streaming fetch auth
   const dispatch = useDispatch();
+
+  const roadmaps = useSelector(selectCareerRoadmaps);
 
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Result
@@ -58,35 +61,19 @@ const CareerRoadmapBuilder = () => {
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
   const [generationProgress, setGenerationProgress] = useState(null); // { phase, message, current, total, tool }
 
-  // Load specific roadmap from URL parameter
-  useEffect(() => {
-    if (enrollmentId) {
-      loadRoadmapFromEnrollment(enrollmentId);
-    }
-  }, [enrollmentId]);
-
-  // Load roadmap from navigation state (from CareerRoadmapsList)
-  useEffect(() => {
-    if (location.state?.roadmap && !enrollmentId) {
-      const roadmap = location.state.roadmap;
-      setCareerName(roadmap.careerName);
-      setSelectedTools(roadmap.selectedTools || {});
-      setGeneratedRoadmap(roadmap.roadmapData);
-      setCurrentStep(4); // Jump to result view
-    }
-  }, [location.state, enrollmentId]);
-
-  const loadRoadmapFromEnrollment = async (id) => {
+  const loadRoadmapFromEnrollment = useCallback(async (id) => {
     setIsLoadingFromURL(true);
     setError(null);
 
     try {
-      // Fetch the specific enrollment with roadmap data
-      const response = await axios.get(`/roadmap/user/all`);
-      const roadmaps = response.data.roadmaps || [];
+      // Use cached roadmaps from Redux, or fetch if empty (e.g., on hard refresh)
+      let currentRoadmaps = roadmaps;
+      if (!currentRoadmaps || currentRoadmaps.length === 0) {
+        currentRoadmaps = await dispatch(fetchCareerRoadmaps()).unwrap();
+      }
 
       // Find the specific enrollment by ID
-      const targetRoadmap = roadmaps.find(r => r.enrollmentId === id);
+      const targetRoadmap = currentRoadmaps.find(r => r.enrollmentId === id);
 
       if (!targetRoadmap) {
         setError('Roadmap not found');
@@ -106,7 +93,25 @@ const CareerRoadmapBuilder = () => {
     } finally {
       setIsLoadingFromURL(false);
     }
-  };
+  }, [dispatch, roadmaps]);
+
+  // Load specific roadmap from URL parameter
+  useEffect(() => {
+    if (enrollmentId) {
+      loadRoadmapFromEnrollment(enrollmentId);
+    }
+  }, [enrollmentId, loadRoadmapFromEnrollment]);
+
+  // Load roadmap from navigation state (from CareerRoadmapsList)
+  useEffect(() => {
+    if (location.state?.roadmap && !enrollmentId) {
+      const roadmap = location.state.roadmap;
+      setCareerName(roadmap.careerName);
+      setSelectedTools(roadmap.selectedTools || {});
+      setGeneratedRoadmap(roadmap.roadmapData);
+      setCurrentStep(4); // Jump to result view
+    }
+  }, [location.state, enrollmentId]);
 
   /**
    * Step 1: Analyze career with LLM

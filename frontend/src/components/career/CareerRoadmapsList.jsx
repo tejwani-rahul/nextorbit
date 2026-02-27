@@ -1,37 +1,32 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
 import { Map, Calendar, Trash2, AlertCircle, Loader2, Plus, Clock, ChevronRight, TrendingUp } from 'lucide-react';
-import axios from '../../api/axios';
+import {
+  fetchCareerRoadmaps,
+  deleteCareerRoadmap,
+  selectCareerRoadmaps,
+  selectCareerRoadmapsLoading,
+  selectCareerRoadmapsError
+} from '../../store/slices/careerRoadmapSlice';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
 const CareerRoadmapsList = () => {
   const navigate = useNavigate();
-  const [roadmaps, setRoadmaps] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const dispatch = useDispatch();
+
+  const roadmaps = useSelector(selectCareerRoadmaps);
+  const loading = useSelector(selectCareerRoadmapsLoading);
+  const error = useSelector(selectCareerRoadmapsError);
+
   const [deletingId, setDeletingId] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
 
   useEffect(() => {
-    fetchRoadmaps();
-  }, []);
+    dispatch(fetchCareerRoadmaps());
+  }, [dispatch]);
 
-  const fetchRoadmaps = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await axios.get('/roadmap/user/all');
-      setRoadmaps(response.data.roadmaps || []);
-    } catch (err) {
-      console.error('Fetch error:', err);
-      setError(err.response?.data?.error || 'Failed to load roadmaps');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async (e, enrollmentId) => {
+  const handleDelete = useCallback(async (e, enrollmentId) => {
     e.stopPropagation();
     if (!window.confirm('Are you sure you want to delete this roadmap?')) {
       return;
@@ -40,41 +35,34 @@ const CareerRoadmapsList = () => {
     setDeletingId(enrollmentId);
 
     try {
-      await axios.delete(`/roadmap/enrollment/${enrollmentId}`);
-      setRoadmaps(roadmaps.filter(r => r.enrollmentId !== enrollmentId));
+      await dispatch(deleteCareerRoadmap(enrollmentId)).unwrap();
     } catch (err) {
-      console.error('Delete error:', err);
-      alert(err.response?.data?.error || 'Failed to delete roadmap');
+      alert(err || 'Failed to delete roadmap');
     } finally {
       setDeletingId(null);
     }
-  };
+  }, [dispatch]);
 
-  const handleView = (roadmap) => {
+  const handleView = useCallback((roadmap) => {
     navigate(`/career-roadmap/${roadmap.enrollmentId}`, { state: { roadmap } });
-  };
+  }, [navigate]);
 
-  const formatDate = (dateString) => {
+  const formatDate = useCallback((dateString) => {
     const date = new Date(dateString);
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
     });
-  };
+  }, []);
 
-  const getTotalTools = (selectedTools) => {
-    if (!selectedTools) return 0;
-    return Object.values(selectedTools).reduce((sum, tools) => sum + (tools?.length || 0), 0);
-  };
-
-  const getAllTools = (selectedTools) => {
+  const getAllTools = useCallback((selectedTools) => {
     if (!selectedTools) return [];
     return Object.values(selectedTools).flat().filter(Boolean);
-  };
+  }, []);
 
   // Calculate progress from roadmap data
-  const getRoadmapProgress = (roadmap) => {
+  const getRoadmapProgress = useCallback((roadmap) => {
     // Determine completed units based on actual completed data from API
     const completedUnitsArr = roadmap.completedUnits || [];
     let totalUnits = 0;
@@ -98,7 +86,7 @@ const CareerRoadmapsList = () => {
       total: totalUnits,
       percent: Math.min(100, Math.max(0, percent)) // Clamp between 0-100
     };
-  };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -127,7 +115,7 @@ const CareerRoadmapsList = () => {
                 <h3 className="text-gray-900 font-semibold mb-1">Error Loading Roadmaps</h3>
                 <p className="text-gray-600 text-sm mb-3">{error}</p>
                 <button
-                  onClick={fetchRoadmaps}
+                  onClick={() => dispatch(fetchCareerRoadmaps())}
                   className="text-sm text-gray-900 font-medium hover:underline"
                 >
                   Try Again →
