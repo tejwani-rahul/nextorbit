@@ -46,8 +46,10 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           setCompletedUnits(new Set(response.data.data.progress.completedUnits));
         }
       } catch (error) {
-        if (!axios.isCancel(error)) {
-          console.error("Failed to load progress:", error);
+        // Silent fail — this is a best-effort fetch.
+        // 404 = not enrolled yet, auth errors, network issues — all just mean "no progress to show"
+        if (error.name !== 'CanceledError') {
+          console.debug("[InteractiveRoadmap] Progress fetch skipped:", error.message);
         }
       }
     };
@@ -232,7 +234,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                   return newCache;
                 });
               }).catch(err => {
-                if (!axios.isCancel(err)) {
+                if (err.name !== 'CanceledError') {
                   console.error('Content Load Error:', err);
                 }
               }).finally(() => setLoadingContent(false));
@@ -310,7 +312,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       });
 
     } catch (error) {
-      if (!axios.isCancel(error)) {
+      if (error.name !== 'CanceledError') {
         console.error("Content Load Error:", error);
       }
     } finally {

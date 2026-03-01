@@ -60,6 +60,7 @@ const CareerRoadmapBuilder = () => {
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
   const [generationProgress, setGenerationProgress] = useState(null); // { phase, message, current, total, tool }
+  const [existingEnrollment, setExistingEnrollment] = useState(null); // Already enrolled detection
 
   const loadRoadmapFromEnrollment = useCallback(async (id) => {
     setIsLoadingFromURL(true);
@@ -320,6 +321,7 @@ const CareerRoadmapBuilder = () => {
 
     setIsGenerating(true);
     setError(null);
+    setExistingEnrollment(null);
     setGenerationProgress({ phase: 'starting', message: 'Initializing roadmap generation...' });
 
     try {
@@ -473,6 +475,7 @@ const CareerRoadmapBuilder = () => {
     setGeneratedRoadmap(null);
     setBlueprintId(null);
     setError(null);
+    setExistingEnrollment(null);
     dispatch(clearAllContent()); // Clear cached roadmap content from Redux
   };
 
@@ -857,7 +860,19 @@ const CareerRoadmapBuilder = () => {
             Back to Edit
           </button>
           <button
-            onClick={handleGenerateRoadmap}
+            onClick={() => {
+              // Check if user is already enrolled in this career before generating
+              const trimmedName = careerName.trim().toLowerCase();
+              const match = roadmaps?.find(r =>
+                r.careerName?.toLowerCase() === trimmedName && r.status === 'active'
+              );
+              if (match) {
+                setExistingEnrollment(match);
+              } else {
+                setExistingEnrollment(null);
+                handleGenerateRoadmap();
+              }
+            }}
             disabled={isGenerating || validationErrors.length > 0}
             className="px-8 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all flex items-center space-x-2"
           >
@@ -912,6 +927,44 @@ const CareerRoadmapBuilder = () => {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Already Enrolled Notice */}
+        {existingEnrollment && !isGenerating && (
+          <div className="mt-6 p-6 bg-blue-50 border border-blue-200 rounded-xl">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <CheckCircle className="w-5 h-5 text-blue-600" />
+              </div>
+              <div className="flex-1">
+                <h4 className="font-semibold text-blue-900 text-lg">You're already enrolled!</h4>
+                <p className="text-sm text-blue-700 mt-1">
+                  You have an active roadmap for <span className="font-medium">{existingEnrollment.careerName}</span>
+                  {existingEnrollment.progress != null && (
+                    <> with <span className="font-semibold">{existingEnrollment.progress}%</span> progress</>
+                  )}.
+                </p>
+                <div className="flex items-center gap-3 mt-4">
+                  <button
+                    onClick={() => {
+                      setExistingEnrollment(null);
+                      handleReset();
+                    }}
+                    className="px-4 py-2.5 text-blue-700 border border-blue-300 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors"
+                  >
+                    Create New Career
+                  </button>
+                  <button
+                    onClick={() => navigate(`/career-roadmap/${existingEnrollment.enrollmentId}`)}
+                    className="px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center gap-2"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                    Go to Course
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>
