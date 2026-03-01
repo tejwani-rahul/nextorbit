@@ -77,7 +77,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
         className={`
           fixed lg:sticky inset-y-0 lg:top-0 left-0 z-40
           bg-white/80 backdrop-blur-lg border-r border-slate-100 h-screen
-          flex flex-col py-10 transition-all duration-300 ease-in-out overflow-y-auto
+          flex flex-col pt-10 pb-2 transition-all duration-300 ease-in-out overflow-y-auto
           ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}
           ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
           w-64
@@ -165,7 +165,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
         </nav>
 
         {/* User Profile - Custom Menu */}
-        <div className={`mt-auto px-6 pt-6 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>
+        <div className={`mt-auto px-6 pt-2 pb-2 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>
           <MyUserMenu isCollapsed={isCollapsed} />
         </div>
       </aside>
