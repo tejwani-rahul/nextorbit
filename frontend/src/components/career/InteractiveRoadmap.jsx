@@ -11,6 +11,7 @@ import { updateRoadmapProgressLocally } from '../../store/slices/careerRoadmapSl
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   const [activeTopic, setActiveTopic] = useState(null);
+  const [activeDomainId, setActiveDomainId] = useState(null);
   const [showJumpMenu, setShowJumpMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const dispatch = useDispatch();
@@ -416,97 +417,109 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return { total, done, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
   };
 
-  // Color palette for categories
+  // Color palette for categories (Clean, professional, solid colors)
   const categoryColors = [
-    { accent: 'from-blue-500 to-indigo-500', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', icon: 'text-blue-500' },
-    { accent: 'from-purple-500 to-pink-500', bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', icon: 'text-purple-500' },
-    { accent: 'from-emerald-500 to-teal-500', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', icon: 'text-emerald-500' },
-    { accent: 'from-orange-500 to-amber-500', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', icon: 'text-orange-500' },
-    { accent: 'from-rose-500 to-red-500', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', icon: 'text-rose-500' },
+    { 
+      name: 'indigo', accent: 'bg-indigo-600', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-100', icon: 'text-indigo-600',
+      textDark: 'text-indigo-900', textMedium: 'text-indigo-600', borderActive: 'border-indigo-200', borderHeavy: 'border-indigo-600', ring: 'ring-indigo-100',
+      stroke: 'stroke-indigo-500', progressFill: 'bg-indigo-500',
+      hoverText: 'group-hover:text-indigo-700', hoverTextUnit: 'group-hover/unit:text-indigo-600', hoverBgUnit: 'group-hover/unit:bg-indigo-50', hoverBorderUnit: 'group-hover/unit:border-indigo-200', bgSoft: 'bg-indigo-50/50'
+    },
+    { 
+      name: 'violet', accent: 'bg-violet-600', bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-100', icon: 'text-violet-600',
+      textDark: 'text-violet-900', textMedium: 'text-violet-600', borderActive: 'border-violet-200', borderHeavy: 'border-violet-600', ring: 'ring-violet-100',
+      stroke: 'stroke-violet-500', progressFill: 'bg-violet-500',
+      hoverText: 'group-hover:text-violet-700', hoverTextUnit: 'group-hover/unit:text-violet-600', hoverBgUnit: 'group-hover/unit:bg-violet-50', hoverBorderUnit: 'group-hover/unit:border-violet-200', bgSoft: 'bg-violet-50/50'
+    },
+    { 
+      name: 'emerald', accent: 'bg-emerald-600', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-100', icon: 'text-emerald-600',
+      textDark: 'text-emerald-900', textMedium: 'text-emerald-600', borderActive: 'border-emerald-200', borderHeavy: 'border-emerald-600', ring: 'ring-emerald-100',
+      stroke: 'stroke-emerald-500', progressFill: 'bg-emerald-500',
+      hoverText: 'group-hover:text-emerald-700', hoverTextUnit: 'group-hover/unit:text-emerald-600', hoverBgUnit: 'group-hover/unit:bg-emerald-50', hoverBorderUnit: 'group-hover/unit:border-emerald-200', bgSoft: 'bg-emerald-50/50'
+    },
+    { 
+      name: 'amber', accent: 'bg-amber-500', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-100', icon: 'text-amber-600',
+      textDark: 'text-amber-900', textMedium: 'text-amber-600', borderActive: 'border-amber-200', borderHeavy: 'border-amber-500', ring: 'ring-amber-100',
+      stroke: 'stroke-amber-500', progressFill: 'bg-amber-500',
+      hoverText: 'group-hover:text-amber-700', hoverTextUnit: 'group-hover/unit:text-amber-600', hoverBgUnit: 'group-hover/unit:bg-amber-50', hoverBorderUnit: 'group-hover/unit:border-amber-200', bgSoft: 'bg-amber-50/50'
+    },
+    { 
+      name: 'rose', accent: 'bg-rose-500', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-100', icon: 'text-rose-600',
+      textDark: 'text-rose-900', textMedium: 'text-rose-600', borderActive: 'border-rose-200', borderHeavy: 'border-rose-500', ring: 'ring-rose-100',
+      stroke: 'stroke-rose-500', progressFill: 'bg-rose-500',
+      hoverText: 'group-hover:text-rose-700', hoverTextUnit: 'group-hover/unit:text-rose-600', hoverBgUnit: 'group-hover/unit:bg-rose-50', hoverBorderUnit: 'group-hover/unit:border-rose-200', bgSoft: 'bg-rose-50/50'
+    },
   ];
 
-  const ringRadius = 40;
+  const ringRadius = activeDomainId ? 28 : 40;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference - (progressPercent / 100) * ringCircumference;
 
   return (
-    <div className="min-h-full w-full bg-slate-50 flex relative overflow-x-hidden">
+    <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 transition-all duration-300">
-        <div className="max-w-5xl mx-auto px-4 py-8 lg:py-12">
+      <div className="flex-1 transition-all duration-300 h-full overflow-y-auto roadmap-scroll-area pt-20 lg:pt-0">
+        <div className="max-w-5xl mx-auto px-4 py-8 lg:py-12 pb-24">
 
           {/* ═══════════════ HERO HEADER ═══════════════ */}
-          <div className="relative bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl p-8 mb-10 overflow-hidden shadow-lg">
-            {/* Decorative pattern */}
-            <div className="absolute inset-0 opacity-[0.04]" style={{
-              backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)',
-              backgroundSize: '24px 24px'
-            }} />
-            {/* Gradient orbs */}
-            <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-blue-500/20 to-transparent rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-purple-500/15 to-transparent rounded-full blur-3xl" />
-
-            <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-8">
+          <div className={`relative bg-white border border-slate-200 overflow-hidden shadow-sm transition-all duration-500 ease-in-out ${activeDomainId ? 'p-5 md:p-6 mb-6 rounded-xl' : 'p-8 mb-10 rounded-2xl'}`}>
+            <div className={`relative z-10 flex flex-col md:flex-row md:items-center md:justify-between ${activeDomainId ? 'gap-4' : 'gap-8'}`}>
               <div className="flex-1">
-                <p className="text-xs uppercase tracking-[0.4em] text-gray-400 mb-3">Career Roadmap</p>
-                <h1 className="text-3xl lg:text-4xl font-bold text-white mb-2">{roadmap.career}</h1>
-                <p className="text-gray-400 text-sm">
+                {!activeDomainId && <p className="text-xs uppercase tracking-[0.2em] text-indigo-600 font-semibold mb-3 animate-fadeIn">Career Roadmap</p>}
+                <h1 className={`font-bold text-slate-900 transition-all duration-300 ${activeDomainId ? 'text-xl lg:text-2xl mb-1' : 'text-3xl lg:text-4xl mb-2'}`}>{roadmap.career}</h1>
+                <p className={`text-slate-500 font-medium ${activeDomainId ? 'text-xs' : 'text-sm'}`}>
                   {totalModules} modules · {totalUnits} lessons · ~{totalHours} hours
                 </p>
 
                 {/* Stat pills */}
-                <div className="flex flex-wrap gap-3 mt-6">
-                  <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/10">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span className="text-white text-sm font-medium">{completedUnits.size} completed</span>
+                {!activeDomainId && (
+                <div className="flex flex-wrap gap-3 mt-6 animate-fadeIn">
+                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <span className="text-slate-700 text-sm font-medium">{completedUnits.size} completed</span>
                   </div>
-                  <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/10">
-                    <Activity className="w-4 h-4 text-emerald-400" />
-                    <span className="text-white text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
+                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                    <Activity className="w-4 h-4 text-emerald-500" />
+                    <span className="text-slate-700 text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
                   </div>
-                  <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/10">
-                    <Clock className="w-4 h-4 text-blue-400" />
-                    <span className="text-white text-sm font-medium">{totalHours}h est.</span>
+                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                    <Clock className="w-4 h-4 text-blue-500" />
+                    <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
                   </div>
                 </div>
+                )}
               </div>
 
               {/* SVG Progress Ring */}
-              <div className="flex flex-col items-center gap-3">
-                <div className="relative w-28 h-28">
-                  <svg className="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+              <div className={`flex items-center gap-5 transition-all duration-500 ${activeDomainId ? 'flex-row' : 'flex-col'}`}>
+                <div className="relative" style={{ width: activeDomainId ? '72px' : '112px', height: activeDomainId ? '72px' : '112px' }}>
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth={activeDomainId ? "5" : "6"} />
                     <circle
                       cx="50" cy="50" r={ringRadius} fill="none"
-                      stroke="url(#progressGradient)" strokeWidth="6"
+                      stroke="#6366f1" strokeWidth={activeDomainId ? "5" : "6"}
                       strokeLinecap="round"
                       strokeDasharray={ringCircumference}
                       strokeDashoffset={ringOffset}
                       className="transition-all duration-700 ease-out"
                     />
-                    <defs>
-                      <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#3b82f6" />
-                        <stop offset="100%" stopColor="#a855f7" />
-                      </linearGradient>
-                    </defs>
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="text-2xl font-bold text-white">{progressPercent}%</span>
+                    <span className={`font-bold text-slate-800 ${activeDomainId ? 'text-lg' : 'text-2xl'}`}>{progressPercent}%</span>
                   </div>
                 </div>
-                <button onClick={handleResetClick} className="text-xs text-gray-500 hover:text-gray-300 flex items-center gap-1 transition-colors">
-                  <RotateCcw className="w-3 h-3" /> Reset
+                <button onClick={handleResetClick} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1.5 transition-colors">
+                  <RotateCcw className="w-3.5 h-3.5" /> <span className={activeDomainId ? 'hidden sm:inline' : ''}>Reset</span>
                 </button>
               </div>
             </div>
 
             {/* Bottom progress bar */}
-            <div className="relative z-10 mt-8">
-              <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+            <div className={`relative z-10 transition-all duration-500 ${activeDomainId ? 'mt-4' : 'mt-8'}`}>
+              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full transition-all duration-700 ease-out"
+                  className="h-full bg-indigo-500 rounded-full transition-all duration-700 ease-out"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -514,6 +527,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           </div>
 
           {/* ═══════════════ FLOATING JUMP-TO NAV ═══════════════ */}
+          {!activeDomainId && (
           <div className="sticky top-4 z-30 flex justify-end mb-6 -mt-2">
             <div className="relative">
               <button
@@ -541,10 +555,10 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                           }}
                           className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left"
                         >
-                          <div className={`w-2 h-2 rounded-full bg-gradient-to-r ${colors.accent} flex-shrink-0`} />
+                          <div className={`w-2 h-2 rounded-full ${colors.accent} flex-shrink-0`} />
                           <div className="flex-1 min-w-0">
                             <span className="text-sm font-medium text-gray-800 block truncate">{catName}</span>
-                            <span className="text-[10px] text-gray-400">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</span>
+                            <span className="text-[10px] text-gray-500">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</span>
                           </div>
                         </button>
                       );
@@ -554,192 +568,75 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
               )}
             </div>
           </div>
+          )}
 
           {/* ═══════════════ ROADMAP CONTENT ═══════════════ */}
           <div className="space-y-10">
-            {Object.entries(groupedRoadmap)
-              .map(([categoryName, domains], catIdx) => {
+            {!activeDomainId ? (
+              // FOLDER VIEW: Show all domains grouped by category
+              Object.entries(groupedRoadmap).map(([categoryName, domains], catIdx) => {
                 const colors = categoryColors[catIdx % categoryColors.length];
                 const catId = `cat-${categoryName.replace(/\s+/g, '-').toLowerCase()}`;
                 return (
                   <div key={categoryName} id={catId} className="roadmap-category-animate scroll-mt-20" style={{ animationDelay: `${catIdx * 100}ms` }}>
                     {/* Category Header */}
                     <div className="flex items-center gap-4 mb-6">
-                      <div className={`w-1 h-10 rounded-full bg-gradient-to-b ${colors.accent}`} />
+                      <div className={`w-1 h-8 rounded-full ${colors.accent}`} />
                       <div>
-                        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                           <Layers className={`w-5 h-5 ${colors.icon}`} />
                           {categoryName}
                         </h2>
-                        <p className="text-xs text-gray-500 mt-0.5">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</p>
+                        <p className="text-sm text-slate-500 mt-0.5">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</p>
                       </div>
                     </div>
 
-                    {/* Domain Cards */}
-                    <div className="grid gap-5">
+                    {/* Domain Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-5">
                       {domains.map((domain, domIdx) => {
                         const domainProg = getDomainProgress(domain);
+                        
                         return (
-                          <div key={`${domain.id}-${domIdx}`} className="group bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md hover:border-slate-200 transition-all duration-200">
-                            {/* Gradient top accent */}
-                            <div className={`h-1 bg-gradient-to-r ${colors.accent}`} />
-
-                            {/* Domain Header */}
-                            <div className="p-5 pb-4 flex items-center justify-between">
-                              <div>
-                                <h3 className="text-lg font-semibold text-gray-900">{domain.displayName}</h3>
-                                <div className="flex items-center gap-3 mt-1">
-                                  <span className="text-xs text-gray-500">{groupTopicsByModule(domain.topics).length} Modules</span>
-                                  <span className="text-xs text-gray-400">·</span>
-                                  <span className="text-xs text-gray-500">{domainProg.done}/{domainProg.total} lessons</span>
+                          <div 
+                            key={`${domain.id}-${domIdx}`} 
+                            onClick={() => setActiveDomainId(domain.id)}
+                            className="group bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer flex flex-col"
+                          >
+                            <div className={`h-1 w-full ${colors.accent} rounded-t-xl`} />
+                            
+                            <div className="p-6 flex-1 flex flex-col">
+                              <div className="flex justify-between items-start mb-4">
+                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${colors.bg}`}>
+                                  <svg className={`w-6 h-6 ${colors.icon}`} fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>
+                                </div>
+                                <div className="relative w-12 h-12 flex-shrink-0 bg-slate-50 rounded-full flex items-center justify-center">
+                                  <svg className="absolute inset-0 w-12 h-12 -rotate-90" viewBox="0 0 40 40">
+                                    <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="3" />
+                                    <circle
+                                      cx="20" cy="20" r="16" fill="none"
+                                      className={domainProg.percent === 100 ? 'stroke-emerald-500' : `stroke-indigo-500`}
+                                      strokeWidth="3" strokeLinecap="round"
+                                      strokeDasharray={2 * Math.PI * 16}
+                                      strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
+                                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                                    />
+                                  </svg>
+                                  <span className="text-[11px] font-bold text-slate-700 z-10">{domainProg.percent}%</span>
                                 </div>
                               </div>
-                              {/* Mini progress circle */}
-                              <div className="relative w-11 h-11 flex-shrink-0">
-                                <svg className="w-11 h-11 -rotate-90" viewBox="0 0 40 40">
-                                  <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="3" />
-                                  <circle
-                                    cx="20" cy="20" r="16" fill="none"
-                                    className={domainProg.percent === 100 ? 'stroke-emerald-500' : 'stroke-blue-500'}
-                                    strokeWidth="3" strokeLinecap="round"
-                                    strokeDasharray={2 * Math.PI * 16}
-                                    strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
-                                    style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                                  />
-                                </svg>
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                  <span className="text-[10px] font-bold text-gray-600">{domainProg.percent}%</span>
+                              
+                              <h3 className="text-lg font-bold text-slate-800 mb-2 group-hover:text-indigo-600 transition-colors">{domain.displayName}</h3>
+                              
+                              <div className="mt-auto pt-4 flex items-center gap-4 border-t border-slate-100">
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                                  <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                                  {groupTopicsByModule(domain.topics).length} Modules
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                                  <CheckCircle className="w-3.5 h-3.5 text-gray-400" />
+                                  {domainProg.done}/{domainProg.total} Lessons
                                 </div>
                               </div>
-                            </div>
-
-                            {/* Modules */}
-                            <div className="border-t border-slate-100">
-                              {groupTopicsByModule(domain.topics).map((module, mIdx) => (
-                                <div key={module.id}>
-                                  {/* Module Header */}
-                                  <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                      <span className="w-6 h-6 rounded-lg bg-gray-900 text-white text-[10px] font-bold flex items-center justify-center">{mIdx + 1}</span>
-                                      <h4 className="text-sm font-semibold text-gray-800">{module.title}</h4>
-                                    </div>
-                                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${colors.bg} ${colors.text}`}>
-                                      {module.topics.length} {module.topics.length === 1 ? 'topic' : 'topics'}
-                                    </span>
-                                  </div>
-
-                                  {/* Topics */}
-                                  {module.topics.map((topic) => {
-                                    const isActive = activeTopic === topic.id;
-                                    const topicProg = getTopicProgress(topic);
-
-                                    return (
-                                      <div key={topic.id}>
-                                        {/* Topic Row */}
-                                        <div
-                                          onClick={() => handleTopicClick(topic.id)}
-                                          className={`
-                                          flex items-center gap-3 px-5 py-3.5 cursor-pointer transition-all duration-150
-                                          border-l-[3px]
-                                          ${isActive
-                                              ? 'border-l-blue-500 bg-blue-50/60'
-                                              : topicProg.percent === 100
-                                                ? 'border-l-emerald-400 bg-emerald-50/30 hover:bg-emerald-50/50'
-                                                : 'border-l-transparent hover:bg-slate-50 hover:border-l-slate-300'
-                                            }
-                                        `}
-                                        >
-                                          <div className={`
-                                          w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors
-                                          ${isActive ? 'bg-blue-500 text-white' :
-                                              topicProg.percent === 100 ? 'bg-emerald-100 text-emerald-600' :
-                                                'bg-slate-100 text-slate-400 group-hover:bg-slate-200'}
-                                        `}>
-                                            {topicProg.percent === 100
-                                              ? <CheckCircle className="w-4 h-4" />
-                                              : isActive
-                                                ? <BookOpen className="w-4 h-4" />
-                                                : <ChevronRight className={`w-4 h-4 transition-transform ${isActive ? 'rotate-90' : ''}`} />
-                                            }
-                                          </div>
-                                          <div className="flex-1 min-w-0">
-                                            <h5 className={`text-sm font-medium truncate ${topicProg.percent === 100 ? 'text-emerald-800' : 'text-gray-900'}`}>
-                                              {topic.name}
-                                            </h5>
-                                            <p className="text-[11px] text-gray-400 line-clamp-1 mt-0.5">{topic.description}</p>
-                                          </div>
-                                          <div className="flex items-center gap-3">
-                                            {topicProg.total > 0 && (
-                                              <span className="text-[10px] font-medium text-gray-400 hidden sm:block">
-                                                {topicProg.done}/{topicProg.total}
-                                              </span>
-                                            )}
-                                            <span className="text-[11px] text-gray-400 font-medium tabular-nums">{topic.estimatedHours}h</span>
-                                          </div>
-                                        </div>
-
-                                        {/* Expanded Units */}
-                                        {isActive && (
-                                          <div className="roadmap-units-animate px-5 py-3 bg-blue-50/30 border-l-[3px] border-l-blue-500">
-                                            <div className="pl-6 space-y-1.5">
-                                              {topic.units?.map((unit, i) => {
-                                                const unitId = getUnitId(topic.id, i);
-                                                const isCompleted = completedUnits.has(unitId);
-                                                const isLocked = isUnitLocked(unitId);
-                                                const isSelected = selectedUnit?.title === unit.title;
-
-                                                return (
-                                                  <div
-                                                    key={i}
-                                                    onClick={(e) => handleUnitClick(unit, topic, domain.id, i, e)}
-                                                    className={`
-                                                    group/unit flex items-center justify-between px-3.5 py-2.5 rounded-xl cursor-pointer transition-all duration-150
-                                                    ${isSelected
-                                                        ? 'bg-blue-500 text-white shadow-md shadow-blue-500/20'
-                                                        : isLocked
-                                                          ? 'bg-white/60 text-gray-400 border border-slate-100'
-                                                          : isCompleted
-                                                            ? 'bg-white border border-emerald-100 hover:border-emerald-200'
-                                                            : 'bg-white border border-slate-100 hover:border-blue-200 hover:shadow-sm'
-                                                      }
-                                                  `}
-                                                  >
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                      <div className={`
-                                                      w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-colors
-                                                      ${isSelected ? 'bg-white/20' :
-                                                          isCompleted ? 'bg-emerald-100 text-emerald-600' :
-                                                            isLocked ? 'bg-slate-100 text-slate-300' :
-                                                              'bg-blue-50 text-blue-500'}
-                                                    `}>
-                                                        {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> :
-                                                          isLocked ? <Lock className="w-3 h-3" /> :
-                                                            <Play className="w-3 h-3 fill-current" />}
-                                                      </div>
-                                                      <span className={`text-sm truncate ${isSelected ? 'font-medium' :
-                                                        isCompleted ? 'text-emerald-700 line-through decoration-emerald-300' :
-                                                          isLocked ? 'text-gray-400' :
-                                                            'text-gray-700 font-medium'
-                                                        }`}>
-                                                        {unit.title}
-                                                      </span>
-                                                    </div>
-
-                                                    {!isLocked && (
-                                                      <ChevronRight className={`w-4 h-4 flex-shrink-0 transition-colors ${isSelected ? 'text-white/70' : 'text-slate-300 group-hover/unit:text-blue-500'
-                                                        }`} />
-                                                    )}
-                                                  </div>
-                                                );
-                                              })}
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ))}
                             </div>
                           </div>
                         );
@@ -747,7 +644,265 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     </div>
                   </div>
                 );
-              })}
+              })
+            ) : (
+              // INSIDE DOMAIN VIEW: Show modules, topics, units for the active domain
+              (() => {
+                // Find active domain data
+                let activeDomainData = null;
+                let activeCategoryColors = categoryColors[0];
+                let categoryName = "";
+                
+                Object.entries(groupedRoadmap).forEach(([catName, domains], catIdx) => {
+                  const found = domains.find(d => d.id === activeDomainId);
+                  if (found) {
+                    activeDomainData = found;
+                    activeCategoryColors = categoryColors[catIdx % categoryColors.length];
+                    categoryName = catName;
+                  }
+                });
+
+                if (!activeDomainData) return null;
+                const domainProg = getDomainProgress(activeDomainData);
+
+                return (
+                  <div className="roadmap-category-animate bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    {/* Domain Drilldown Header */}
+                    <div className="bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+                      <button 
+                        onClick={() => setActiveDomainId(null)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4 rotate-180" /> Back to Domains
+                      </button>
+                      <div className={`px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold ${activeCategoryColors.text} flex items-center gap-1.5`}>
+                         <Layers className="w-3.5 h-3.5" />
+                         {categoryName}
+                      </div>
+                    </div>
+                    
+                    <div className="p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-200 bg-slate-50/50">
+                      <div className="flex items-center gap-4">
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${activeCategoryColors.bg} border ${activeCategoryColors.border}`}>
+                          <svg className={`w-6 h-6 ${activeCategoryColors.icon}`} fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>
+                        </div>
+                        <div>
+                          <h2 className="text-xl md:text-2xl font-bold text-slate-900">{activeDomainData.displayName}</h2>
+                          <p className="text-sm text-slate-500 mt-0.5 flex items-center gap-2">
+                            <span>{groupTopicsByModule(activeDomainData.topics).length} Modules</span>
+                            <span className="text-slate-300">•</span>
+                            <span>{domainProg.done} of {domainProg.total} lessons completed</span>
+                          </p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-4">
+                        <div className="text-right hidden md:block">
+                          <p className="text-sm font-bold text-slate-900">{domainProg.percent}%</p>
+                          <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Progress</p>
+                        </div>
+                        <div className="relative w-12 h-12 flex-shrink-0">
+                          <svg className="w-12 h-12 -rotate-90" viewBox="0 0 40 40">
+                            <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="4" />
+                            <circle
+                              cx="20" cy="20" r="16" fill="none"
+                              className={domainProg.percent === 100 ? 'stroke-emerald-500' : activeCategoryColors.stroke}
+                              strokeWidth="4" strokeLinecap="round"
+                              strokeDasharray={2 * Math.PI * 16}
+                              strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
+                              style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                            />
+                          </svg>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Modules Content - Clean UI */}
+                    <div className="p-6 md:p-8 lg:p-10 pt-4 bg-white">
+                      {groupTopicsByModule(activeDomainData.topics).map((module, mIdx) => (
+                        <div key={module.id} className="mb-10 last:mb-0">
+                          
+                          {/* Modern Module Header */}
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
+                            <div className="flex items-center gap-3">
+                              <span className="flex items-center justify-center w-7 h-7 rounded border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold">
+                                {mIdx + 1}
+                              </span>
+                              <h4 className="text-xs uppercase tracking-widest font-bold text-slate-500">
+                                Module {mIdx + 1}
+                              </h4>
+                            </div>
+                            <div className="flex-1 h-px bg-slate-100 hidden sm:block" />
+                            <h3 className="text-lg md:text-xl font-bold text-slate-800">{module.title}</h3>
+                          </div>
+
+                          {/* Topics Timeline */}
+                          <div className="relative border-l-2 border-slate-100 ml-3.5 md:ml-4 space-y-6">
+                            {module.topics.map((topic, tIdx) => {
+                              const isActive = activeTopic === topic.id;
+                              const topicProg = getTopicProgress(topic);
+                              const isCompleted = topicProg.percent === 100;
+
+                              return (
+                                <div key={topic.id} className="relative pl-8 md:pl-10">
+                                  {/* Timeline Node */}
+                                  <div 
+                                    className={`absolute left-0 top-5 -translate-x-[50%] w-7 h-7 rounded-full border-[3px] flex items-center justify-center transition-colors
+                                      ${isCompleted 
+                                          ? 'bg-emerald-50 border-emerald-500 text-emerald-600' 
+                                          : isActive
+                                            ? `${activeCategoryColors.bg} ${activeCategoryColors.borderHeavy} ${activeCategoryColors.text}`
+                                            : 'bg-white border-slate-200 text-slate-400'
+                                      }
+                                    `}
+                                  >
+                                    {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : <span className="text-[11px] font-bold">{tIdx + 1}</span>}
+                                  </div>
+
+                                  {/* Topic Interactive Card */}
+                                  <div 
+                                    onClick={() => handleTopicClick(topic.id)}
+                                    className={`
+                                      group border rounded-xl cursor-pointer transition-all duration-200 relative overflow-hidden
+                                      ${isActive 
+                                        ? `bg-white border-slate-300 shadow-md ring-1 ring-slate-100` 
+                                        : isCompleted
+                                          ? 'bg-emerald-50/30 border-emerald-100 hover:bg-emerald-50/60 hover:border-emerald-200'
+                                          : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
+                                      }
+                                    `}
+                                  >
+                                    {/* Topic Header Info */}
+                                    <div className={`p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 transition-all`}>
+                                      <div className="flex-1">
+                                        <div className="flex items-center gap-2.5 mb-1.5">
+                                          <h5 className={`text-[15px] md:text-base font-semibold transition-colors ${isActive ? 'text-slate-900' : isCompleted ? 'text-emerald-900' : 'text-slate-800 group-hover:text-slate-900'}`}>
+                                            {topic.name}
+                                          </h5>
+                                          {isCompleted && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-100 text-emerald-700">Done</span>}
+                                        </div>
+                                        <p className="text-sm text-slate-500 leading-relaxed">{topic.description}</p>
+                                      </div>
+
+                                      {/* Stats pills */}
+                                      <div className="flex flex-row md:flex-col items-center md:items-end gap-2.5 shrink-0">
+                                        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-200">
+                                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                          {topic.estimatedHours}h est.
+                                        </div>
+                                        {topicProg.total > 0 && !isCompleted && (
+                                          <div className={`text-xs font-semibold ${isActive ? 'text-slate-700' : 'text-slate-400'}`}>
+                                            {topicProg.done} / {topicProg.total} Lessons
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Floating Progress Bar on Closed Tag */}
+                                    {!isActive && topicProg.percent > 0 && topicProg.percent < 100 && (
+                                       <div className="px-5 pb-5">
+                                         <div className="flex items-center gap-3 bg-slate-50 p-1.5 rounded-lg border border-slate-100">
+                                            <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                              <div className={`h-full ${activeCategoryColors.progressFill} rounded-full transition-all duration-700`} style={{width: `${topicProg.percent}%`}} />
+                                            </div>
+                                            <span className={`text-xs font-bold ${activeCategoryColors.text} pr-2`}>{topicProg.percent}%</span>
+                                         </div>
+                                       </div>
+                                    )}
+
+                                    {/* ══ EXPANDED UNITS ══ */}
+                                    <div 
+                                      className={`grid transition-all duration-300 ease-in-out
+                                      ${isActive ? `grid-rows-[1fr] opacity-100 border-t border-slate-200 bg-slate-50/50` : 'grid-rows-[0fr] opacity-0'}`}
+                                    >
+                                      <div className="overflow-hidden">
+                                        <div className="p-4 md:p-5 space-y-2">
+                                          
+                                          {/* Sub-header inside expanded */}
+                                          <div className={`flex items-center gap-1.5 text-xs font-bold text-slate-600 uppercase tracking-widest mb-3 pl-1`}>
+                                            <BookOpen className={`w-3.5 h-3.5 text-slate-400`} /> Lessons
+                                          </div>
+
+                                          {topic.units?.map((unit, i) => {
+                                            const unitId = getUnitId(topic.id, i);
+                                            const isComplete = completedUnits.has(unitId);
+                                            const isLocked = isUnitLocked(unitId);
+                                            const isSelected = selectedUnit?.title === unit.title;
+
+                                            return (
+                                              <div
+                                                key={i}
+                                                // Prevent topic click from triggering when clicking inside
+                                                onClick={(e) => { e.stopPropagation(); handleUnitClick(unit, topic, activeDomainData.id, i, e); }}
+                                                className={`
+                                                  group/unit relative flex items-center p-2.5 sm:px-3 text-sm rounded-lg cursor-pointer transition-colors border
+                                                  ${isSelected
+                                                      ? `${activeCategoryColors.bg} ${activeCategoryColors.borderActive} ${activeCategoryColors.textDark} shadow-sm ring-1 ${activeCategoryColors.ring}`
+                                                      : isLocked
+                                                        ? 'bg-transparent border-transparent hover:bg-slate-100/50 text-slate-400'
+                                                        : isComplete
+                                                          ? 'bg-white hover:bg-emerald-50 text-slate-700 border-slate-200 shadow-sm hover:border-emerald-200'
+                                                          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-sm hover:border-slate-300'
+                                                    }
+                                                `}
+                                              >
+                                                {/* Left Indicator for active lesson */}
+                                                {isSelected && <div className={`absolute left-[-1px] top-1/2 -translate-y-1/2 w-1 h-6 ${activeCategoryColors.progressFill} rounded-r-md`} />}
+                                                
+                                                {/* Icon Block */}
+                                                <div className={`
+                                                  flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center mr-3 transition-colors
+                                                  ${isSelected ? `${activeCategoryColors.textMedium} bg-white shadow-sm border ${activeCategoryColors.border}` :
+                                                      isComplete ? 'text-emerald-500 bg-emerald-50' :
+                                                        isLocked ? 'text-slate-300' :
+                                                          `${activeCategoryColors.textMedium} ${activeCategoryColors.bgSoft} ${activeCategoryColors.hoverTextUnit} ${activeCategoryColors.hoverBgUnit}`}
+                                                `}>
+                                                    {isComplete ? <CheckCircle className="w-4 h-4" /> :
+                                                      isLocked ? <Lock className="w-3.5 h-3.5" /> :
+                                                        <Play className="w-3.5 h-3.5 fill-current ml-0.5" />}
+                                                </div>
+                                                
+                                                {/* Title */}
+                                                <div className="flex-1 min-w-0 pr-3">
+                                                  <h6 className={`truncate transition-colors text-[13px] font-medium
+                                                    ${isSelected ? `${activeCategoryColors.textDark} font-semibold` :
+                                                      isLocked ? 'text-slate-400' :
+                                                      isComplete ? 'line-through decoration-slate-300 text-slate-500' : 
+                                                      `text-slate-700 ${activeCategoryColors.hoverTextUnit}`}
+                                                  `}>
+                                                    {unit.title}
+                                                  </h6>
+                                                </div>
+
+                                                {/* Go Arrow */}
+                                                <div className="flex-shrink-0 pl-2">
+                                                  {!isLocked && (
+                                                    <div className={`
+                                                      w-7 h-7 rounded-md flex items-center justify-center transition-all duration-300 border
+                                                      ${isSelected ? `${activeCategoryColors.accent} text-white translate-x-1 ${activeCategoryColors.borderHeavy} shadow-sm` : `bg-white text-slate-300 ${activeCategoryColors.hoverTextUnit} group-hover/unit:translate-x-1 ${activeCategoryColors.hoverBorderUnit} group-hover/unit:shadow-sm border-slate-200`}
+                                                    `}>
+                                                      <ChevronRight className="w-4 h-4" />
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()
+            )}
           </div>
         </div>
       </div>
@@ -788,77 +943,80 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         )}
 
         {/* Scrollable Content */}
-        <div className="h-full overflow-y-auto pl-3">
+        <div className="h-full overflow-y-auto relative">
+          
+          {/* Floating Sticky Close Button */}
+          <div className="sticky top-0 right-0 z-50 flex justify-end p-4 pointer-events-none">
+            <button 
+              onClick={() => setIsSidebarOpen(false)} 
+              className="w-9 h-9 flex items-center justify-center bg-white/90 hover:bg-slate-100 border border-slate-200 shadow-sm square-full text-slate-500 hover:text-slate-800 transition-all pointer-events-auto backdrop-blur-md" 
+              title="Close (ESC)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
           {selectedUnit ? (
-            <div className="flex flex-col h-full">
-              {/* Sidebar Gradient Header */}
-              <div className="sticky top-0 z-10 bg-gradient-to-b from-white via-white to-white/0">
-                <div className="p-6 pb-4 border-b border-slate-100 bg-white/95 backdrop-blur-sm">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1 min-w-0 pr-4">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 px-2.5 py-1 rounded-full mb-2">
-                        <BookOpen className="w-3 h-3" />
-                        {selectedUnit.parentTopic}
-                      </div>
-                      <h2 className="text-lg font-bold text-gray-900 leading-snug">
-                        {selectedUnit.title}
-                      </h2>
-                    </div>
-                    <button onClick={() => setIsSidebarOpen(false)} className="p-2 hover:bg-red-50 rounded-xl text-slate-400 hover:text-red-500 transition-colors" title="Close (ESC)">
-                      <X className="w-5 h-5" />
-                    </button>
+            <div className="flex flex-col h-full -mt-14">
+              {/* Sidebar Header (Normal scroll) */}
+              <div className="px-5 md:px-6 pt-4 pb-4 border-b border-slate-100">
+                <div className="flex flex-col gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] w-max font-bold text-indigo-600 uppercase tracking-widest bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-100/50">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    {selectedUnit.parentTopic}
                   </div>
+                  <h2 className="text-xl md:text-2xl font-bold text-slate-800 leading-snug pr-8">
+                    {selectedUnit.title}
+                  </h2>
                 </div>
               </div>
 
               {/* Sidebar Body */}
-              <div className="p-6 pt-4 pb-28">
+              <div className="p-5 md:p-6 pt-5 pb-28">
                 {/* Loading State */}
                 {loadingContent ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
+                  <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-4">
                     <div className="relative">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center">
-                        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+                      <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-inner">
+                        <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
                       </div>
                     </div>
-                    <p className="text-sm font-medium text-gray-500">Generating learning guide...</p>
+                    <p className="text-sm font-medium text-slate-500">Extracting lesson contents...</p>
                   </div>
                 ) : (
-                  <div className="space-y-6 roadmap-units-animate">
+                  <div className="space-y-8 roadmap-units-animate">
 
                     {/* Status Banner */}
                     {selectedUnit.isLocked && !completedUnits.has(selectedUnit.id) && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start gap-3 text-amber-800 text-sm">
-                        <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
-                          <Lock className="w-4 h-4 text-amber-600" />
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start gap-4 text-slate-700 text-sm shadow-sm">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center flex-shrink-0">
+                          <Lock className="w-4 h-4 text-slate-400" />
                         </div>
-                        <p className="pt-1">Complete previous units to unlock this content.</p>
+                        <p className="pt-2 font-medium">Please complete the preceding units to unlock this content.</p>
                       </div>
                     )}
 
                     {/* Description */}
                     {getUnitData(selectedUnit).description ? (
                       <>
-                        <div className="bg-slate-50/70 rounded-xl p-4 border border-slate-100">
-                          <h3 className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                            <FileText className="w-3.5 h-3.5 text-blue-500" /> Overview
-                          </h3>
-                          <p className="text-gray-600 text-sm leading-relaxed">
+                        <div className="prose prose-slate prose-sm md:prose-base max-w-none">
+                          <p className="text-slate-600 leading-relaxed">
                             {getUnitData(selectedUnit).description}
                           </p>
                         </div>
 
                         {/* Key Takeaways */}
                         {getUnitData(selectedUnit).keyTakeaways && (
-                          <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100">
-                            <h3 className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                              <Lightbulb className="w-3.5 h-3.5 text-amber-500" /> Key Takeaways
+                          <div className="bg-emerald-50/50 p-5 md:p-6 rounded-2xl border border-emerald-100/50 relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/30 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+                            <h3 className="relative flex items-center gap-2 text-xs font-bold text-emerald-800 uppercase tracking-widest mb-4">
+                              <Lightbulb className="w-4 h-4 text-emerald-600" /> Key Takeaways
                             </h3>
-                            <ul className="space-y-2">
+                            <ul className="relative space-y-3">
                               {getUnitData(selectedUnit).keyTakeaways.map((point, idx) => (
-                                <li key={idx} className="flex items-start gap-2.5 text-sm text-gray-600">
-                                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
-                                  {point}
+                                <li key={idx} className="flex items-start gap-3 text-[15px] text-emerald-900/80">
+                                  <span className="mt-2 w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0 shadow-sm" />
+                                  <span className="leading-relaxed">{point}</span>
                                 </li>
                               ))}
                             </ul>
@@ -867,24 +1025,24 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
                         {/* Code Snippet */}
                         {getUnitData(selectedUnit).exampleCode && (
-                          <div>
-                            <h3 className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                              <Code className="w-3.5 h-3.5 text-purple-500" /> Example
+                          <div className="mt-8">
+                            <h3 className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-widest mb-3">
+                              <Code className="w-4 h-4 text-indigo-500" /> Code Example
                             </h3>
-                            <div className="bg-gray-900 rounded-xl p-4 overflow-x-auto border border-gray-700">
-                              <pre className="text-xs text-gray-100 font-mono leading-relaxed">
-                                {getUnitData(selectedUnit).exampleCode}
+                            <div className="bg-[#0f111a] rounded-2xl p-5 overflow-x-auto border border-slate-800 shadow-xl shadow-slate-900/5">
+                              <pre className="text-[13px] text-slate-300 font-mono leading-loose">
+                                <code>{getUnitData(selectedUnit).exampleCode}</code>
                               </pre>
                             </div>
                           </div>
                         )}
                       </>
                     ) : (
-                      <div className="text-center py-10">
-                        <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
-                          <FileText className="w-5 h-5 text-slate-400" />
+                      <div className="text-center py-16">
+                        <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-4">
+                          <FileText className="w-6 h-6 text-slate-300" />
                         </div>
-                        <p className="text-sm text-slate-500">No content available for this unit.</p>
+                        <p className="text-[15px] font-medium text-slate-600">No detailed content available for this unit yet.</p>
                       </div>
                     )}
                   </div>
@@ -893,13 +1051,13 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
               {/* ACTION FOOTER — sticky at bottom */}
               {!loadingContent && getUnitData(selectedUnit).description && (
-                <div className="sticky bottom-0 left-0 w-full p-4 bg-white/95 backdrop-blur-sm border-t border-slate-100 z-20 pl-7 mt-auto flex-shrink-0">
+                <div className="sticky bottom-0 left-0 w-full p-4 md:p-5 bg-white/90 backdrop-blur-md border-t border-slate-200 z-20 pl-7 mt-auto flex-shrink-0 shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.05)]">
                   {completedUnits.has(selectedUnit.id) ? (
-                    <div className="space-y-2">
+                    <div className="flex flex-col sm:flex-row gap-3">
                       <button
                         onClick={handleToggleComplete}
                         disabled={isUpdating}
-                        className="w-full py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded-xl transition-all border border-emerald-200 flex items-center justify-center gap-2"
+                        className="flex-1 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-xl transition-all border border-emerald-200 shadow-sm flex items-center justify-center gap-2"
                       >
                         {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                         Completed ✓
@@ -908,7 +1066,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                       {allUnitsLinear.findIndex(u => u.id === selectedUnit.id) < allUnitsLinear.length - 1 && (
                         <button
                           onClick={handleGoToNextUnit}
-                          className="w-full py-2.5 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                          className="flex-1 py-3 text-[15px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-200 rounded-xl transition-all flex items-center justify-center gap-2"
                         >
                           Next Unit <ArrowRight className="w-4 h-4" />
                         </button>
@@ -918,16 +1076,16 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     <button
                       onClick={handleToggleComplete}
                       disabled={isUpdating || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
-                      className={`w-full py-3 font-semibold rounded-xl transition-all flex items-center justify-center gap-2
+                      className={`w-full py-3.5 font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm
                         ${selectedUnit.isLocked
-                          ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                          : 'bg-gray-900 hover:bg-gray-800 text-white shadow-sm hover:shadow-md'
+                          ? 'bg-slate-50 text-slate-400 cursor-not-allowed border border-slate-200'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200 hover:shadow-md'
                         }
                       `}
                     >
-                      {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> :
-                        selectedUnit.isLocked ? <Lock className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-                      {selectedUnit.isLocked ? "Locked" : "Mark as Complete"}
+                      {isUpdating ? <Loader2 className="w-5 h-5 animate-spin" /> :
+                        selectedUnit.isLocked ? <Lock className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
+                      {selectedUnit.isLocked ? "Unit Locked" : "Mark as Complete"}
                     </button>
                   )}
                 </div>
@@ -993,6 +1151,27 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         .roadmap-category-animate { animation: fadeIn 0.4s ease-out both; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Hidden by default, visible on hover for main roadmap area */
+        .roadmap-scroll-area {
+          scrollbar-width: thin;
+          scrollbar-color: transparent transparent;
+          transition: scrollbar-color 0.3s ease;
+        }
+        .roadmap-scroll-area::-webkit-scrollbar {
+          width: 6px;
+          background-color: transparent;
+        }
+        .roadmap-scroll-area::-webkit-scrollbar-thumb {
+          background-color: transparent;
+          border-radius: 10px;
+        }
+        .roadmap-scroll-area:hover {
+          scrollbar-color: #cbd5e1 transparent;
+        }
+        .roadmap-scroll-area:hover::-webkit-scrollbar-thumb {
+          background-color: #cbd5e1;
+        }
       `}</style>
     </div>
   );
