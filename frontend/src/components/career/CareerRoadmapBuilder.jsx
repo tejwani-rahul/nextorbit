@@ -9,7 +9,7 @@ import AmbiguousSelection from './AmbiguousSelection';
 import InteractiveRoadmap from './InteractiveRoadmap';
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 import { clearAllContent } from '../../store/slices/roadmapContentSlice';
-import { fetchCareerRoadmaps, selectCareerRoadmaps } from '../../store/slices/careerRoadmapSlice';
+import { fetchCareerRoadmaps, selectCareerRoadmaps, addRoadmapLocally } from '../../store/slices/careerRoadmapSlice';
 
 /**
  * Career Roadmap Builder Component
@@ -455,15 +455,31 @@ const CareerRoadmapBuilder = () => {
 
       const enrollmentData = enrollmentResponse.data.enrollment;
 
-      // Store both enrollment info and roadmap content
-      setGeneratedRoadmap({
+      // Create the frontend roadmap object shape
+      const newRoadmapObj = {
         ...enrollmentData.roadmapData, // The blueprint content
         enrollmentId: enrollmentData.enrollmentId,
         progress: enrollmentData.progress,
         status: enrollmentData.status,
         hash: blueprintData.hash,
         isNewBlueprint: blueprintData.isNew
-      });
+      };
+
+      // Store both enrollment info and roadmap content local state
+      setGeneratedRoadmap(newRoadmapObj);
+
+      // Add to Redux store immediately so the list tab is updated
+      dispatch(addRoadmapLocally({
+        enrollmentId: enrollmentData.enrollmentId,
+        careerName: careerName.trim(),
+        selectedTools: blueprintData.selectedTools,
+        roadmapData: enrollmentData.roadmapData,
+        status: enrollmentData.status,
+        progress: enrollmentData.progress,
+        completedUnits: enrollmentData.completedUnits || [],
+        createdAt: new Date().toISOString(),
+        lastAccessedAt: new Date().toISOString()
+      }));
 
       // Set blueprintId for API calls
       setBlueprintId(enrollmentData.enrollmentId);

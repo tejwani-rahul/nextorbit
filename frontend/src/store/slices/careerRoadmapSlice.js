@@ -84,6 +84,14 @@ const careerRoadmapSlice = createSlice({
                     roadmap.completedUnits = roadmap.completedUnits.filter(id => id !== unitId);
                 }
             }
+        },
+        addRoadmapLocally: (state, action) => {
+            // Add a newly enrolled roadmap to the top of the list
+            // Avoid duplicates just in case
+            const exists = state.roadmaps.some(r => r.enrollmentId === action.payload.enrollmentId);
+            if (!exists) {
+                state.roadmaps.unshift(action.payload);
+            }
         }
     },
     extraReducers: (builder) => {
@@ -115,7 +123,7 @@ const careerRoadmapSlice = createSlice({
 
 // ==================== ACTIONS ====================
 
-export const { clearCareerRoadmaps, updateRoadmapProgressLocally } = careerRoadmapSlice.actions;
+export const { clearCareerRoadmaps, updateRoadmapProgressLocally, addRoadmapLocally } = careerRoadmapSlice.actions;
 
 // ==================== SELECTORS ====================
 
