@@ -2,7 +2,7 @@ const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService'
 const { semanticSkillSearch } = require('./skillSemanticSearchService');
 const { generateEmbedding } = require('../utils/embeddingService');
 const Skill = require('../models/Skill');
-const ChatMessage = require('../models/ChatMessage');
+const SkillChatMessage = require('../models/SkillChatMessage');
 
 /**
  * Skill Chat Service
@@ -24,6 +24,77 @@ const ChatMessage = require('../models/ChatMessage');
 const SKILL_CHAT_MODEL = process.env.SKILL_CHAT_MODEL || "llama-3.3-70b-versatile";
 const CONTEXT_WINDOW_SIZE = 8; // Number of previous messages to include
 const MAX_CONTEXT_TOKENS = 2000; // Approximate token limit for context
+const skillSemanticCache = new Map();
+
+function cosineSimilarity(vectorA, vectorB) {
+  if (!vectorA || !vectorB || vectorA.length !== vectorB.length) return 0;
+  let dot = 0;
+  let magA = 0;
+  let magB = 0;
+  for (let i = 0; i < vectorA.length; i++) {
+    dot += vectorA[i] * vectorB[i];
+    magA += vectorA[i] * vectorA[i];
+    magB += vectorB[i] * vectorB[i];
+  }
+  const denom = Math.sqrt(magA) * Math.sqrt(magB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+async function getSemanticContext(skill, userMessage, userLevel) {
+  try {
+    const cacheKey = `${skill._id}:${userLevel}`;
+    let entries = skillSemanticCache.get(cacheKey);
+
+    if (!entries) {
+      entries = [];
+      const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+      const currentLevel = levels.find(l => (l.level || l.name) === userLevel) || levels[0];
+
+      if (!currentLevel) return [];
+
+      for (const topic of (currentLevel.topics || [])) {
+        entries.push({
+          id: topic.id,
+          text: `${topic.title}. ${topic.description || ''}`,
+          embedding: await generateEmbedding(`${topic.title}. ${topic.description || ''}`)
+        });
+      }
+
+      for (const moduleItem of (currentLevel.modules || [])) {
+        entries.push({
+          id: moduleItem.id,
+          text: `${moduleItem.title}. ${moduleItem.description || ''}`,
+          embedding: await generateEmbedding(`${moduleItem.title}. ${moduleItem.description || ''}`)
+        });
+
+        for (const topic of (moduleItem.topics || [])) {
+          entries.push({
+            id: topic.id,
+            text: `${moduleItem.title} :: ${topic.title}. ${topic.description || ''}`,
+            embedding: await generateEmbedding(`${moduleItem.title}. ${topic.title}. ${topic.description || ''}`)
+          });
+        }
+      }
+
+      skillSemanticCache.set(cacheKey, entries);
+    }
+
+    const queryEmbedding = await generateEmbedding(userMessage);
+    const ranked = entries
+      .map(entry => ({
+        ...entry,
+        score: cosineSimilarity(queryEmbedding, entry.embedding)
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map(item => item.text);
+
+    return ranked;
+  } catch (error) {
+    console.warn('⚠️ [Skill Chat] Semantic context retrieval failed:', error.message);
+    return [];
+  }
+}
 
 // ─── System Prompts ───────────────────────────────────
 
@@ -174,11 +245,12 @@ const buildLearningContext = async (skillId, moduleId = null, topicId = null, us
 /**
  * Get conversation history for context
  */
-const getConversationHistory = async (userId, skillId, limit = CONTEXT_WINDOW_SIZE) => {
+const getConversationHistory = async (userId, skillId, sessionId = 'default', limit = CONTEXT_WINDOW_SIZE) => {
   try {
-    const messages = await ChatMessage.find({
+    const messages = await SkillChatMessage.find({
       userId,
-      'metadata.skillId': skillId
+      skillId,
+      sessionId
     })
     .sort({ createdAt: -1 })
     .limit(limit)
@@ -195,7 +267,7 @@ const getConversationHistory = async (userId, skillId, limit = CONTEXT_WINDOW_SI
 /**
  * Create contextual prompt with learning context
  */
-const createContextualPrompt = (userMessage, learningContext, conversationHistory) => {
+const createContextualPrompt = (userMessage, learningContext, conversationHistory, semanticContext = []) => {
   let contextString = '';
   
   // Add skill context
@@ -235,6 +307,14 @@ const createContextualPrompt = (userMessage, learningContext, conversationHistor
     });
     contextString += '\n';
   }
+
+  if (semanticContext.length > 0) {
+    contextString += `**SEMANTICALLY RELEVANT CONTENT:**\n`;
+    semanticContext.forEach((item, index) => {
+      contextString += `${index + 1}. ${item}\n`;
+    });
+    contextString += '\n';
+  }
   
   // Add current question
   contextString += `**CURRENT QUESTION:**\n${userMessage}\n\n`;
@@ -254,16 +334,19 @@ const processSkillChatMessage = async (userId, skillId, userMessage, sessionCont
   console.log(`💬 [Skill Chat] Processing message for skill ${skillId}`);
   
   try {
-    const { moduleId, topicId, userLevel = 'beginner' } = sessionContext;
+    const { moduleId, topicId, userLevel = 'beginner', sessionId = 'default' } = sessionContext;
     
     // Build learning context
     const learningContext = await buildLearningContext(skillId, moduleId, topicId, userLevel);
     
     // Get conversation history
-    const conversationHistory = await getConversationHistory(userId, skillId);
+    const conversationHistory = await getConversationHistory(userId, skillId, sessionId);
+
+    const skillDoc = await Skill.findById(skillId).lean();
+    const semanticContext = skillDoc ? await getSemanticContext(skillDoc, userMessage, userLevel) : [];
     
     // Create contextual prompt
-    const contextualPrompt = createContextualPrompt(userMessage, learningContext, conversationHistory);
+    const contextualPrompt = createContextualPrompt(userMessage, learningContext, conversationHistory, semanticContext);
     
     // Generate response
     console.log(`   Generating contextual response...`);
@@ -279,6 +362,7 @@ const processSkillChatMessage = async (userId, skillId, userMessage, sessionCont
     await saveChatExchange(userId, skillId, userMessage, response, {
       moduleId,
       topicId,
+      sessionId,
       userLevel,
       contextType: 'skill_learning'
     });
@@ -345,28 +429,36 @@ const generateFollowUpSuggestions = (learningContext, userMessage) => {
 const saveChatExchange = async (userId, skillId, userMessage, botResponse, metadata = {}) => {
   try {
     // Save user message
-    const userChatMessage = new ChatMessage({
+    const userChatMessage = new SkillChatMessage({
       userId,
+      skillId,
+      sessionId: metadata.sessionId || 'default',
       role: 'user',
       content: userMessage,
       metadata: {
-        skillId,
+        moduleId: metadata.moduleId,
+        topicId: metadata.topicId,
+        userLevel: metadata.userLevel,
+        contextType: metadata.contextType,
         ...metadata,
-        timestamp: new Date()
       }
     });
     await userChatMessage.save();
     
     // Save bot response
-    const botChatMessage = new ChatMessage({
+    const botChatMessage = new SkillChatMessage({
       userId,
+      skillId,
+      sessionId: metadata.sessionId || 'default',
       role: 'assistant',  
       content: botResponse,
       metadata: {
-        skillId,
+        moduleId: metadata.moduleId,
+        topicId: metadata.topicId,
+        userLevel: metadata.userLevel,
+        contextType: metadata.contextType,
         ...metadata,
-        model: SKILL_CHAT_MODEL,
-        timestamp: new Date()
+        model: SKILL_CHAT_MODEL
       }
     });
     await botChatMessage.save();
@@ -504,9 +596,9 @@ const getChatSessionSummary = async (userId, skillId, days = 7) => {
     const startDate = new Date(); 
     startDate.setDate(startDate.getDate() - days);
     
-    const messages = await ChatMessage.find({
+    const messages = await SkillChatMessage.find({
+      skillId,
       userId,
-      'metadata.skillId': skillId,
       createdAt: { $gte: startDate }
     }).sort({ createdAt: -1 }).limit(50);
     

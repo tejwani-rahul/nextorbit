@@ -15,12 +15,45 @@ const { z } = require('zod');
 
 const nonEmptyString = z.string().min(1, 'Must be a non-empty string');
 
-const difficultyLevel = z.enum(['beginner', 'intermediate', 'advanced']);
+const difficultyLevel = z.preprocess(
+  (value) => (typeof value === 'string' ? value.toLowerCase() : value),
+  z.enum(['beginner', 'intermediate', 'advanced'])
+);
 
-const estimatedTimeSchema = z.object({
-  hours: z.number().min(0).max(200, 'Unrealistic time estimate'),
-  minutes: z.number().min(0).max(59).optional().default(0)
-});
+const estimatedTimeSchema = z
+  .union([
+    z.object({
+      hours: z.number().min(0).max(200, 'Unrealistic time estimate'),
+      minutes: z.number().min(0).max(59).optional().default(0)
+    }),
+    z.object({
+      value: z.number().min(0),
+      unit: z.enum(['minutes', 'hours'])
+    })
+  ])
+  .transform((value) => {
+    if ('hours' in value) {
+      return {
+        hours: value.hours,
+        minutes: value.minutes ?? 0
+      };
+    }
+
+    const totalMinutes = value.unit === 'hours'
+      ? Math.round(value.value * 60)
+      : Math.round(value.value);
+
+    return {
+      hours: Math.floor(totalMinutes / 60),
+      minutes: totalMinutes % 60
+    };
+  })
+  .pipe(
+    z.object({
+      hours: z.number().min(0).max(200, 'Unrealistic time estimate'),
+      minutes: z.number().min(0).max(59)
+    })
+  );
 
 // ─── Pass 1: Planner Output ─────────────────────────
 // What the "Skill Planner" LLM returns (high-level structure)

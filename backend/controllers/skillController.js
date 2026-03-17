@@ -1,683 +1,773 @@
 const Skill = require('../models/Skill');
-const Enrollment = require('../models/Enrollment');
 const SkillEnrollment = require('../models/SkillEnrollment');
 const User = require('../models/User');
 
-// Helper: Recalculate enrollment count for a skill
-const recalculateEnrollmentCount = async (skillId) => {
-  try {
-    const count = await SkillEnrollment.countDocuments({ skillId });
-    await Skill.findByIdAndUpdate(skillId, { enrollmentCount: count });
-    return count;
-  } catch (error) {
-    console.error('Error recalculating enrollment count:', error);
-    return 0;
-  }
-};
+/**
+ * Unified Skill Controller
+ *
+ * Combines legacy skill CRUD + level-based enrollment
+ * with the new LLM-powered skill learning module.
+ * Single source of truth for all /api/skills routes.
+ */
 
-// @desc    Get all skills (trending courses)
-// @route   GET /api/skills
-// @access  Public
+// ─── Services ────────────────────────────────────────
+const { analyzeSkill, saveGeneratedSkill, enrollUserInSkill, expandTopicContent } = require('../services/skillLearningService');
+const { semanticSkillSearch } = require('../services/skillSemanticSearchService');
+const { enrichSkillWithResources, getTopicWithResources } = require('../services/skillResourceService');
+const { processSkillChatMessage, getSkillOverview, explainTopic, getChatSessionSummary } = require('../services/skillChatService');
+const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('../schemas/skillLearningSchema');
+const { ensureSkillCompletionCertificate } = require('../services/certificateService');
+
+// ═══════════════════════════════════════════════════════
+//  LEGACY — Basic Skill CRUD
+// ═══════════════════════════════════════════════════════
+
+/** GET /api/skills */
 const getSkills = async (req, res) => {
   try {
     const { trending } = req.query;
-    
-    const query = trending === 'true' ? { trending: true } : {};
-    let skills = await Skill.find(query).sort({ enrollmentCount: -1 });
-    
-    // Recalculate enrollment counts for accurate display
-    skills = await Promise.all(skills.map(async (skill) => {
-      const actualCount = await SkillEnrollment.countDocuments({ skillId: skill._id });
-      skill.enrollmentCount = actualCount;
-      return skill;
-    }));
-    
-    res.status(200).json({ success: true, data: skills });
+    const filter = trending === 'true' ? { status: 'active', trending: true } : { status: 'active' };
+    const skills = await Skill.find(filter)
+      .select('name description category icon slug difficulty enrollmentCount trending status isLLMGenerated generationMetadata enrichmentStatus features roadmap levels')
+      .sort(trending === 'true' ? { trending: -1, enrollmentCount: -1 } : { name: 1 })
+      .lean();
+
+    res.json({ success: true, data: skills });
   } catch (error) {
-    console.error('Error fetching skills:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch skills' });
+    console.error('❌ [Skill] getSkills failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Get skill by ID with roadmap
-// @route   GET /api/skills/:id
-// @access  Public
+/** GET /api/skills/:id */
 const getSkillById = async (req, res) => {
   try {
-    const { id } = req.params;
-    const skill = await Skill.findById(id);
-    
-    if (!skill) {
-      return res.status(404).json({ success: false, message: 'Skill not found' });
-    }
-    
-    // Recalculate enrollment count for accurate display
-    const actualCount = await SkillEnrollment.countDocuments({ skillId: id });
-    skill.enrollmentCount = actualCount;
-    
-    res.status(200).json({ success: true, data: skill });
+    const skill = await Skill.findById(req.params.id).lean();
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+    res.json({ success: true, data: skill });
   } catch (error) {
-    console.error('Error fetching skill:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch skill details' });
+    console.error('❌ [Skill] getSkillById failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Enroll user in a skill
-// @route   POST /api/skills/:id/enroll
-// @access  Private
+// ═══════════════════════════════════════════════════════
+//  LEGACY — Enrollment (flat model)
+// ═══════════════════════════════════════════════════════
+
+/** POST /api/skills/:id/enroll */
 const enrollInSkill = async (req, res) => {
   try {
-    const { id } = req.params;
+    const skillId = req.params.id;
     const userId = req.user._id;
-    
-    // Check if skill exists
-    const skill = await Skill.findById(id);
-    if (!skill) {
-      return res.status(404).json({ success: false, message: 'Skill not found' });
-    }
-    
-    // Check if already enrolled - return existing enrollment
-    const existingEnrollment = await Enrollment.findOne({ userId, skillId: id }).populate('skillId');
-    if (existingEnrollment) {
-      return res.status(200).json({ 
-        success: true,
-        message: 'Already enrolled in this course',
-        data: existingEnrollment 
-      });
-    }
-    
-    // Create enrollment
-    const enrollment = await Enrollment.create({
+
+    const skill = await Skill.findById(skillId);
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+
+    let enrollment = await SkillEnrollment.findOne({ userId, skillId });
+    if (enrollment) return res.json({ success: true, enrollment, message: 'Already enrolled' });
+
+    // Build beginner topic progress from roadmap / levels
+    const beginnerLevel = skill.roadmap?.find(r => r.name === 'beginner') || skill.levels?.find(l => l.level === 'beginner');
+    const topics = beginnerLevel?.topics || [];
+
+    enrollment = await SkillEnrollment.create({
       userId,
-      skillId: id,
-      currentLevel: 'beginner',
-      completedTopics: [],
-      progressPercentage: 0,
-      status: 'active',
+      skillId,
+      levels: { beginner: { enrolled: true, enrolledAt: new Date() } },
+      progress: {
+        beginner: topics.map(t => ({ topicId: t.id || t._id?.toString(), completed: false }))
+      }
     });
-    
-    // Increment enrollment count
-    skill.enrollmentCount += 1;
+
+    skill.enrollmentCount = (skill.enrollmentCount || 0) + 1;
     await skill.save();
-    
-    // Populate skillId before returning
-    await enrollment.populate('skillId');
-    
-    res.status(201).json({
-      success: true,
-      message: 'Successfully enrolled',
-      data: enrollment,
-    });
+
+    res.status(201).json({ success: true, enrollment, message: 'Enrolled successfully' });
   } catch (error) {
-    console.error('Error enrolling in skill:', error);
-    res.status(500).json({ success: false, message: 'Failed to enroll in course' });
+    console.error('❌ [Skill] enrollInSkill failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Update skill progress
-// @route   POST /api/skills/:id/progress
-// @access  Private
-const updateProgress = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user._id;
-    const { completedTopicId, completedTopicIds } = req.body;
-    
-    // Accept either single topic ID or array of topic IDs
-    const topicsToComplete = completedTopicIds || (completedTopicId ? [completedTopicId] : []);
-    
-    if (!topicsToComplete.length) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'completedTopicId or completedTopicIds is required' 
-      });
-    }
-    
-    // Find enrollment
-    const enrollment = await Enrollment.findOne({ userId, skillId: id });
-    if (!enrollment) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Enrollment not found. Please enroll first.' 
-      });
-    }
-    
-    // Get skill to calculate total topics
-    const skill = await Skill.findById(id);
-    if (!skill) {
-      return res.status(404).json({ success: false, message: 'Skill not found' });
-    }
-    
-    // Add new completed topics (avoid duplicates)
-    topicsToComplete.forEach(topicId => {
-      if (!enrollment.completedTopics.includes(topicId)) {
-        enrollment.completedTopics.push(topicId);
-      }
-    });
-    
-    // Calculate total topics across all levels
-    const totalTopics = skill.roadmap.reduce((sum, level) => sum + level.topics.length, 0);
-    
-    // Update progress percentage
-    enrollment.progressPercentage = Math.round(
-      (enrollment.completedTopics.length / totalTopics) * 100
-    );
-    
-    // Check if current level is complete and unlock next level
-    const currentLevelData = skill.roadmap.find((l) => l.name === enrollment.currentLevel);
-    if (currentLevelData) {
-      const currentLevelTopicIds = currentLevelData.topics.map(t => t.id);
-      const completedInCurrentLevel = enrollment.completedTopics.filter(
-        topicId => currentLevelTopicIds.includes(topicId)
-      ).length;
-      
-      if (completedInCurrentLevel >= currentLevelTopicIds.length) {
-        // Unlock next level
-        if (enrollment.currentLevel === 'beginner') {
-          enrollment.currentLevel = 'intermediate';
-        } else if (enrollment.currentLevel === 'intermediate') {
-          enrollment.currentLevel = 'advanced';
-        } else if (enrollment.currentLevel === 'advanced' && enrollment.progressPercentage === 100) {
-          enrollment.status = 'completed';
-        }
-      }
-    }
-    
-    enrollment.lastAccessedAt = new Date();
-    await enrollment.save();
-    await enrollment.populate('skillId');
-    
-    res.status(200).json({
-      success: true,
-      message: 'Progress updated successfully',
-      data: enrollment,
-    });
-  } catch (error) {
-    console.error('Error updating progress:', error);
-    res.status(500).json({ success: false, message: 'Failed to update progress' });
-  }
-};
-
-// @desc    Get user's enrollments
-// @route   GET /api/users/:userId/enrollments
-// @access  Private
-const getUserEnrollments = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    
-    // Ensure user can only access their own enrollments
-    if (req.user._id.toString() !== userId) {
-      return res.status(403).json({ success: false, message: 'Unauthorized access' });
-    }
-    
-    const enrollments = await Enrollment.find({ userId })
-      .populate('skillId')
-      .sort({ lastAccessedAt: -1 });
-    
-    res.status(200).json({ success: true, data: enrollments });
-  } catch (error) {
-    console.error('Error fetching enrollments:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch enrollments' });
-  }
-};
-
-// @desc    Get current user's enrollments
-// @route   GET /api/enrollments/me
-// @access  Private
-const getMyEnrollments = async (req, res) => {
-  try {
-    const userId = req.user._id;
-    
-    const enrollments = await Enrollment.find({ userId })
-      .populate('skillId')
-      .sort({ lastAccessedAt: -1 });
-    
-    res.status(200).json({ success: true, data: enrollments });
-  } catch (error) {
-    console.error('Error fetching enrollments:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch enrollments' });
-  }
-};
-
-// @desc    Get user's enrollment for specific skill
-// @route   GET /api/skills/:id/enrollment
-// @access  Private
-const getSkillEnrollment = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user._id;
-    
-    const enrollment = await Enrollment.findOne({ userId, skillId: id }).populate('skillId');
-    
-    if (!enrollment) {
-      return res.status(404).json({ success: false, message: 'Not enrolled in this course' });
-    }
-    
-    res.status(200).json({ success: true, data: enrollment });
-  } catch (error) {
-    console.error('Error fetching enrollment:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch enrollment' });
-  }
-};
-
-// @desc    Get skill progress for user (optional)
-// @route   GET /api/skills/:id/progress
-// @access  Private
-const getSkillProgress = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.query.userId || req.user._id;
-    
-    // Only allow users to view their own progress unless admin
-    if (req.user._id.toString() !== userId.toString()) {
-      return res.status(403).json({ success: false, message: 'Unauthorized access' });
-    }
-    
-    const enrollment = await Enrollment.findOne({ userId, skillId: id }).populate('skillId');
-    
-    if (!enrollment) {
-      return res.status(404).json({ success: false, message: 'Not enrolled in this course' });
-    }
-    
-    res.status(200).json({ success: true, data: enrollment });
-  } catch (error) {
-    console.error('Error fetching progress:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch progress' });
-  }
-};
-
-// @desc    Unenroll from skill with level-based logic
-// @route   POST /api/skills/:id/unenroll
-// @access  Private
+/** POST /api/skills/:id/unenroll */
 const unenrollFromSkill = async (req, res) => {
   try {
-    const { id } = req.params;
-    const userId = req.user._id;
-
-    // Find enrollment
-    const enrollment = await Enrollment.findOne({ userId, skillId: id }).populate('skillId');
-    
-    if (!enrollment) {
-      return res.status(404).json({ success: false, message: 'Not enrolled in this course' });
-    }
-
-    // Delete the enrollment completely (remove all progress)
-    await Enrollment.findByIdAndDelete(enrollment._id);
-    
-    // Delete any SkillEnrollment records for this user and skill
-    const SkillEnrollment = require('../models/SkillEnrollment');
-    await SkillEnrollment.deleteMany({ userId, skillId: id });
-    
-    // Decrement enrollment count
-    await Skill.findByIdAndUpdate(id, {
-      $inc: { enrollmentCount: -1 }
+    const enrollment = await SkillEnrollment.findOneAndDelete({
+      userId: req.user._id,
+      skillId: req.params.id
     });
-    
-    return res.status(200).json({
-      success: true,
-      message: 'Unenrolled successfully. All progress has been removed.',
-      data: { skillId: id, deleted: true }
-    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    await Skill.findByIdAndUpdate(req.params.id, { $inc: { enrollmentCount: -1 } });
+    res.json({ success: true, message: 'Unenrolled successfully' });
   } catch (error) {
-    console.error('Error unenrolling from skill:', error);
-    res.status(500).json({ success: false, message: 'Failed to unenroll from course' });
+    console.error('❌ [Skill] unenrollFromSkill failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// ==================== NEW LEVEL-BASED ENROLLMENT SYSTEM ====================
-
-// @desc    Enroll user in a specific level
-// @route   POST /api/skills/:id/enroll-level
-// @access  Private
-const enrollInLevel = async (req, res) => {
+/** POST /api/skills/:id/progress */
+const updateProgress = async (req, res) => {
   try {
-    const { id: skillId } = req.params;
-    const { level } = req.body;
-    const userId = req.user._id;
+    const { level, topicTitle, action } = req.body;
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
 
-    // Validate level
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Invalid level. Must be beginner, intermediate, or advanced' 
-      });
+    const topic = (enrollment.progress[level] || []).find(t => t.topicId === topicTitle);
+    if (topic) {
+      topic.completed = action === 'complete';
+      if (topic.completed) topic.completedAt = new Date();
     }
-
-    // Check if skill exists
-    const skill = await Skill.findById(skillId);
-    if (!skill) {
-      return res.status(404).json({ success: false, message: 'Skill not found' });
-    }
-
-    // Get or create enrollment
-    let enrollment = await SkillEnrollment.findOne({ userId, skillId });
-    
-    if (!enrollment) {
-      // Create new enrollment
-      enrollment = new SkillEnrollment({
-        userId,
-        skillId,
-        levels: {
-          beginner: { enrolled: false, completed: false },
-          intermediate: { enrolled: false, completed: false },
-          advanced: { enrolled: false, completed: false }
-        },
-        progress: {
-          beginner: [],
-          intermediate: [],
-          advanced: []
-        }
-      });
-    }
-
-    // Check if level is unlocked
-    if (!enrollment.isLevelUnlocked(level)) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'This level is locked. Complete the previous level first.' 
-      });
-    }
-
-    // Check if already enrolled
-    if (enrollment.levels[level].enrolled) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Already enrolled in this level' 
-      });
-    }
-
-    // Enroll in level
-    enrollment.levels[level].enrolled = true;
-    enrollment.levels[level].enrolledAt = new Date();
-    enrollment.lastAccessedAt = new Date();
-
-    // Initialize progress array for this level if empty
-    if (enrollment.progress[level].length === 0) {
-      const levelData = skill.roadmap.find(r => r.name === level);
-      if (levelData && levelData.topics) {
-        enrollment.progress[level] = levelData.topics.map(topic => ({
-          topicId: topic.id,
-          completed: false
-        }));
-      }
-    }
-
     await enrollment.save();
 
-    // Populate skill data
-    await enrollment.populate('skillId');
-
-    res.status(200).json({ 
-      success: true, 
-      data: enrollment,
-      message: `Successfully enrolled in ${level} level` 
-    });
+    res.json({ success: true, enrollment });
   } catch (error) {
-    console.error('Error enrolling in level:', error);
-    res.status(500).json({ success: false, message: 'Failed to enroll in level' });
+    console.error('❌ [Skill] updateProgress failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Complete a level
-// @route   POST /api/skills/:id/complete-level
-// @access  Private
-const completeLevel = async (req, res) => {
+/** GET /api/skills/:id/enrollment */
+const getSkillEnrollment = async (req, res) => {
   try {
-    const { id: skillId } = req.params;
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    }).populate('skillId');
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    res.json({ success: true, data: enrollment });
+  } catch (error) {
+    console.error('❌ [Skill] getSkillEnrollment failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:id/progress */
+const getSkillProgress = async (req, res) => {
+  try {
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    res.json({
+      success: true,
+      data: {
+        levels: enrollment.levels,
+        progress: enrollment.progress,
+        overallProgress: enrollment.overallProgress
+      }
+    });
+  } catch (error) {
+    console.error('❌ [Skill] getSkillProgress failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+//  LEVEL-BASED ENROLLMENT
+// ═══════════════════════════════════════════════════════
+
+/** POST /api/skills/:id/enroll-level */
+const enrollInLevel = async (req, res) => {
+  try {
     const { level } = req.body;
+    const skillId = req.params.id;
     const userId = req.user._id;
 
-    // Validate level
     if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Invalid level' 
-      });
+      return res.status(400).json({ success: false, message: 'Invalid level' });
     }
 
-    const enrollment = await SkillEnrollment.findOne({ userId, skillId });
+    const skill = await Skill.findById(skillId);
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+
+    let enrollment = await SkillEnrollment.findOne({ userId, skillId });
+
     if (!enrollment) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Enrollment not found' 
-      });
+      enrollment = new SkillEnrollment({ userId, skillId });
     }
 
-    // Check if enrolled in level
-    if (!enrollment.levels[level].enrolled) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Not enrolled in this level' 
-      });
+    // Check unlock
+    if (!enrollment.isLevelUnlocked(level)) {
+      return res.status(400).json({ success: false, message: 'Complete the previous level first' });
+    }
+    if (enrollment.levels[level]?.enrolled) {
+      return res.json({ success: true, data: enrollment, message: 'Already enrolled in this level' });
     }
 
-    // Check if already completed
-    if (enrollment.levels[level].completed) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Level already completed' 
-      });
+    enrollment.levels[level] = { enrolled: true, enrolledAt: new Date(), completed: false };
+
+    // Build progress array from roadmap / levels
+    const levelData = skill.roadmap?.find(r => r.name === level) || skill.levels?.find(l => l.level === level);
+    const topics = levelData?.topics || [];
+    enrollment.progress[level] = topics.map(t => ({
+      topicId: t.id || t._id?.toString(),
+      completed: false
+    }));
+
+    if (level === 'beginner') {
+      skill.enrollmentCount = (skill.enrollmentCount || 0) + 1;
+      await skill.save();
+    }
+    await enrollment.save();
+    await enrollment.populate('skillId');
+
+    res.status(201).json({ success: true, data: enrollment, message: `Enrolled in ${level} level` });
+  } catch (error) {
+    console.error('❌ [Skill] enrollInLevel failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/complete-level */
+const completeLevel = async (req, res) => {
+  try {
+    const { level } = req.body;
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    if (!enrollment.levels[level]?.enrolled) {
+      return res.status(400).json({ success: false, message: 'Not enrolled in this level' });
     }
 
-    // Verify all topics are completed
-    const levelProgress = enrollment.progress[level];
-    const allCompleted = levelProgress.every(topic => topic.completed);
-    
-    if (!allCompleted) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'All topics must be completed before completing the level' 
-      });
+    const allDone = (enrollment.progress[level] || []).every(t => t.completed);
+    if (!allDone) {
+      return res.status(400).json({ success: false, message: 'Complete all topics first' });
     }
 
-    // Mark level as completed
     enrollment.levels[level].completed = true;
     enrollment.levels[level].completedAt = new Date();
     enrollment.lastAccessedAt = new Date();
-
+    enrollment.recalculateMasteryScore();
     await enrollment.save();
     await enrollment.populate('skillId');
 
-    res.status(200).json({ 
-      success: true, 
+    const certificate = await ensureSkillCompletionCertificate(req.user._id, req.params.id);
+
+    res.json({
+      success: true,
       data: enrollment,
-      message: `${level.charAt(0).toUpperCase() + level.slice(1)} level completed!` 
+      certificate,
+      message: `${level} level completed! 🎉`
     });
   } catch (error) {
-    console.error('Error completing level:', error);
-    res.status(500).json({ success: false, message: 'Failed to complete level' });
+    console.error('❌ [Skill] completeLevel failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Update topic progress
-// @route   POST /api/skills/:id/update-progress
-// @access  Private
+/** POST /api/skills/:id/update-progress */
 const updateTopicProgress = async (req, res) => {
   try {
-    const { id: skillId } = req.params;
     const { level, topicId, completed } = req.body;
-    const userId = req.user._id;
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
 
-    // Validate level
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Invalid level' 
-      });
-    }
-
-    const enrollment = await SkillEnrollment.findOne({ userId, skillId });
-    if (!enrollment) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Enrollment not found' 
-      });
-    }
-
-    // Check if enrolled in level
-    if (!enrollment.levels[level].enrolled) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Not enrolled in this level' 
-      });
-    }
-
-    // Find and update topic
-    const topicIndex = enrollment.progress[level].findIndex(
-      t => t.topicId === topicId
-    );
-
-    if (topicIndex === -1) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Topic not found in this level' 
-      });
-    }
-
-    enrollment.progress[level][topicIndex].completed = completed;
-    if (completed) {
-      enrollment.progress[level][topicIndex].completedAt = new Date();
+    const topic = (enrollment.progress[level] || []).find(t => t.topicId === topicId);
+    if (topic) {
+      topic.completed = completed;
+      if (completed) topic.completedAt = new Date();
     } else {
-      enrollment.progress[level][topicIndex].completedAt = undefined;
+      if (!enrollment.progress[level]) enrollment.progress[level] = [];
+      enrollment.progress[level].push({ topicId, completed, completedAt: completed ? new Date() : null });
     }
-    
+
     enrollment.lastAccessedAt = new Date();
+    enrollment.recalculateMasteryScore();
     await enrollment.save();
     await enrollment.populate('skillId');
 
-    res.status(200).json({ 
-      success: true, 
-      data: enrollment 
-    });
+    res.json({ success: true, data: enrollment });
   } catch (error) {
-    console.error('Error updating progress:', error);
-    res.status(500).json({ success: false, message: 'Failed to update progress' });
+    console.error('❌ [Skill] updateTopicProgress failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Get user's enrollment for a skill
-// @route   GET /api/skills/:id/enrollment
-// @access  Private
-const getSkillEnrollmentStatus = async (req, res) => {
-  try {
-    const { id: skillId } = req.params;
-    const userId = req.user._id;
-
-    const enrollment = await SkillEnrollment.findOne({ userId, skillId })
-      .populate('skillId');
-
-    if (!enrollment) {
-      return res.status(200).json({ 
-        success: true, 
-        data: null,
-        message: 'Not enrolled in this skill' 
-      });
-    }
-
-    res.status(200).json({ success: true, data: enrollment });
-  } catch (error) {
-    console.error('Error fetching enrollment:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch enrollment' });
-  }
-};
-
-// @desc    Get all user's enrollments
-// @route   GET /api/skills/enrollments/my
-// @access  Private
-const getMySkillEnrollments = async (req, res) => {
-  try {
-    const userId = req.user._id;
-
-    const enrollments = await SkillEnrollment.find({ userId })
-      .populate('skillId')
-      .sort({ lastAccessedAt: -1 });
-
-    res.status(200).json({ success: true, data: enrollments });
-  } catch (error) {
-    console.error('Error fetching enrollments:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch enrollments' });
-  }
-};
-
-// @desc    Unenroll from a specific level (keep completed levels)
-// @route   POST /api/skills/:id/unenroll-level
-// @access  Private
+/** POST /api/skills/:id/unenroll-level */
 const unenrollFromLevel = async (req, res) => {
   try {
-    const { id: skillId } = req.params;
     const { level } = req.body;
-    const userId = req.user._id;
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
 
-    // Validate level
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Invalid level' 
-      });
-    }
-
-    const enrollment = await SkillEnrollment.findOne({ userId, skillId });
-    if (!enrollment) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Enrollment not found' 
-      });
-    }
-
-    // Check if enrolled in this level
-    if (!enrollment.levels[level].enrolled) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Not enrolled in this level' 
-      });
-    }
-
-    // Check if level is completed - don't allow unenrolling from completed levels
-    if (enrollment.levels[level].completed) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Cannot unenroll from a completed level' 
-      });
-    }
-
-    // Unenroll from the level - reset enrollment but keep the structure
-    enrollment.levels[level].enrolled = false;
-    enrollment.levels[level].enrolledAt = null;
-    
-    // Clear progress for this level only (not completed levels)
+    enrollment.levels[level] = { enrolled: false, completed: false };
     enrollment.progress[level] = [];
-    
-    enrollment.lastAccessedAt = new Date();
-
     await enrollment.save();
     await enrollment.populate('skillId');
 
-    res.status(200).json({ 
-      success: true, 
-      data: enrollment,
-      message: `Successfully unenrolled from ${level} level` 
-    });
+    res.json({ success: true, data: enrollment, message: `Unenrolled from ${level} level` });
   } catch (error) {
-    console.error('Error unenrolling from level:', error);
-    res.status(500).json({ success: false, message: 'Failed to unenroll from level' });
+    console.error('❌ [Skill] unenrollFromLevel failed:', error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
+/** GET /api/skills/:id/enrollment-status */
+const getSkillEnrollmentStatus = async (req, res) => {
+  try {
+    const enrollment = await SkillEnrollment.findOne({
+      userId: req.user._id,
+      skillId: req.params.id
+    }).populate('skillId');
+    if (!enrollment) {
+      return res.json({ success: true, data: null, message: 'Not enrolled' });
+    }
+    res.json({ success: true, data: enrollment });
+  } catch (error) {
+    console.error('❌ [Skill] getSkillEnrollmentStatus failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/enrollments/my */
+const getMySkillEnrollments = async (req, res) => {
+  try {
+    const enrollments = await SkillEnrollment.find({ userId: req.user._id })
+      .populate('skillId')
+      .sort({ lastAccessedAt: -1 });
+    res.json({ success: true, data: enrollments });
+  } catch (error) {
+    console.error('❌ [Skill] getMySkillEnrollments failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /enrollments/me  &  GET /user/:id/enrollments  (same logic) */
+const getMyEnrollments = async (req, res) => {
+  try {
+    const enrollments = await SkillEnrollment.find({ userId: req.user._id })
+      .populate('skillId')
+      .sort({ lastAccessedAt: -1 });
+    res.json({ success: true, data: enrollments });
+  } catch (error) {
+    console.error('❌ [Skill] getMyEnrollments failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /user/:clerkUserId/enrollments */
+const getUserEnrollments = async (req, res) => {
+  try {
+    const { clerkUserId } = req.params;
+    const user = await User.findOne({ clerkUserId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const enrollments = await SkillEnrollment.find({ userId: user._id })
+      .populate('skillId')
+      .sort({ lastAccessedAt: -1 });
+    res.json({ success: true, data: enrollments });
+  } catch (error) {
+    console.error('❌ [Skill] getUserEnrollments failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+//  NEW — AI/LLM Skill Learning Module
+// ═══════════════════════════════════════════════════════
+
+/** POST /api/skills/analyze */
+const analyzeSkillRequest = async (req, res) => {
+  try {
+    const validatedInput = skillAnalysisRequestSchema.parse(req.body);
+    const analysis = await analyzeSkill(validatedInput.skillName, validatedInput);
+    res.json({ success: true, data: analysis, message: `Skill analysis complete: ${analysis.status.toLowerCase()}` });
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      return res.status(400).json({ success: false, message: 'Invalid request data', errors: error.errors });
+    }
+    console.error('❌ [Skill] analyzeSkillRequest failed:', error);
+    res.status(500).json({ success: false, message: error.message || 'Skill analysis failed' });
+  }
+};
+
+/** POST /api/skills/create-generated */
+const createGeneratedSkill = async (req, res) => {
+  try {
+    const { skillData, generationMetadata } = req.body;
+    if (!skillData) return res.status(400).json({ success: false, message: 'Skill data is required' });
+
+    const savedSkill = await saveGeneratedSkill(skillData, {
+      ...generationMetadata,
+      createdBy: req.user._id
+    });
+
+    enrichSkillWithResources(savedSkill._id).catch(err =>
+      console.error('Background resource enrichment failed:', err)
+    );
+
+    res.status(201).json({ success: true, data: savedSkill, message: 'Skill created' });
+  } catch (error) {
+    console.error('❌ [Skill] createGeneratedSkill failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/search */
+const searchSkills = async (req, res) => {
+  try {
+    const { query, threshold = 0.75 } = req.body;
+    if (!query) return res.status(400).json({ success: false, message: 'Search query is required' });
+
+    const result = await semanticSkillSearch(query, threshold);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('❌ [Skill] searchSkills failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/enroll-enhanced */
+const enrollInSkillEnhanced = async (req, res) => {
+  try {
+    const validatedInput = skillEnrollmentRequestSchema.parse({ skillId: req.params.id, ...req.body });
+    const result = await enrollUserInSkill(req.user._id, req.params.id, validatedInput);
+    await result.enrollment.populate('skillId');
+    res.status(result.isNew ? 201 : 200).json({ success: true, data: result.enrollment, isNew: result.isNew });
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      return res.status(400).json({ success: false, message: 'Invalid enrollment data', errors: error.errors });
+    }
+    console.error('❌ [Skill] enrollInSkillEnhanced failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:id/detailed */
+const getDetailedSkill = async (req, res) => {
+  try {
+    const skill = await Skill.findById(req.params.id);
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId: req.params.id }).populate('skillId');
+    const userLevel = enrollment?.currentLevel || 'beginner';
+    const overview = await getSkillOverview(req.params.id, userLevel);
+
+    let progressStats = { overallProgress: 0, levelsUnlocked: ['beginner'], completedModules: 0, totalModules: 3 };
+    if (enrollment) {
+      progressStats = {
+        overallProgress: enrollment.overallProgress || 0,
+        levelsUnlocked: Object.keys(enrollment.levels).filter(l => enrollment.isLevelUnlocked(l)),
+        completedModules: Object.values(enrollment.levels).filter(l => l.completed).length,
+        totalModules: 3
+      };
+    }
+
+    res.json({ success: true, data: { skill, enrollment, overview: overview.overview, progressStats, isEnrolled: !!enrollment } });
+  } catch (error) {
+    console.error('❌ [Skill] getDetailedSkill failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:skillId/topics/:topicId/enriched */
+const getEnrichedTopic = async (req, res) => {
+  try {
+    const { skillId, topicId } = req.params;
+    const { expand = false, userLevel = 'beginner', includePractice = true } = req.query;
+    const enrichedTopic = await getTopicWithResources(skillId, topicId);
+    let aiExpansion = null;
+
+    if (String(expand) === 'true') {
+      aiExpansion = await expandTopicContent(skillId, topicId, {
+        userLevel,
+        includePractice: String(includePractice) !== 'false'
+      });
+    }
+    res.json({ success: true, data: { ...enrichedTopic, aiExpansion } });
+  } catch (error) {
+    console.error('❌ [Skill] getEnrichedTopic failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/enrich-resources */
+const enrichSkillResourcesHandler = async (req, res) => {
+  try {
+    const result = await enrichSkillWithResources(req.params.id);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('❌ [Skill] enrichSkillResources failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/chat */
+const skillChat = async (req, res) => {
+  try {
+    const { message, moduleId, topicId, userLevel, sessionId } = req.body;
+    if (!message) return res.status(400).json({ success: false, message: 'Message is required' });
+
+    const chatResult = await processSkillChatMessage(req.user._id, req.params.id, message, { moduleId, topicId, userLevel, sessionId });
+    res.json({ success: true, data: chatResult });
+  } catch (error) {
+    console.error('❌ [Skill] skillChat failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:skillId/topics/:topicId/explain */
+const explainSkillTopic = async (req, res) => {
+  try {
+    const { userLevel = 'beginner', explanationStyle = 'comprehensive' } = req.body;
+    const explanation = await explainTopic(req.params.skillId, req.params.topicId, userLevel, explanationStyle);
+    res.json({ success: true, data: explanation });
+  } catch (error) {
+    console.error('❌ [Skill] explainSkillTopic failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:id/overview */
+const getSkillOverviewEnhanced = async (req, res) => {
+  try {
+    const { userLevel = 'beginner' } = req.query;
+    const overview = await getSkillOverview(req.params.id, userLevel);
+    const chatSummary = await getChatSessionSummary(req.user._id, req.params.id);
+    res.json({ success: true, data: { ...overview, chatSummary } });
+  } catch (error) {
+    console.error('❌ [Skill] getSkillOverviewEnhanced failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:skillId/progress/update */
+const updateLearningProgress = async (req, res) => {
+  try {
+    const { level, topicId, completed } = req.body;
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId: req.params.skillId });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    if (topicId && level) {
+      const topic = (enrollment.progress[level] || []).find(p => p.topicId === topicId);
+      if (topic) {
+        topic.completed = completed;
+        if (completed) topic.completedAt = new Date();
+      }
+    }
+
+    enrollment.lastAccessedAt = new Date();
+    enrollment.recalculateMasteryScore();
+    await enrollment.save();
+
+    res.json({ success: true, data: { enrollment, progressStats: { overallProgress: enrollment.overallProgress } } });
+  } catch (error) {
+    console.error('❌ [Skill] updateLearningProgress failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/modules/:moduleId/feedback */
+const submitModuleFeedback = async (req, res) => {
+  try {
+    const { level, rating, feedback } = req.body;
+    const { id: skillId, moduleId } = req.params;
+
+    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
+      return res.status(400).json({ success: false, message: 'Invalid level' });
+    }
+    if (typeof rating !== 'number' || rating < 1 || rating > 5) {
+      return res.status(400).json({ success: false, message: 'Rating must be between 1 and 5' });
+    }
+
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    let moduleEntry = enrollment.moduleProgress.find(m => m.level === level && m.moduleId === moduleId);
+    if (!moduleEntry) {
+      enrollment.moduleProgress.push({
+        level,
+        moduleId,
+        rating,
+        feedback,
+        lastUpdatedAt: new Date()
+      });
+    } else {
+      moduleEntry.rating = rating;
+      moduleEntry.feedback = feedback;
+      moduleEntry.lastUpdatedAt = new Date();
+    }
+
+    enrollment.recalculateMasteryScore();
+    await enrollment.save();
+
+    res.json({ success: true, data: enrollment, message: 'Module feedback saved' });
+  } catch (error) {
+    console.error('❌ [Skill] submitModuleFeedback failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/modules/:moduleId/quiz-score */
+const submitQuizScore = async (req, res) => {
+  try {
+    const { level, topicId, score, maxScore = 100 } = req.body;
+    const { id: skillId, moduleId } = req.params;
+
+    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
+      return res.status(400).json({ success: false, message: 'Invalid level' });
+    }
+
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    const percentage = Math.max(0, Math.min(100, Math.round((Number(score) / Number(maxScore)) * 100)));
+    enrollment.quizScores.push({
+      level,
+      moduleId,
+      topicId,
+      score: Number(score),
+      maxScore: Number(maxScore),
+      percentage,
+      attemptedAt: new Date()
+    });
+
+    let moduleEntry = enrollment.moduleProgress.find(m => m.level === level && m.moduleId === moduleId);
+    if (!moduleEntry) {
+      enrollment.moduleProgress.push({
+        level,
+        moduleId,
+        quizScore: percentage,
+        lastUpdatedAt: new Date()
+      });
+    } else {
+      moduleEntry.quizScore = percentage;
+      moduleEntry.lastUpdatedAt = new Date();
+    }
+
+    enrollment.recalculateMasteryScore();
+    await enrollment.save();
+
+    res.json({ success: true, data: enrollment, message: 'Quiz score recorded' });
+  } catch (error) {
+    console.error('❌ [Skill] submitQuizScore failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:id/modules/:moduleId/complete */
+const completeModule = async (req, res) => {
+  try {
+    const { level } = req.body;
+    const { id: skillId, moduleId } = req.params;
+
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    let moduleEntry = enrollment.moduleProgress.find(m => m.level === level && m.moduleId === moduleId);
+    if (!moduleEntry) {
+      enrollment.moduleProgress.push({
+        level,
+        moduleId,
+        completed: true,
+        completedAt: new Date(),
+        lastUpdatedAt: new Date()
+      });
+    } else {
+      moduleEntry.completed = true;
+      moduleEntry.completedAt = new Date();
+      moduleEntry.lastUpdatedAt = new Date();
+    }
+
+    enrollment.recalculateMasteryScore();
+    await enrollment.save();
+    res.json({ success: true, data: enrollment, message: 'Module marked completed' });
+  } catch (error) {
+    console.error('❌ [Skill] completeModule failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:id/analytics */
+const getSkillAnalytics = async (req, res) => {
+  try {
+    const [enrollment] = await Promise.all([
+      SkillEnrollment.findOne({ userId: req.user._id, skillId: req.params.id }).populate('skillId'),
+      Skill.findById(req.params.id)
+    ]);
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+
+    const analytics = {
+      enrollment: { enrolledAt: enrollment.createdAt, lastAccessed: enrollment.lastAccessedAt, currentLevel: enrollment.currentLevel },
+      progress: {
+        overall: enrollment.overallProgress,
+        masteryScore: enrollment.masteryScore || 0,
+        averageQuizScore: enrollment.getAverageQuizScore ? enrollment.getAverageQuizScore() : 0,
+        moduleFeedbackCount: enrollment.moduleProgress?.filter(m => typeof m.rating === 'number').length || 0,
+        byLevel: ['beginner', 'intermediate', 'advanced'].reduce((acc, level) => {
+          acc[level] = {
+            progress: enrollment.getLevelProgress(level),
+            enrolled: enrollment.levels[level]?.enrolled || false,
+            completed: enrollment.levels[level]?.completed || false
+          };
+          return acc;
+        }, {})
+      }
+    };
+
+    res.json({ success: true, data: analytics });
+  } catch (error) {
+    console.error('❌ [Skill] getSkillAnalytics failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+//  EXPORTS
+// ═══════════════════════════════════════════════════════
 module.exports = {
+  // Legacy CRUD
   getSkills,
   getSkillById,
+
+  // Legacy enrollment
   enrollInSkill,
+  unenrollFromSkill,
   updateProgress,
-  getUserEnrollments,
-  getMyEnrollments,
   getSkillEnrollment,
   getSkillProgress,
-  unenrollFromSkill,
-  // New level-based functions
+
+  // Level-based enrollment
   enrollInLevel,
   completeLevel,
   updateTopicProgress,
+  unenrollFromLevel,
   getSkillEnrollmentStatus,
   getMySkillEnrollments,
-  unenrollFromLevel,
+
+  // Cross-route helpers
+  getMyEnrollments,
+  getUserEnrollments,
+
+  // AI/LLM skill learning
+  analyzeSkillRequest,
+  createGeneratedSkill,
+  searchSkills,
+  enrollInSkillEnhanced,
+  getDetailedSkill,
+  getEnrichedTopic,
+  enrichSkillResources: enrichSkillResourcesHandler,
+  skillChat,
+  explainSkillTopic,
+  submitModuleFeedback,
+  submitQuizScore,
+  completeModule,
+  getSkillOverviewEnhanced,
+  updateLearningProgress,
+  getSkillAnalytics
 };

@@ -19,8 +19,9 @@ import {
 import {
   syncLearningProgress,
 } from '../../store/slices/learningSlice';
-import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle } from 'lucide-react';
+import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, MessageCircle, Send, Sparkles } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
+import apiClient from '../../api/axios';
 
 const LevelLearning = () => {
   const { id } = useParams();
@@ -39,6 +40,13 @@ const LevelLearning = () => {
   const successMessage = useSelector(selectSuccessMessage);
 
   const [canCompleteLevel, setCanCompleteLevel] = useState(false);
+  const [selectedTopicId, setSelectedTopicId] = useState(null);
+  const [enrichedTopic, setEnrichedTopic] = useState(null);
+  const [enrichedLoading, setEnrichedLoading] = useState(false);
+  const [enrichedError, setEnrichedError] = useState('');
+  const [chatInput, setChatInput] = useState('');
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatLoading, setChatLoading] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -128,6 +136,55 @@ const LevelLearning = () => {
     alert(`Quiz for "${topicTitle}" is coming soon! 🎯`);
   };
 
+  const handleOpenTopicResources = async (topic) => {
+    if (!topic?.id) return;
+
+    setSelectedTopicId(topic.id);
+    setEnrichedLoading(true);
+    setEnrichedError('');
+
+    try {
+      const response = await apiClient.get(
+        `/skills/${id}/topics/${topic.id}/enriched?expand=true&userLevel=${level}&includePractice=true`
+      );
+      setEnrichedTopic(response.data?.data || null);
+    } catch (err) {
+      setEnrichedError(err.message || 'Failed to fetch enriched topic');
+      setEnrichedTopic(null);
+    } finally {
+      setEnrichedLoading(false);
+    }
+  };
+
+  const handleSendChat = async () => {
+    const message = chatInput.trim();
+    if (!message || chatLoading) return;
+
+    const userMsg = { role: 'user', content: message };
+    setChatMessages((prev) => [...prev, userMsg]);
+    setChatInput('');
+    setChatLoading(true);
+
+    try {
+      const response = await apiClient.post(`/skills/${id}/chat`, {
+        message,
+        topicId: selectedTopicId,
+        userLevel: level,
+        sessionId: `${id}-${level}`,
+      });
+
+      const assistantResponse = response.data?.data?.response || 'I could not generate a response.';
+      setChatMessages((prev) => [...prev, { role: 'assistant', content: assistantResponse }]);
+    } catch (err) {
+      setChatMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: `Chat failed: ${err.message || 'Unknown error'}` },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
   const isLevelLocked = () => {
     if (!enrollment) return level !== 'beginner';
     if (level === 'beginner') return false;
@@ -210,7 +267,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-12 text-center">
+          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
             <Lock className="w-20 h-20 text-gray-300 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               This Level is Locked
@@ -244,7 +301,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-12 text-center">
+          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Not Enrolled in This Level
             </h2>
@@ -273,7 +330,7 @@ const LevelLearning = () => {
       <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         {/* Success Message */}
         {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-[32px] text-green-700 flex items-center justify-between shadow-xl">
+          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
             <span>{successMessage}</span>
             <button
               onClick={() => dispatch(clearSuccessMessage())}
@@ -286,7 +343,7 @@ const LevelLearning = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-[32px] text-red-700 flex items-center justify-between shadow-xl">
+          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
             <span>{error}</span>
             <button
               onClick={() => dispatch(clearError())}
@@ -307,7 +364,7 @@ const LevelLearning = () => {
         </button>
 
         {/* Header */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-8 mb-6">
+        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mb-6">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h1 className="text-3xl font-bold text-gray-900 mb-2">
@@ -363,7 +420,7 @@ const LevelLearning = () => {
         </div>
 
         {/* Topics List */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-8">
+        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8">
           <h2 className="text-2xl font-bold text-gray-900 mb-6">Topics</h2>
           <div className="space-y-4">
             {topics.map((topic, index) => {
@@ -372,7 +429,7 @@ const LevelLearning = () => {
               return (
                 <div
                   key={topic.id}
-                  className={`p-6 border rounded-[24px] transition-all duration-300 ${
+                  className={`p-6 border rounded-3xl transition-all duration-300 ${
                     isCompleted
                       ? 'border-[#416BB3] bg-blue-50/50'
                       : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -382,7 +439,7 @@ const LevelLearning = () => {
                     <button
                       onClick={() => handleTopicToggle(topic.id, isCompleted)}
                       type="button"
-                      className={`flex-shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300 ease-out ${
+                      className={`shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300 ease-out ${
                         isCompleted
                           ? 'bg-[#416BB3] border-[#416BB3] scale-110'
                           : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
@@ -412,6 +469,14 @@ const LevelLearning = () => {
                         <PlayCircle className="w-4 h-4" />
                         <span>Attempt Quiz</span>
                       </button>
+
+                      <button
+                        onClick={() => handleOpenTopicResources(topic)}
+                        className="ml-2 inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        <span>AI Resources</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -424,6 +489,133 @@ const LevelLearning = () => {
               No topics available for this level
             </p>
           )}
+        </div>
+
+        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mt-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Sparkles className="w-5 h-5 text-gray-700" />
+            <h2 className="text-2xl font-bold text-gray-900">Topic Enrichment</h2>
+          </div>
+
+          {enrichedLoading && <p className="text-gray-500">Loading topic resources...</p>}
+          {enrichedError && <p className="text-red-600">{enrichedError}</p>}
+
+          {!enrichedLoading && !enrichedError && enrichedTopic && (
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">{enrichedTopic.title}</h3>
+              <p className="text-gray-600 mb-4">{enrichedTopic.description}</p>
+
+              {enrichedTopic.aiExpansion?.simplifiedExplanation && (
+                <div className="mb-5 p-4 bg-slate-50 border border-gray-200 rounded-2xl">
+                  <p className="font-semibold text-gray-900 mb-1">Simplified explanation</p>
+                  <p className="text-gray-700">{enrichedTopic.aiExpansion.simplifiedExplanation}</p>
+                </div>
+              )}
+
+              <div className="grid md:grid-cols-3 gap-4">
+                <div>
+                  <p className="font-semibold text-gray-900 mb-2">YouTube videos</p>
+                  <div className="space-y-2">
+                    {(enrichedTopic.resources?.videos || []).slice(0, 3).map((item, index) => (
+                      <a
+                        key={`${item.url}-${index}`}
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-sm text-[#416BB3] hover:underline"
+                      >
+                        {item.title}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="font-semibold text-gray-900 mb-2">Documentation</p>
+                  <div className="space-y-2">
+                    {(enrichedTopic.resources?.documentation || []).slice(0, 3).map((item, index) => (
+                      <a
+                        key={`${item.url}-${index}`}
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-sm text-[#416BB3] hover:underline"
+                      >
+                        {item.title}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="font-semibold text-gray-900 mb-2">Tutorials</p>
+                  <div className="space-y-2">
+                    {(enrichedTopic.resources?.tutorials || []).slice(0, 3).map((item, index) => (
+                      <a
+                        key={`${item.url}-${index}`}
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-sm text-[#416BB3] hover:underline"
+                      >
+                        {item.title}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!enrichedLoading && !enrichedTopic && !enrichedError && (
+            <p className="text-gray-500">Select a topic and click "AI Resources" to load Tavily-powered links.</p>
+          )}
+        </div>
+
+        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mt-6 mb-4">
+          <div className="flex items-center gap-2 mb-4">
+            <MessageCircle className="w-5 h-5 text-gray-700" />
+            <h2 className="text-2xl font-bold text-gray-900">Skill Chat</h2>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto border border-gray-200 rounded-2xl p-4 bg-slate-50 space-y-3">
+            {chatMessages.length === 0 ? (
+              <p className="text-sm text-gray-500">Ask anything about this level. Chat is grounded on current skill context.</p>
+            ) : (
+              chatMessages.map((msg, index) => (
+                <div key={index} className={msg.role === 'user' ? 'text-right' : 'text-left'}>
+                  <span
+                    className={`inline-block px-3 py-2 rounded-2xl text-sm ${
+                      msg.role === 'user' ? 'bg-[#111827] text-white' : 'bg-white border border-gray-200 text-gray-800'
+                    }`}
+                  >
+                    {msg.content}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="mt-4 flex gap-2">
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSendChat();
+                }
+              }}
+              placeholder="Ask a question about this topic..."
+              className="flex-1 px-4 py-3 border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+            <button
+              onClick={handleSendChat}
+              disabled={chatLoading || !chatInput.trim()}
+              className="px-5 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 transition"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </main>
     </div>

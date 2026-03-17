@@ -143,6 +143,22 @@ const topicSchema = new mongoose.Schema({
       difficulty: String
     }]
   },
+  aiExpansion: {
+    simplifiedExplanation: String,
+    examples: [String],
+    analogies: [String],
+    practiceExercises: [{
+      title: String,
+      instruction: String,
+      expectedOutcome: String
+    }],
+    generatedAt: Date,
+    model: String,
+    isExpanded: {
+      type: Boolean,
+      default: false
+    }
+  },
   // Enhanced content fields  
   isEnriched: {
     type: Boolean,

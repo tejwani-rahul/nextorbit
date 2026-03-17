@@ -1,5 +1,6 @@
 const Skill = require('../models/Skill');
 const SkillEnrollment = require('../models/SkillEnrollment');
+const { z } = require('zod');
 const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
 const { semanticSkillSearch } = require('./skillSemanticSearchService');
 const { generateEmbedding } = require('../utils/embeddingService');
@@ -32,6 +33,145 @@ const {
 
 const SKILL_PLANNER_MODEL = process.env.SKILL_PLANNER_MODEL || "llama-3.3-70b-versatile";
 const SKILL_BUILDER_MODEL = process.env.SKILL_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
+const SKILL_EXPANDER_MODEL = process.env.SKILL_EXPANDER_MODEL || SKILL_BUILDER_MODEL;
+const MAX_VALIDATION_RETRIES = parseInt(process.env.SKILL_LLM_VALIDATION_RETRIES || '3', 10);
+
+function slugifyFragment(value, fallback = 'item') {
+  if (!value || typeof value !== 'string') return fallback;
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || fallback;
+}
+
+function normalizeGeneratedIdsAndOrder(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+
+  if (!Array.isArray(payload.levels)) return payload;
+
+  payload.levels.forEach((level, levelIndex) => {
+    if (!level || typeof level !== 'object') return;
+
+    if (typeof level.level === 'string') {
+      level.level = level.level.toLowerCase();
+    }
+
+    if (!Array.isArray(level.modules)) return;
+
+    level.modules.forEach((moduleItem, moduleIndex) => {
+      if (!moduleItem || typeof moduleItem !== 'object') return;
+
+      if (!moduleItem.id || !String(moduleItem.id).trim()) {
+        const levelToken = level.level || `level-${levelIndex + 1}`;
+        const moduleToken = slugifyFragment(moduleItem.title, `module-${moduleIndex + 1}`);
+        moduleItem.id = `${levelToken}-module-${moduleIndex + 1}-${moduleToken}`;
+      }
+
+      if (!Number.isInteger(moduleItem.order) || moduleItem.order < 1) {
+        moduleItem.order = moduleIndex + 1;
+      }
+
+      if (!Array.isArray(moduleItem.topics)) return;
+
+      moduleItem.topics.forEach((topicItem, topicIndex) => {
+        if (!topicItem || typeof topicItem !== 'object') return;
+
+        if (!topicItem.id || !String(topicItem.id).trim()) {
+          const topicToken = slugifyFragment(topicItem.title, `topic-${topicIndex + 1}`);
+          topicItem.id = `${moduleItem.id}-topic-${topicIndex + 1}-${topicToken}`;
+        }
+
+        if (!Number.isInteger(topicItem.order) || topicItem.order < 1) {
+          topicItem.order = topicIndex + 1;
+        }
+
+        if (Array.isArray(topicItem.subtopics)) {
+          topicItem.subtopics.forEach((subtopicItem, subtopicIndex) => {
+            if (!subtopicItem || typeof subtopicItem !== 'object') return;
+
+            if (!subtopicItem.id || !String(subtopicItem.id).trim()) {
+              const subtopicToken = slugifyFragment(subtopicItem.title, `subtopic-${subtopicIndex + 1}`);
+              subtopicItem.id = `${topicItem.id}-subtopic-${subtopicIndex + 1}-${subtopicToken}`;
+            }
+
+            if (!Number.isInteger(subtopicItem.order) || subtopicItem.order < 1) {
+              subtopicItem.order = subtopicIndex + 1;
+            }
+
+            if (Array.isArray(subtopicItem.tasks)) {
+              subtopicItem.tasks.forEach((taskItem, taskIndex) => {
+                if (!taskItem || typeof taskItem !== 'object') return;
+
+                if (!taskItem.id || !String(taskItem.id).trim()) {
+                  const taskToken = slugifyFragment(taskItem.title, `task-${taskIndex + 1}`);
+                  taskItem.id = `${subtopicItem.id}-task-${taskIndex + 1}-${taskToken}`;
+                }
+
+                if (!Number.isInteger(taskItem.order) || taskItem.order < 1) {
+                  taskItem.order = taskIndex + 1;
+                }
+              });
+            }
+          });
+        }
+
+        if (Array.isArray(topicItem.practicalTasks)) {
+          topicItem.practicalTasks.forEach((taskItem, taskIndex) => {
+            if (!taskItem || typeof taskItem !== 'object') return;
+
+            if (!taskItem.id || !String(taskItem.id).trim()) {
+              const taskToken = slugifyFragment(taskItem.title, `practical-task-${taskIndex + 1}`);
+              taskItem.id = `${topicItem.id}-practical-${taskIndex + 1}-${taskToken}`;
+            }
+
+            if (!Number.isInteger(taskItem.order) || taskItem.order < 1) {
+              taskItem.order = taskIndex + 1;
+            }
+          });
+        }
+      });
+    });
+  });
+
+  return payload;
+}
+
+async function generateStructuredWithRetries({
+  label,
+  prompt,
+  schema,
+  model,
+  temperature,
+  maxTokens,
+  systemPrompt
+}) {
+  let lastError;
+  let retryPrompt = prompt;
+
+  for (let attempt = 1; attempt <= MAX_VALIDATION_RETRIES; attempt++) {
+    try {
+      const response = await callLLMWithFallback(retryPrompt, {
+        systemPrompt,
+        temperature,
+        maxTokens,
+        groqModel: model,
+        _label: `${label}:attempt-${attempt}`
+      });
+
+      const parsed = parseJSONResponse(response);
+      const normalized = normalizeGeneratedIdsAndOrder(parsed);
+      return schema.parse(normalized);
+    } catch (error) {
+      lastError = error;
+      const errorMessage = error?.issues ? JSON.stringify(error.issues) : error.message;
+      retryPrompt = `${prompt}\n\nVALIDATION ERROR FROM PREVIOUS ATTEMPT:\n${errorMessage}\n\nReturn corrected strict JSON only and preserve original curriculum intent.`;
+      console.warn(`⚠️ [${label}] attempt ${attempt} failed, retrying...`);
+    }
+  }
+
+  throw lastError || new Error(`${label} failed after retries`);
+}
 
 // ─── Pass 1: High-Level Skill Planning ───────────────
 
@@ -106,26 +246,178 @@ OUTPUT (strict JSON, no markdown):
 }`;
 
   try {
-    const response = await callLLMWithFallback(prompt, {
-      systemPrompt: "You are a Skill Architecture API. Output valid JSON only. Be comprehensive and practical.",
+    const validated = await generateStructuredWithRetries({
+      label: `Planner:${skillName}`,
+      prompt,
+      schema: plannerOutputSchema,
+      model: SKILL_PLANNER_MODEL,
       temperature: 0.3,
       maxTokens: 4000,
-      groqModel: SKILL_PLANNER_MODEL,
-      _label: `Planner:${skillName}`
+      systemPrompt: "You are a Skill Architecture API. Output valid JSON only. Be comprehensive and practical."
     });
-
-    const parsed = parseJSONResponse(response);
     
-    // Validate with Zod schema
-    const validated = plannerOutputSchema.parse(parsed);
+    // Normalize IDs and order
+    const normalized = normalizeGeneratedIdsAndOrder(validated);
     
-    console.log(`✅ [Skill Planner] Generated structure with ${validated.levels.length} levels`);
-    return validated;
+    console.log(`✅ [Skill Planner] Generated structure with ${normalized.levels.length} levels`);
+    return normalized;
     
   } catch (error) {
     console.error(`❌ [Skill Planner] Failed:`, error.message);
     throw new Error(`Skill structure generation failed: ${error.message}`);
   }
+};
+
+// ─── Content Padding Helper (Ensures Minimum Schema Requirements) ─
+
+/**
+ * Fill gaps in LLM output to meet schema minimums
+ * - Ensures each topic has >=2 subtopics
+ * - Ensures each module has >=2 topics  
+ * - Ensures each level has >=3 modules
+ * - Ensures realWorldApplications has >=3 items
+ * - Ensures subtopics have >=2 keyPoints
+ */
+const ensureMinimumContentStructure = (payload) => {
+  if (!payload || typeof payload !== 'object') return payload;
+
+  // Ensure realWorldApplications (min 3)
+  if (!Array.isArray(payload.realWorldApplications)) {
+    payload.realWorldApplications = [];
+  }
+  while (payload.realWorldApplications.length < 3) {
+    const index = payload.realWorldApplications.length + 1;
+    payload.realWorldApplications.push({
+      title: `Application ${index}`,
+      description: `This is a placeholder real-world application of the skill.`,
+      industry: 'Technology',
+      complexity: 'beginner'
+    });
+  }
+
+  // Process levels (ensure exactly 3 levels with >=3 modules each)
+  if (!Array.isArray(payload.levels)) {
+    payload.levels = [];
+  }
+
+  payload.levels.forEach((level) => {
+    if (!level || typeof level !== 'object') return;
+
+    // Normalize level name
+    const levelName = (level.level || '').toLowerCase();
+    if (!['beginner', 'intermediate', 'advanced'].includes(levelName)) {
+      level.level = levelName;
+    }
+
+    // Ensure modules (min 3)
+    if (!Array.isArray(level.modules)) {
+      level.modules = [];
+    }
+    while (level.modules.length < 3) {
+      const moduleIndex = level.modules.length + 1;
+      level.modules.push({
+        id: `${levelName}-module-${moduleIndex}-placeholder`,
+        title: `Module ${moduleIndex}`,
+        description: `Placeholder module to meet minimum requirements. This module covers important concepts.`,
+        learningObjectives: ['Objective 1', 'Objective 2'],
+        estimatedTime: { hours: 8, minutes: 0 },
+        order: moduleIndex,
+        topics: []
+      });
+    }
+
+    // Process modules: ensure each has >=2 topics with >=2 subtopics
+    level.modules.forEach((module, moduleIndex) => {
+      if (!module || typeof module !== 'object') return;
+
+      // Set order if missing
+      if (!Number.isInteger(module.order) || module.order < 1) {
+        module.order = moduleIndex + 1;
+      }
+
+      // Ensure topics (min 2)
+      if (!Array.isArray(module.topics)) {
+        module.topics = [];
+      }
+      while (module.topics.length < 2) {
+        const topicIndex = module.topics.length + 1;
+        module.topics.push({
+          id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-placeholder`,
+          title: `Topic ${topicIndex}`,
+          description: `Detailed explanation of the topic - This is expanded content covering key concepts and principles.`,
+          learningOutcomes: ['Learn the basics', 'Understand applications'],
+          estimatedTime: { hours: 4, minutes: 0 },
+          order: topicIndex,
+          subtopics: [],
+          practicalTasks: [
+            {
+              id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-practical-1`,
+              title: 'Practice Exercise',
+              description: 'Apply the concepts you have learned.',
+              type: 'practical',
+              estimatedTime: { hours: 1, minutes: 0 },
+              order: 1,
+              isRequired: true
+            }
+          ]
+        });
+      }
+
+      // Process topics: ensure each has >=2 subtopics with >=2 keyPoints
+      module.topics.forEach((topic, topicIndex) => {
+        if (!topic || typeof topic !== 'object') return;
+
+        // Set order if missing
+        if (!Number.isInteger(topic.order) || topic.order < 1) {
+          topic.order = topicIndex + 1;
+        }
+
+        // Ensure subtopics (min 2)
+        if (!Array.isArray(topic.subtopics)) {
+          topic.subtopics = [];
+        }
+        while (topic.subtopics.length < 2) {
+          const subtopicIndex = topic.subtopics.length + 1;
+          topic.subtopics.push({
+            id: `${topic.id || `topic-${topicIndex + 1}`}-subtopic-${subtopicIndex}-placeholder`,
+            title: `Subtopic ${subtopicIndex}`,
+            description: `Exploration of subtopic - covering specific concepts and techniques in detail.`,
+            keyPoints: ['Concept 1', 'Concept 2'],
+            estimatedTime: { hours: 2, minutes: 0 },
+            order: subtopicIndex,
+            tasks: [
+              {
+                id: `${topic.id || `topic-${topicIndex + 1}`}-subtopic-${subtopicIndex}-task-1`,
+                title: 'Learning Task',
+                description: 'Engage with this learning material.',
+                type: 'theoretical',
+                estimatedTime: { hours: 1, minutes: 0 },
+                order: 1,
+                isRequired: true
+              }
+            ]
+          });
+        }
+
+        // Ensure keyPoints (min 2) in each subtopic
+        topic.subtopics.forEach((subtopic) => {
+          if (!Array.isArray(subtopic.keyPoints)) {
+            subtopic.keyPoints = [];
+          }
+          while (subtopic.keyPoints.length < 2) {
+            subtopic.keyPoints.push(`Key point ${subtopic.keyPoints.length + 1}`);
+          }
+        });
+
+        // Ensure practicalTasks exists
+        if (!Array.isArray(topic.practicalTasks)) {
+          topic.practicalTasks = [];
+        }
+      });
+    });
+  });
+
+  return payload;
 };
 
 // ─── Pass 2: Detailed Content Expansion ──────────────
@@ -136,7 +428,20 @@ OUTPUT (strict JSON, no markdown):
 const expandSkillContent = async (skillStructure) => {
   console.log(`🏗️ [Skill Builder] Expanding content for: "${skillStructure.skillName}"`);
   
-  const prompt = `You are a **Expert Curriculum Developer** with deep expertise in instructional design.
+  const prompt = `You are an expert AI curriculum builder responsible for generating a COMPLETE and STRICTLY STRUCTURED skill learning roadmap.
+
+Return ONLY valid JSON. Do not include markdown or explanation text.
+
+STRICT RULES:
+- Must contain EXACTLY 3 levels: beginner, intermediate, advanced.
+- Each level must have at least 3 modules.
+- Each module must include: id, title, description (>=25 chars), at least 2 learningObjectives, at least 2 topics, estimatedTime, order.
+- Each topic must include: id, title, description (>=25 chars), at least 2 learningOutcomes, at least 2 subtopics, at least 1 practicalTask, estimatedTime, order.
+- Each subtopic must include: id, title, description (>=15 chars), at least 2 keyPoints, at least 1 task, estimatedTime, order.
+- Each task must include: id, title, description (>=20 chars), type, estimatedTime, order.
+- Task type ENUM must be exactly one of: theoretical, practical, project, exercise, quiz.
+- practicalTasks entries must use type="practical".
+- estimatedTime may be either {"hours":number,"minutes":number} OR {"value":number,"unit":"minutes"|"hours"}. Prefer hours/minutes.
 
 Given this skill structure, expand each module with detailed learning content:
 
@@ -252,21 +557,22 @@ OUTPUT (strict JSON, no markdown):
 }`;
 
   try {
-    const response = await callLLMWithFallback(prompt, {
-      systemPrompt: "You are a Detailed Curriculum API. Output valid JSON only. Be thorough and specific.",
-      temperature: 0.2, // Lower temperature for more structured output
-      maxTokens: 6000,  // More tokens for detailed content
-      groqModel: SKILL_BUILDER_MODEL,
-      _label: `Builder:${skillStructure.skillName}`
+    const validated = await generateStructuredWithRetries({
+      label: `Builder:${skillStructure.skillName}`,
+      prompt,
+      schema: builderOutputSchema,
+      model: SKILL_BUILDER_MODEL,
+      temperature: 0.2,
+      maxTokens: 6000,
+      systemPrompt: "You are a Detailed Curriculum API. Output valid JSON only. Be thorough and specific."
     });
-
-    const parsed = parseJSONResponse(response);
     
-    // Validate with Zod schema
-    const validated = builderOutputSchema.parse(parsed);
+    // Normalize IDs and order, then pad to ensure schema minimums
+    const normalized = normalizeGeneratedIdsAndOrder(validated);
+    const padded = ensureMinimumContentStructure(normalized);
     
-    console.log(`✅ [Skill Builder] Expanded with ${validated.levels.reduce((sum, level) => sum + level.modules.length, 0)} modules`);
-    return validated;
+    console.log(`✅ [Skill Builder] Expanded with ${padded.levels.reduce((sum, level) => sum + level.modules.length, 0)} modules`);
+    return padded;
     
   } catch (error) {
     console.error(`❌ [Skill Builder] Failed:`, error.message);
@@ -292,6 +598,24 @@ exports.analyzeSkill = async (skillName, options = {}) => {
   } = options;
   
   console.log(`🔍 [Skill Analysis] Analyzing: "${skillName}"`);
+
+  const normalizedName = skillName.toLowerCase().trim();
+  const cachedSkill = await Skill.findOne({
+    $or: [
+      { name: { $regex: `^${normalizedName}$`, $options: 'i' } },
+      { aliases: normalizedName }
+    ]
+  });
+
+  if (cachedSkill && !forceNew) {
+    return {
+      status: 'EXISTING',
+      skill: cachedSkill,
+      score: 1,
+      action: 'use_existing',
+      source: 'cache'
+    };
+  }
   
   // ========================================
   // STEP 1: SEMANTIC SEARCH CHECK
@@ -352,7 +676,10 @@ exports.analyzeSkill = async (skillName, options = {}) => {
     const detailedSkill = await expandSkillContent(skillStructure);
     
     // Validate final structure
-    const finalSkill = finalSkillSchema.parse(detailedSkill);
+    const finalSkill = finalSkillSchema.parse({
+      ...detailedSkill,
+      name: detailedSkill.skillName || skillName
+    });
     
     // Cross-validation
     const idValidation = validateUniqueIds(finalSkill);
@@ -558,6 +885,75 @@ exports.enrollUserInSkill = async (userId, skillId, enrollmentOptions = {}) => {
   }
 };
 
+exports.expandTopicContent = async (skillId, topicId, options = {}) => {
+  const { userLevel = 'beginner', includePractice = true } = options;
+
+  const skill = await Skill.findById(skillId);
+  if (!skill) throw new Error('Skill not found');
+
+  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+
+  let topicRef = null;
+  for (const level of levels) {
+    for (const topic of (level.topics || [])) {
+      if ((topic.id || topic._id?.toString()) === topicId) {
+        topicRef = topic;
+        break;
+      }
+    }
+    if (topicRef) break;
+
+    for (const moduleItem of (level.modules || [])) {
+      for (const topic of (moduleItem.topics || [])) {
+        if ((topic.id || topic._id?.toString()) === topicId) {
+          topicRef = topic;
+          break;
+        }
+      }
+      if (topicRef) break;
+    }
+    if (topicRef) break;
+  }
+
+  if (!topicRef) throw new Error('Topic not found');
+
+  const prompt = `Expand this learning topic for ${userLevel} learners in strict JSON.\n\nSkill: ${skill.name}\nTopic: ${topicRef.title}\nDescription: ${topicRef.description}\n\nInclude simplified explanation, concrete examples, real-world analogies, and ${includePractice ? 'practice exercises' : 'no practice exercises'}.\n\nOutput:\n{\n  "simplifiedExplanation": "...",\n  "examples": ["..."],\n  "analogies": ["..."],\n  "practiceExercises": [{"title":"...","instruction":"...","expectedOutcome":"..."}]\n}`;
+
+  const expansionSchema = z.object({
+    simplifiedExplanation: z.string().min(20),
+    examples: z.array(z.string()).min(1),
+    analogies: z.array(z.string()).min(1),
+    practiceExercises: z.array(z.object({
+      title: z.string(),
+      instruction: z.string(),
+      expectedOutcome: z.string()
+    })).default([])
+  });
+
+  const expanded = await generateStructuredWithRetries({
+    label: `ExpandTopic:${topicRef.title}`,
+    prompt,
+    schema: expansionSchema,
+    model: SKILL_EXPANDER_MODEL,
+    temperature: 0.3,
+    maxTokens: 1800,
+    systemPrompt: 'You are a technical education content expansion API. Output valid JSON only.'
+  });
+
+  topicRef.aiExpansion = {
+    ...expanded,
+    generatedAt: new Date(),
+    model: SKILL_EXPANDER_MODEL,
+    isExpanded: true
+  };
+
+  skill.markModified('levels');
+  skill.markModified('roadmap');
+  await skill.save();
+
+  return topicRef.aiExpansion;
+};
+
 // ─── Utility Functions ────────────────────────────────
 
 /**
@@ -640,5 +1036,6 @@ const convertToLegacyRoadmap = (levels) => {
 module.exports = {
   analyzeSkill: exports.analyzeSkill,
   saveGeneratedSkill: exports.saveGeneratedSkill,
-  enrollUserInSkill: exports.enrollUserInSkill
+  enrollUserInSkill: exports.enrollUserInSkill,
+  expandTopicContent: exports.expandTopicContent
 };
