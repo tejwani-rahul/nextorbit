@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
-import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap, RefreshCw } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
@@ -10,6 +9,13 @@ import InteractiveRoadmap from './InteractiveRoadmap';
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 import { clearAllContent } from '../../store/slices/roadmapContentSlice';
 import { fetchCareerRoadmaps, selectCareerRoadmaps, addRoadmapLocally } from '../../store/slices/careerRoadmapSlice';
+
+// Builder step components
+import StepCareerInput from './builder/StepCareerInput';
+import StepConfigureTools from './builder/StepConfigureTools';
+import StepPreview from './builder/StepPreview';
+import StepGenerationStatus from './builder/StepGenerationStatus';
+import StepProgressIndicator from './builder/StepProgressIndicator';
 
 /**
  * Career Roadmap Builder Component
@@ -36,7 +42,7 @@ const CareerRoadmapBuilder = () => {
   const roadmaps = useSelector(selectCareerRoadmaps);
 
   // Step management
-  const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Result
+  const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Generating, 5: Result
 
   // Form data
   const [careerName, setCareerName] = useState('');
@@ -88,7 +94,7 @@ const CareerRoadmapBuilder = () => {
       setSelectedTools(targetRoadmap.selectedTools || {});
       setGeneratedRoadmap(targetRoadmap.roadmapData);
       setBlueprintId(id); // Set blueprintId from URL param
-      setCurrentStep(4); // Jump to result view
+      setCurrentStep(5); // Jump to result view
     } catch (err) {
       console.error('Error loading roadmap:', err);
       setError(err.response?.data?.error || 'Failed to load roadmap');
@@ -111,7 +117,7 @@ const CareerRoadmapBuilder = () => {
       setCareerName(roadmap.careerName);
       setSelectedTools(roadmap.selectedTools || {});
       setGeneratedRoadmap(roadmap.roadmapData);
-      setCurrentStep(4); // Jump to result view
+      setCurrentStep(5); // Jump to result view
     }
   }, [location.state, enrollmentId]);
 
@@ -374,7 +380,14 @@ const CareerRoadmapBuilder = () => {
               chunk = await reader.read();
             } catch (readErr) {
               console.error('[RoadmapBuilder] Stream read error:', readErr.message);
-              throw new Error(`Stream interrupted: ${readErr.message}`);
+              // Ensure we stop generating state
+              setIsGenerating(false);
+              setGenerationError({
+                message: `Stream interrupted: ${readErr.message}`,
+                retryable: true,
+                errorCode: 'STREAM_ERROR'
+              });
+              return;
             }
 
             const { done, value } = chunk;
@@ -419,7 +432,7 @@ const CareerRoadmapBuilder = () => {
                 });
                 setIsGenerating(false);
                 setGenerationProgress(null);
-                return; // Exit stream processing — user stays on step 3
+                return; // Exit stream processing — user stays on step 4 viewing the error
               }
             }
           }
@@ -487,7 +500,7 @@ const CareerRoadmapBuilder = () => {
       // Navigate to URL-based route for persistence
       navigate(`/career-roadmap/${enrollmentData.enrollmentId}`);
 
-      setCurrentStep(4);
+      setCurrentStep(5);
     } catch (err) {
       console.error('Generate error:', err);
       setGenerationError({
@@ -517,551 +530,6 @@ const CareerRoadmapBuilder = () => {
     dispatch(clearAllContent()); // Clear cached roadmap content from Redux
   };
 
-  /**
-   * Render Step 1: Career Input
-   */
-  const renderStep1 = () => (
-    <div className="max-w-2xl mx-auto">
-      <div className="text-center mb-8">
-        <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Rocket className="w-8 h-8 text-indigo-600" />
-        </div>
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
-          Build Your Career Roadmap
-        </h2>
-        <p className="text-gray-600">
-          Enter your desired career and we'll create a personalized learning path
-        </p>
-      </div>
-
-      <form onSubmit={handleAnalyzeCareer} className="bg-white rounded-2xl shadow-xl p-8">
-        <label className="block text-sm font-medium text-gray-700 mb-2">
-          What career do you want to pursue?
-        </label>
-        <input
-          type="text"
-          value={careerName}
-          onChange={(e) => setCareerName(e.target.value)}
-          placeholder="e.g., Full Stack Developer, Data Scientist, DevOps Engineer"
-          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-lg"
-          disabled={isAnalyzing}
-        />
-
-        {error && (
-          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-2">
-            <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={isAnalyzing || !careerName.trim()}
-          className="w-full mt-6 px-6 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2"
-        >
-          {isAnalyzing ? (
-            <>
-              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              <span>Analyzing Career...</span>
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-5 h-5" />
-              <span>Analyze Career</span>
-            </>
-          )}
-        </button>
-      </form>
-
-    </div>
-  );
-
-  /**
-   * Render Step 2: Configure Tools
-   */
-  const renderStep2 = () => (
-    <div className="max-w-5xl mx-auto">
-      <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
-          Customize Your Tech Stack
-        </h2>
-        <p className="text-gray-600">
-          {configuration.reasoning}
-        </p>
-      </div>
-
-      <div className="bg-white rounded-2xl shadow-xl p-8">
-        {/* NEW: Recommended Career Archetypes Quick Select */}
-        {configuration.recommendedStacks && configuration.recommendedStacks.length > 0 && (
-          <div className="mb-8 pb-8 border-b border-gray-200">
-            <div className="flex items-center space-x-2 mb-4">
-              <Sparkles className="w-5 h-5 text-blue-600" />
-              <h3 className="text-xl font-bold text-gray-900">Career Paths</h3>
-              <span className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-semibold rounded">
-                QUICK SELECT
-              </span>
-            </div>
-            <p className="text-sm text-gray-600 mb-4">
-              Choose a pre-configured path or customize your own selection below
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              {configuration.recommendedStacks.map((stack) => (
-                <button
-                  key={stack.name}
-                  onClick={() => {
-                    // Auto-select tools from the recommended stack
-                    const newSelection = {};
-                    Object.keys(configuration.domains || {}).forEach(domain => {
-                      newSelection[domain] = [];
-                    });
-
-                    // Map stack tools to domains
-                    stack.tools.forEach(tool => {
-                      Object.entries(configuration.domains || {}).forEach(([domain, tools]) => {
-                        if (tools.includes(tool)) {
-                          newSelection[domain].push(tool);
-                        }
-                      });
-                    });
-
-                    setSelectedTools(newSelection);
-                  }}
-                  className="p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left"
-                >
-                  <h4 className="font-semibold text-gray-900 mb-1">{stack.name}</h4>
-                  <p className="text-xs text-gray-600 mb-3">{stack.description}</p>
-                  <div className="flex flex-wrap gap-1">
-                    {stack.tools.slice(0, 3).map(tool => (
-                      <span key={tool} className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded">
-                        {tool}
-                      </span>
-                    ))}
-                    {stack.tools.length > 3 && (
-                      <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded">
-                        +{stack.tools.length - 3}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-            <div className="text-xs text-gray-500">
-              💡 Click a path above to auto-populate your selection, then customize as needed
-            </div>
-          </div>
-        )}
-
-        {/* Locked Domains */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <Lock className="w-5 h-5 text-yellow-600" />
-            <h3 className="text-xl font-bold text-gray-900">Core Fundamentals</h3>
-            <span className="px-2 py-1 bg-yellow-100 text-yellow-800 text-xs font-semibold rounded">
-              REQUIRED
-            </span>
-          </div>
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {configuration.fundamentals?.map((fundamental) => (
-                <div
-                  key={fundamental}
-                  className="flex items-center space-x-2 text-sm text-gray-700"
-                >
-                  <CheckCircle className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                  <span>{fundamental}</span>
-                </div>
-              )) || []}
-            </div>
-          </div>
-        </div>
-
-        {/* Configurable Tools */}
-        <div className="space-y-6">
-          {Object.entries(configuration.domains || {}).map(([category, tools]) => {
-            // Deduplicate tools array to prevent duplicate key errors
-            const uniqueTools = [...new Set(tools)];
-            const selectedCount = selectedTools[category]?.length || 0;
-
-            return (
-              <div key={category}>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-lg font-semibold text-gray-900 capitalize">
-                    {category}
-                  </h4>
-                  <span className="text-sm text-gray-500">
-                    {selectedCount} selected
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {uniqueTools.map((tool) => {
-                    const isSelected = selectedTools[category]?.includes(tool);
-                    const isSuggested = configuration.defaultStack?.includes(tool);
-
-                    return (
-                      <button
-                        key={tool}
-                        onClick={() => toggleTool(category, tool)}
-                        className={`
-                          relative px-4 py-3 rounded-lg border-2 transition-all text-sm font-medium text-left
-                          ${isSelected
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                          }
-                        `}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span>{tool}</span>
-                          {isSelected && (
-                            <CheckCircle className="w-4 h-4 text-indigo-600" />
-                          )}
-                        </div>
-                        {isSuggested && !isSelected && (
-                          <div className="absolute -top-2 -right-2 w-5 h-5 bg-yellow-400 rounded-full flex items-center justify-center">
-                            <Sparkles className="w-3 h-3 text-yellow-900" />
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {error && (
-          <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-2">
-            <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
-
-        <div className="mt-8 flex items-center justify-between space-x-4">
-          <button
-            onClick={() => setCurrentStep(1)}
-            className="px-6 py-3 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-all"
-          >
-            Back
-          </button>
-          <button
-            onClick={handlePreview}
-            disabled={Object.values(selectedTools).every(arr => arr.length === 0)}
-            className="px-8 py-3 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all flex items-center space-x-2"
-          >
-            <span>Preview Configuration</span>
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  /**
-   * Render Step 3: Preview
-   */
-  const renderStep3 = () => (
-    <div className="max-w-3xl mx-auto">
-      <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
-          Review Your Configuration
-        </h2>
-        <p className="text-gray-600">
-          Confirm your selections before generating the roadmap
-        </p>
-      </div>
-
-      <div className="bg-white rounded-2xl shadow-xl p-8">
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">Career Goal</h3>
-          <p className="text-xl text-indigo-600 font-medium">{careerName}</p>
-        </div>
-
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-3">Core Fundamentals</h3>
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-            <div className="flex flex-wrap gap-2">
-              {configuration.fundamentals?.map((fundamental) => (
-                <span
-                  key={fundamental}
-                  className="px-3 py-1 bg-yellow-100 text-yellow-800 text-sm font-medium rounded-full flex items-center space-x-1"
-                >
-                  <Lock className="w-3 h-3" />
-                  <span>{fundamental}</span>
-                </span>
-              )) || []}
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {Object.entries(selectedTools).map(([category, tools]) => {
-            if (tools.length === 0) return null;
-
-            return (
-              <div key={category}>
-                <h4 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-2">
-                  {category}
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {tools.map((tool) => (
-                    <span
-                      key={tool}
-                      className="px-3 py-1 bg-indigo-100 text-indigo-700 text-sm font-medium rounded-full"
-                    >
-                      {tool}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Configuration JSON Preview */}
-        <details className="mt-6">
-          <summary className="cursor-pointer text-sm text-gray-600 hover:text-gray-900 font-medium">
-            View JSON Configuration
-          </summary>
-          <pre className="mt-2 p-4 bg-gray-50 rounded-lg text-xs overflow-x-auto">
-            {JSON.stringify({ careerName, selectedTools }, null, 2)}
-          </pre>
-        </details>
-
-        {/* Validation Errors */}
-        {validationErrors.length > 0 && (
-          <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <div className="flex items-start space-x-2 mb-2">
-              <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
-              <h4 className="font-semibold text-red-900">Validation Errors</h4>
-            </div>
-            <ul className="ml-7 space-y-1">
-              {validationErrors.map((err, idx) => (
-                <li key={idx} className="text-sm text-red-700">• {err}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Suggested Auto-Fixes */}
-        {suggestedFixes.length > 0 && (
-          <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-            <div className="flex items-start space-x-2 mb-3">
-              <Zap className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
-              <div className="flex-1">
-                <h4 className="font-semibold text-blue-900">Quick Fixes Available</h4>
-                <p className="text-xs text-blue-700 mt-1">We can auto-select missing tools to complete your stack:</p>
-              </div>
-            </div>
-            <ul className="ml-7 space-y-1 mb-3">
-              {suggestedFixes.map((fix, idx) => (
-                <li key={idx} className="text-sm text-blue-700">
-                  • Add <span className="font-semibold">{fix.tool}</span> to {fix.domain} - {fix.reason}
-                </li>
-              ))}
-            </ul>
-            <button
-              onClick={handleApplyFixes}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
-            >
-              ✨ Apply Auto-Fixes
-            </button>
-          </div>
-        )}
-
-        {/* Validation Warnings */}
-        {validationWarnings.length > 0 && (
-          <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <div className="flex items-start space-x-2 mb-2">
-              <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
-              <h4 className="font-semibold text-yellow-900">Suggestions</h4>
-            </div>
-            <ul className="ml-7 space-y-1">
-              {validationWarnings.map((warn, idx) => (
-                <li key={idx} className="text-sm text-yellow-700">{warn}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-2">
-            <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
-
-        <div className="mt-8 flex items-center justify-between space-x-4">
-          <button
-            onClick={() => setCurrentStep(2)}
-            className="px-6 py-3 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-all"
-          >
-            Back to Edit
-          </button>
-          <button
-            onClick={() => {
-              // Check if user is already enrolled in this career before generating
-              const trimmedName = careerName.trim().toLowerCase();
-              const match = roadmaps?.find(r =>
-                r.careerName?.toLowerCase() === trimmedName && r.status === 'active'
-              );
-              if (match) {
-                setExistingEnrollment(match);
-              } else {
-                setExistingEnrollment(null);
-                handleGenerateRoadmap();
-              }
-            }}
-            disabled={isGenerating || validationErrors.length > 0}
-            className="px-8 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all flex items-center space-x-2"
-          >
-            {isGenerating ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>{generationProgress?.message || 'Generating Roadmap...'}</span>
-              </>
-            ) : (
-              <>
-                <Rocket className="w-5 h-5" />
-                <span>Generate Roadmap</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Streaming Progress Indicator */}
-        {isGenerating && generationProgress && (
-          <div
-            className="mt-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl animate-in fade-in"
-            aria-live="polite"
-            aria-atomic="false"
-          >
-            <div className="flex items-center space-x-3 mb-2">
-              {/* Purely decorative pulsing dot — hidden from screen readers */}
-              <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" aria-hidden="true" />
-              <span className="text-sm font-medium text-indigo-800">
-                {generationProgress.phase === 'architect' && '🏗️ Phase 1/3 — Designing curriculum structure'}
-                {generationProgress.phase === 'builder' && `🔨 Phase 2/3 — Building tool syllabi`}
-                {generationProgress.phase === 'integration' && '🔗 Phase 3/3 — Analyzing integration gaps'}
-                {generationProgress.phase === 'complete' && '✅ Generation complete!'}
-                {generationProgress.phase === 'starting' && '⚡ Initializing...'}
-              </span>
-            </div>
-            {generationProgress.phase === 'builder' && generationProgress.total > 0 && (
-              <div className="mt-2">
-                <div className="flex justify-between text-xs text-indigo-600 mb-1">
-                  <span>{generationProgress.tool ? `Building: ${generationProgress.tool}` : 'Processing...'}</span>
-                  <span aria-hidden="true">{generationProgress.current}/{generationProgress.total}</span>
-                </div>
-                <div className="w-full bg-indigo-200 rounded-full h-2">
-                  <div
-                    role="progressbar"
-                    aria-valuenow={Math.round((generationProgress.current / generationProgress.total) * 100)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label={`Generating roadmap: ${generationProgress.current} of ${generationProgress.total} tools complete`}
-                    className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.round((generationProgress.current / generationProgress.total) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Generation Error Card */}
-        {generationError && !isGenerating && (
-          <div className="mt-6 p-6 bg-red-50 border border-red-200 rounded-xl">
-            <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                <AlertCircle className="w-5 h-5 text-red-600" />
-              </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-red-900 text-lg">Roadmap Generation Failed</h4>
-                <p className="text-sm text-red-700 mt-1">
-                  {generationError.message}
-                </p>
-                {generationError.errorCode && generationError.errorCode !== 'CRITICAL_FAILURE' && (
-                  <p className="text-xs text-red-500 mt-1 font-mono">
-                    Error code: {generationError.errorCode}
-                  </p>
-                )}
-                <div className="flex items-center gap-3 mt-4">
-                  <button
-                    onClick={() => setCurrentStep(2)}
-                    className="px-4 py-2.5 text-red-700 border border-red-300 rounded-lg text-sm font-medium hover:bg-red-100 transition-colors"
-                  >
-                    Go Back to Edit
-                  </button>
-                  {generationError.retryable && (
-                    <button
-                      onClick={() => {
-                        setGenerationError(null);
-                        handleGenerateRoadmap();
-                      }}
-                      className="px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors flex items-center gap-2"
-                    >
-                      <RefreshCw className="w-4 h-4" />
-                      Try Again
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Already Enrolled Notice */}
-        {existingEnrollment && !isGenerating && (
-          <div className="mt-6 p-6 bg-blue-50 border border-blue-200 rounded-xl">
-            <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                <CheckCircle className="w-5 h-5 text-blue-600" />
-              </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-blue-900 text-lg">You're already enrolled!</h4>
-                <p className="text-sm text-blue-700 mt-1">
-                  You have an active roadmap for <span className="font-medium">{existingEnrollment.careerName}</span>
-                  {existingEnrollment.progress != null && (
-                    <> with <span className="font-semibold">{existingEnrollment.progress}%</span> progress</>
-                  )}.
-                </p>
-                <div className="flex items-center gap-3 mt-4">
-                  <button
-                    onClick={() => {
-                      setExistingEnrollment(null);
-                      handleReset();
-                    }}
-                    className="px-4 py-2.5 text-blue-700 border border-blue-300 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors"
-                  >
-                    Create New Career
-                  </button>
-                  <button
-                    onClick={() => navigate(`/career-roadmap/${existingEnrollment.enrollmentId}`)}
-                    className="px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center gap-2"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                    Go to Course
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  /**
-   * Render Step 4: Generated Roadmap - Interactive Version
-   */
-  const renderStep4 = () => (
-    <InteractiveRoadmap
-      roadmap={generatedRoadmap}
-      blueprintId={blueprintId}
-      onReset={handleReset}
-    />
-  );
-
   return (
     <div className="flex min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       {/* Mobile Header */}
@@ -1072,53 +540,10 @@ const CareerRoadmapBuilder = () => {
       </div>
 
       <DashboardNavbar />
-      <main className={`flex-1 min-w-0 ${currentStep === 4 ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
+      <main className={`flex-1 min-w-0 ${currentStep === 5 ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
         {/* Progress Indicator */}
-        {currentStep < 4 && (
-          <div className="max-w-3xl mx-auto mb-8">
-            {/* Step circles and lines */}
-            <div className="flex items-center justify-center mb-2">
-              {[1, 2, 3].map((step, index) => (
-                <div key={step} className="flex items-center">
-                  <div
-                    className={`w-12 h-12 rounded-full flex items-center justify-center font-bold transition-all ${step < currentStep
-                      ? 'bg-green-500 text-white'
-                      : step === currentStep
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-200 text-gray-600'
-                      }`}
-                  >
-                    {step < currentStep ? <CheckCircle className="w-6 h-6" /> : step}
-                  </div>
-                  {index < 2 && (
-                    <div
-                      className={`w-40 h-1 mx-4 transition-all ${step < currentStep ? 'bg-green-500' : 'bg-gray-200'
-                        }`}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Step labels - aligned with circles */}
-            <div className="flex items-center justify-center">
-              {[
-                { step: 1, label: 'Enter Career' },
-                { step: 2, label: 'Configure' },
-                { step: 3, label: 'Preview' }
-              ].map((item, index) => (
-                <div key={item.step} className="flex items-center">
-                  <div className="w-12 flex justify-center">
-                    <span className={`text-sm whitespace-nowrap ${currentStep === item.step ? 'text-indigo-600 font-semibold' : 'text-gray-600'
-                      }`}>
-                      {item.label}
-                    </span>
-                  </div>
-                  {index < 2 && <div className="w-40 mx-4" />}
-                </div>
-              ))}
-            </div>
-          </div>
+        {currentStep < 5 && (
+          <StepProgressIndicator currentStep={currentStep} />
         )}
 
         {/* Step Content */}
@@ -1131,7 +556,15 @@ const CareerRoadmapBuilder = () => {
           </div>
         ) : (
           <>
-            {currentStep === 1 && !ambiguousMatches && renderStep1()}
+            {currentStep === 1 && !ambiguousMatches && (
+              <StepCareerInput
+                careerName={careerName}
+                setCareerName={setCareerName}
+                isAnalyzing={isAnalyzing}
+                error={error}
+                handleAnalyzeCareer={handleAnalyzeCareer}
+              />
+            )}
             {currentStep === 1 && ambiguousMatches && (
               <AmbiguousSelection
                 matches={ambiguousMatches.matches}
@@ -1142,9 +575,56 @@ const CareerRoadmapBuilder = () => {
                 onCancel={handleCancelDisambiguation}
               />
             )}
-            {currentStep === 2 && renderStep2()}
-            {currentStep === 3 && renderStep3()}
-            {currentStep === 4 && renderStep4()}
+            {currentStep === 2 && (
+              <StepConfigureTools
+                careerName={careerName}
+                configuration={configuration}
+                selectedTools={selectedTools}
+                setSelectedTools={setSelectedTools}
+                toggleTool={toggleTool}
+                error={error}
+                setCurrentStep={setCurrentStep}
+                handlePreview={handlePreview}
+              />
+            )}
+            {currentStep === 3 && (
+              <StepPreview
+                careerName={careerName}
+                configuration={configuration}
+                selectedTools={selectedTools}
+                validationErrors={validationErrors}
+                validationWarnings={validationWarnings}
+                suggestedFixes={suggestedFixes}
+                handleApplyFixes={handleApplyFixes}
+                error={error}
+                setCurrentStep={setCurrentStep}
+                roadmaps={roadmaps}
+                setExistingEnrollment={setExistingEnrollment}
+                handleGenerateRoadmap={handleGenerateRoadmap}
+              />
+            )}
+            {currentStep === 4 && (
+              <StepGenerationStatus
+                careerName={careerName}
+                isGenerating={isGenerating}
+                generationProgress={generationProgress}
+                generationError={generationError}
+                setGenerationError={setGenerationError}
+                handleGenerateRoadmap={handleGenerateRoadmap}
+                existingEnrollment={existingEnrollment}
+                setExistingEnrollment={setExistingEnrollment}
+                handleReset={handleReset}
+                setCurrentStep={setCurrentStep}
+                navigate={navigate}
+              />
+            )}
+            {currentStep === 5 && (
+              <InteractiveRoadmap
+                roadmap={generatedRoadmap}
+                blueprintId={blueprintId}
+                onReset={handleReset}
+              />
+            )}
           </>
         )}
       </main>
