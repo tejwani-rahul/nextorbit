@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
-import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap } from 'lucide-react';
+import { Rocket, Sparkles, Lock, CheckCircle, ChevronRight, AlertCircle, Zap, RefreshCw } from 'lucide-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
@@ -60,6 +60,7 @@ const CareerRoadmapBuilder = () => {
   const [ambiguousMatches, setAmbiguousMatches] = useState(null); // For semantic search disambiguation
   const [isLoadingFromURL, setIsLoadingFromURL] = useState(enrollmentId ? true : false); // Loading specific roadmap from URL
   const [generationProgress, setGenerationProgress] = useState(null); // { phase, message, current, total, tool }
+  const [generationError, setGenerationError] = useState(null); // { message, retryable, errorCode }
   const [existingEnrollment, setExistingEnrollment] = useState(null); // Already enrolled detection
 
   const loadRoadmapFromEnrollment = useCallback(async (id) => {
@@ -321,6 +322,7 @@ const CareerRoadmapBuilder = () => {
 
     setIsGenerating(true);
     setError(null);
+    setGenerationError(null);
     setExistingEnrollment(null);
     setGenerationProgress({ phase: 'starting', message: 'Initializing roadmap generation...' });
 
@@ -409,7 +411,15 @@ const CareerRoadmapBuilder = () => {
               } else if (event.type === 'complete') {
                 blueprintData = event.blueprint;
               } else if (event.type === 'error') {
-                throw new Error(event.details || event.error || 'Generation failed');
+                // Categorized error from backend — set generationError, don't throw
+                setGenerationError({
+                  message: event.error || 'Generation failed',
+                  retryable: event.retryable !== false, // default to retryable
+                  errorCode: event.errorCode || 'UNKNOWN'
+                });
+                setIsGenerating(false);
+                setGenerationProgress(null);
+                return; // Exit stream processing — user stays on step 3
               }
             }
           }
@@ -421,7 +431,14 @@ const CareerRoadmapBuilder = () => {
         }
 
         if (!blueprintData) {
-          throw new Error('Stream ended without receiving blueprint data');
+          setGenerationError({
+            message: 'Stream ended without receiving roadmap data. Please try again.',
+            retryable: true,
+            errorCode: 'STREAM_INCOMPLETE'
+          });
+          setIsGenerating(false);
+          setGenerationProgress(null);
+          return;
         }
 
       } else {
@@ -457,7 +474,11 @@ const CareerRoadmapBuilder = () => {
       setCurrentStep(4);
     } catch (err) {
       console.error('Generate error:', err);
-      setError(err.response?.data?.error || err.message || 'Failed to generate roadmap. Please try again.');
+      setGenerationError({
+        message: err.response?.data?.error || err.message || 'Failed to generate roadmap. Please try again.',
+        retryable: true,
+        errorCode: 'CRITICAL_FAILURE'
+      });
     } finally {
       setIsGenerating(false);
       setGenerationProgress(null);
@@ -475,6 +496,7 @@ const CareerRoadmapBuilder = () => {
     setGeneratedRoadmap(null);
     setBlueprintId(null);
     setError(null);
+    setGenerationError(null);
     setExistingEnrollment(null);
     dispatch(clearAllContent()); // Clear cached roadmap content from Redux
   };
@@ -927,6 +949,48 @@ const CareerRoadmapBuilder = () => {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Generation Error Card */}
+        {generationError && !isGenerating && (
+          <div className="mt-6 p-6 bg-red-50 border border-red-200 rounded-xl">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <AlertCircle className="w-5 h-5 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <h4 className="font-semibold text-red-900 text-lg">Roadmap Generation Failed</h4>
+                <p className="text-sm text-red-700 mt-1">
+                  {generationError.message}
+                </p>
+                {generationError.errorCode && generationError.errorCode !== 'CRITICAL_FAILURE' && (
+                  <p className="text-xs text-red-500 mt-1 font-mono">
+                    Error code: {generationError.errorCode}
+                  </p>
+                )}
+                <div className="flex items-center gap-3 mt-4">
+                  <button
+                    onClick={() => setCurrentStep(2)}
+                    className="px-4 py-2.5 text-red-700 border border-red-300 rounded-lg text-sm font-medium hover:bg-red-100 transition-colors"
+                  >
+                    Go Back to Edit
+                  </button>
+                  {generationError.retryable && (
+                    <button
+                      onClick={() => {
+                        setGenerationError(null);
+                        handleGenerateRoadmap();
+                      }}
+                      className="px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors flex items-center gap-2"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Try Again
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

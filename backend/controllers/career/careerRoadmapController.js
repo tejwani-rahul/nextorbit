@@ -2,13 +2,14 @@ const crypto = require('crypto');
 const CareerRoadmap = require('../../models/CareerRoadmap');
 const RawLLMResponse = require('../../models/RawLLMResponse');
 const MultiLLMRoadmapGenerator = require('../../services/roadmaps/MultiLLMRoadmapGenerator');
+const RoadmapGenerationError = require('../../errors/RoadmapGenerationError');
 /**
  * Roadmap Blueprint Controller
  * Handles roadmap generation, hashing, and blueprint caching
  * 
  * Responsibility: "What does learning this stack look like?"
  * Models: CareerRoadmap (blueprints only)
- * Features: Hashing, LLM roadmap generation, fallback templates
+ * Features: Hashing, LLM roadmap generation, strict error handling
  */
 
 /**
@@ -131,34 +132,9 @@ function normalizeRoadmapData(llmData, careerName, selectedTools, fundamentals =
     });
   }
 
-  // --- Fundamentals Fallback ---
-  // If no fundamentals domain was created from LLM data, add a minimal hardcoded one
-  const hasFundamentals = domains.some(d => d.category === 'Prerequisites');
-  if (!hasFundamentals) {
-    const fallbackFundamentals = fundamentals && fundamentals.length > 0
-      ? fundamentals
-      : ['Programming Basics', 'Problem Solving', 'Version Control'];
-    domains.push({
-      id: 'prerequisites-core-fundamentals',
-      name: 'Core Fundamentals',
-      category: 'Prerequisites',
-      tool: 'Core Fundamentals',
-      locked: true,
-      topics: fallbackFundamentals.map((name, i) => ({
-        id: `prerequisites-core-fundamentals-topic-${i + 1}`,
-        name,
-        moduleTitle: name,
-        description: `Master ${name.toLowerCase()} skills`,
-        difficulty: 'beginner',
-        prerequisites: i === 0 ? [] : [`prerequisites-core-fundamentals-topic-${i}`],
-        estimatedHours: 8,
-        units: [
-          { id: `prerequisites-core-fundamentals-topic-${i + 1}-unit-0`, title: `${name} Key Concepts`, type: 'concept', isCapstone: false, completed: false },
-          { id: `prerequisites-core-fundamentals-topic-${i + 1}-unit-1`, title: `${name} Practice`, type: 'practice', isCapstone: false, completed: false }
-        ]
-      }))
-    });
-  }
+  // --- Fundamentals: no fallback stubs (all-or-nothing) ---
+  // If LLM didn't generate Prerequisites, the roadmap simply has no prerequisites domain.
+  // This is acceptable and avoids injecting placeholder content.
 
   // --- Sort: Prerequisites first, then by original order ---
   domains.sort((a, b) => {
@@ -295,8 +271,22 @@ exports.createBlueprint = async (req, res) => {
 
       } catch (llmError) {
         console.error('❌ [Blueprint] Blueprint generation failed:', llmError.message);
+
+        // Categorized error streaming
+        const isKnownError = llmError instanceof RoadmapGenerationError;
+
+        const errorPayload = {
+          type: 'error',
+          errorCode: isKnownError ? llmError.code : 'CRITICAL_FAILURE',
+          error: isKnownError
+            ? llmError.userMessage
+            : 'Something went wrong during roadmap generation. Please try again.',
+          retryable: isKnownError ? llmError.retryable : true,
+          details: isKnownError ? llmError.details : llmError.message
+        };
+
         if (!res.writableEnded) {
-          res.write(JSON.stringify({ type: 'error', error: 'Failed to generate roadmap', details: llmError.message }) + '\n');
+          res.write(JSON.stringify(errorPayload) + '\n');
           res.end();
         }
         return;
