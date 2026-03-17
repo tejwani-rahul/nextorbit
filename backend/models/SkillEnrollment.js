@@ -31,6 +31,79 @@ const levelStatusSchema = new mongoose.Schema({
   }
 }, { _id: false });
 
+const moduleProgressSchema = new mongoose.Schema({
+  level: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced'],
+    required: true
+  },
+  moduleId: {
+    type: String,
+    required: true
+  },
+  completed: {
+    type: Boolean,
+    default: false
+  },
+  completedAt: {
+    type: Date
+  },
+  rating: {
+    type: Number,
+    min: 1,
+    max: 5
+  },
+  feedback: {
+    type: String,
+    trim: true,
+    maxlength: 1000
+  },
+  quizScore: {
+    type: Number,
+    min: 0,
+    max: 100
+  },
+  lastUpdatedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { _id: false });
+
+const quizAttemptSchema = new mongoose.Schema({
+  level: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced'],
+    required: true
+  },
+  moduleId: {
+    type: String,
+    required: true
+  },
+  topicId: {
+    type: String,
+    required: true
+  },
+  score: {
+    type: Number,
+    required: true,
+    min: 0
+  },
+  maxScore: {
+    type: Number,
+    required: true,
+    min: 1
+  },
+  percentage: {
+    type: Number,
+    min: 0,
+    max: 100
+  },
+  attemptedAt: {
+    type: Date,
+    default: Date.now
+  }
+}, { _id: false });
+
 const skillEnrollmentSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -73,6 +146,20 @@ const skillEnrollmentSchema = new mongoose.Schema({
   lastAccessedAt: {
     type: Date,
     default: Date.now
+  },
+  moduleProgress: {
+    type: [moduleProgressSchema],
+    default: []
+  },
+  quizScores: {
+    type: [quizAttemptSchema],
+    default: []
+  },
+  masteryScore: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 100
   }
 }, {
   timestamps: true
@@ -124,6 +211,35 @@ skillEnrollmentSchema.methods.getLevelProgress = function(level) {
   
   const completedCount = topics.filter(t => t.completed).length;
   return Math.round((completedCount / topics.length) * 100);
+};
+
+skillEnrollmentSchema.methods.getAverageQuizScore = function() {
+  if (!this.quizScores.length) return 0;
+  const total = this.quizScores.reduce((sum, attempt) => sum + (attempt.percentage || 0), 0);
+  return Math.round(total / this.quizScores.length);
+};
+
+skillEnrollmentSchema.methods.recalculateMasteryScore = function() {
+  const completionWeight = 0.6;
+  const quizWeight = 0.3;
+  const feedbackWeight = 0.1;
+
+  const completionScore = this.overallProgress || 0;
+  const quizScore = this.getAverageQuizScore();
+
+  const ratedModules = this.moduleProgress.filter(m => typeof m.rating === 'number');
+  const averageRating = ratedModules.length
+    ? ratedModules.reduce((sum, module) => sum + module.rating, 0) / ratedModules.length
+    : 0;
+  const ratingScore = averageRating ? Math.round((averageRating / 5) * 100) : 0;
+
+  const mastery =
+    completionScore * completionWeight +
+    quizScore * quizWeight +
+    ratingScore * feedbackWeight;
+
+  this.masteryScore = Math.max(0, Math.min(100, Math.round(mastery)));
+  return this.masteryScore;
 };
 
 skillEnrollmentSchema.set('toJSON', { virtuals: true });
