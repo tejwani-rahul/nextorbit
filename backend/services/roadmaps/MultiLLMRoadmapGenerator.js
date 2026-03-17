@@ -1,7 +1,8 @@
-﻿const {
+const {
   callLLMWithFallback,
   parseJSONResponse
 } = require('../roadmapLLMService');
+const RoadmapGenerationError = require('../../errors/RoadmapGenerationError');
 
 /**
  * MultiLLMRoadmapGenerator v2
@@ -204,24 +205,11 @@ class MultiLLMRoadmapGenerator {
     );
 
     if (missingTools.length > 0) {
-      console.warn(`\u26A0\uFE0F [Architect] Missing ${missingTools.length} tools: ${missingTools.join(', ')}. Adding fallback entries...`);
-
-      // If ALL tools are missing, Architect fully failed — notify the user
-      if (missingTools.length === nonFundamentalTools.length) {
-        this.onProgress({ phase: 'architect', message: 'Using standard curriculum structure (architect unavailable)' });
-      }
-
-      missingTools.forEach(tool => {
-        const category = Object.entries(this.selectedTools).find(
-          ([, tools]) => tools.includes(tool)
-        )?.[0] || 'General';
-
-        blueprintStructure.push({
-          category,
-          tool,
-          proposedModules: this.getCategoryAwareFallbackModules(tool, category)
-        });
-      });
+      throw new RoadmapGenerationError(
+        'MISSING_TOOLS',
+        `The curriculum designer could not generate a plan for ${missingTools.length} tool(s): ${missingTools.join(', ')}. Please try again.`,
+        { retryable: true, details: `Missing tools: ${missingTools.join(', ')}` }
+      );
     }
 
     if (fundamentalsList.length > 0) {
@@ -249,6 +237,15 @@ class MultiLLMRoadmapGenerator {
         modules: integrationDomain.modules || []
       });
       console.log(`   \u2705 Added integration domain`);
+    }
+
+    // -- FINAL VALIDATION --
+    if (!fullSyllabus || fullSyllabus.length === 0) {
+      throw new RoadmapGenerationError(
+        'EMPTY_SYLLABUS',
+        'The roadmap generation pipeline produced no content. Please try again.',
+        { retryable: true }
+      );
     }
 
     // -- COVERAGE REPORT --
@@ -385,73 +382,15 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
         console.error("\u274C [Architect] Retry also failed:", retryError.message);
       }
 
-      return [];
+      throw new RoadmapGenerationError(
+        'ARCHITECT_FAILED',
+        'Failed to design the curriculum structure. Both primary and fallback models were unavailable. Please try again.',
+        { retryable: true, details: error.message }
+      );
     }
   }
 
-  // -------------------------------------------------
-  // CATEGORY-AWARE FALLBACK TEMPLATES
-  // -------------------------------------------------
-
-  getCategoryAwareFallbackModules(tool, category) {
-    const cat = (category || '').toLowerCase();
-
-    if (cat.includes('database') || cat.includes('data')) {
-      return [
-        `${tool} Architecture & Data Modeling`,
-        `${tool} Query Language & CRUD Operations`,
-        `${tool} Indexing, Performance & Query Optimization`,
-        `${tool} Replication, Backups & Production Operations`
-      ];
-    }
-    if (cat.includes('frontend') || cat.includes('ui')) {
-      return [
-        `${tool} Component Architecture & Rendering Model`,
-        `${tool} State Management & Data Flow`,
-        `${tool} Routing, Forms & API Integration`,
-        `${tool} Performance Optimization & Testing`
-      ];
-    }
-    if (cat.includes('backend') || cat.includes('server') || cat.includes('api')) {
-      return [
-        `${tool} Runtime Model & Core APIs`,
-        `${tool} Middleware, Routing & Authentication`,
-        `${tool} Database Integration & ORM Patterns`,
-        `${tool} Error Handling, Logging & Production Hardening`
-      ];
-    }
-    if (cat.includes('devops') || cat.includes('infra') || cat.includes('cloud') || cat.includes('ci')) {
-      return [
-        `${tool} Core Concepts & Setup`,
-        `${tool} Configuration as Code & Automation`,
-        `${tool} Monitoring, Observability & Alerting`,
-        `${tool} Scaling, Security & Incident Response`
-      ];
-    }
-    if (cat.includes('testing') || cat.includes('qa')) {
-      return [
-        `${tool} Test Strategy & Framework Setup`,
-        `${tool} Unit & Integration Testing Patterns`,
-        `${tool} Mocking, Fixtures & Test Data`,
-        `${tool} CI Integration & Coverage Optimization`
-      ];
-    }
-    if (cat.includes('style') || cat.includes('css')) {
-      return [
-        `${tool} Design System & Core Utilities`,
-        `${tool} Responsive Layouts & Component Styling`,
-        `${tool} Theming, Customization & Dark Mode`,
-        `${tool} Performance & Production Build`
-      ];
-    }
-    // Generic fallback
-    return [
-      `${tool} Foundations & Core Concepts`,
-      `${tool} Practical Patterns & APIs`,
-      `${tool} Advanced Techniques & Best Practices`,
-      `${tool} Production Workflows & Integration`
-    ];
-  }
+  // getCategoryAwareFallbackModules — REMOVED (all-or-nothing: no fallback stubs)
 
   // -------------------------------------------------
   // PHASE 2: THE BUILDER
@@ -463,7 +402,6 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
     const finalSyllabus = [];
     const queue = [...blueprintPlan];
     const workers = [];
-    const failedItems = [];
     let completedCount = 0;
     const totalCount = blueprintPlan.length;
 
@@ -484,8 +422,12 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
         if (result) {
           finalSyllabus.push(result);
         } else {
-          console.error(`   \u274C [Failed] ${item.tool} - skipped after retry`);
-          failedItems.push(item.tool);
+          // All-or-nothing: fail immediately on any tool failure
+          throw new RoadmapGenerationError(
+            'BUILDER_FAILED',
+            `Failed to generate content for "${item.tool}" after multiple attempts. Please try again.`,
+            { retryable: true, details: `Failed tool: ${item.tool}` }
+          );
         }
 
         completedCount++;
@@ -505,10 +447,6 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
     }
 
     await Promise.all(workers);
-
-    if (failedItems.length > 0) {
-      console.warn(`\u26A0\uFE0F [Builder] ${failedItems.length} failed: ${failedItems.join(', ')}`);
-    }
 
     return finalSyllabus;
   }
@@ -883,8 +821,12 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
       return null;
 
     } catch (error) {
-      console.error(`\u26A0\uFE0F [Integration] Failed:`, error.message);
-      return null;
+      console.error(`\u274C [Integration] Failed:`, error.message);
+      throw new RoadmapGenerationError(
+        'INTEGRATION_FAILED',
+        'There was a problem during the cross-tool integration analysis phase. Please try again.',
+        { retryable: true, details: error.message }
+      );
     }
   }
 }
