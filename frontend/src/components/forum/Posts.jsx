@@ -24,6 +24,9 @@ const CommunityForum = ({ token: propToken }) => {
   const [replyInputs, setReplyInputs] = useState({});
   const [deletingId, setDeletingId] = useState(null);
   const [activeTab, setActiveTab] = useState('all'); // 'all' or 'myPosts'
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [sharePostId, setSharePostId] = useState(null);
+  const [shareText, setShareText] = useState('');
   const textareaRef = useRef(null);
   const imageInputRef = useRef(null);
 
@@ -83,6 +86,7 @@ const CommunityForum = ({ token: propToken }) => {
     
     try {
       const res = await fetch(`${API_URL}/posts`, {
+        credentials: 'include',
         headers: { 
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -111,6 +115,7 @@ const CommunityForum = ({ token: propToken }) => {
     
     try {
       const res = await fetch(`${API_URL}/user/posts`, {
+        credentials: 'include',
         headers: { 
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -169,12 +174,16 @@ const CommunityForum = ({ token: propToken }) => {
         fd.append('image', file);
         const up = await fetch(`${API_URL}/upload`, {
           method: 'POST',
+          credentials: 'include',
           headers: {
             Authorization: `Bearer ${token}`
           },
           body: fd
         });
-        if (!up.ok) throw new Error('Image upload failed');
+        if (!up.ok) {
+          const errMsg = await up.text();
+          throw new Error(`Image upload failed: ${errMsg}`);
+        }
         const upData = await up.json();
         imageUrl = upData.url;
         console.log('[FORUM] Image uploaded:', imageUrl);
@@ -182,6 +191,7 @@ const CommunityForum = ({ token: propToken }) => {
 
       const res = await fetch(`${API_URL}/posts`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -212,6 +222,10 @@ const CommunityForum = ({ token: propToken }) => {
         if (textareaRef.current) {
           textareaRef.current.focus();
         }
+        
+        // Refetch all posts immediately to ensure all users see the new image and post
+        console.log('[FORUM] Refetching posts after image upload...');
+        setTimeout(() => fetchPosts(), 300);
       } else {
         const errorText = await res.text();
         console.error('Failed to create post', res.status, errorText);
@@ -245,35 +259,99 @@ const CommunityForum = ({ token: propToken }) => {
     }
   };
 
-  // Share a post - creates a new post referencing the original
-  const handleSharePost = async (postId) => {
+  // Share a post - opens modal for user to add text before sharing
+  const handleSharePost = (postId) => {
     if (!token) { 
       alert('Please sign in to share posts'); 
       return; 
     }
+    // Open the share modal
+    setSharePostId(postId);
+    setShareText('');
+    setShowShareModal(true);
+  };
+
+  // Confirm share - sends the share request with user's added text
+  const confirmShare = async () => {
+    if (!sharePostId) {
+      console.error('[SHARE] No post ID provided');
+      alert('Error: Post ID missing');
+      return;
+    }
+    
+    if (!token) {
+      console.error('[SHARE] No token available');
+      alert('Error: Not authenticated. Please sign in again.');
+      return;
+    }
+    
     try {
-      const res = await fetch(`${API_URL}/posts/${postId}/share`, {
+      console.log('[SHARE] Sharing post:', sharePostId, 'with text:', shareText);
+      console.log('[SHARE] Using token:', token.substring(0, 20) + '...');
+      console.log('[SHARE] API URL:', `${API_URL}/posts/${sharePostId}/share`);
+      
+      const fetchUrl = `${API_URL}/posts/${sharePostId}/share`;
+      const fetchOptions = {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ content: '' })
-      });
-      if (res.ok) {
-        const shared = await res.json();
-        console.log('[FORUM] Shared post:', shared);
-        setPosts(prev => [shared, ...prev]);
+        credentials: 'include',
+        headers: { 
+          'Content-Type': 'application/json', 
+          Authorization: `Bearer ${token}`,
+          'Cache-Control': 'no-cache'
+        },
+        body: JSON.stringify({ content: shareText })
+      };
+      
+      console.log('[SHARE] Fetch options:', fetchOptions);
+      
+      const res = await fetch(fetchUrl, fetchOptions);
+      
+      console.log('[SHARE] Response received. Status:', res.status, 'StatusText:', res.statusText);
+      console.log('[SHARE] Response headers - Content-Type:', res.headers.get('Content-Type'));
+      
+      if (!res.ok) {
+        const contentType = res.headers.get('Content-Type') || '';
+        let errorBody = '';
         
-        // Also add to user posts if current user is the sharer
-        if (shared.authorId?.clerkUserId === userId) {
-          setUserPosts(prev => [shared, ...prev]);
+        try {
+          if (contentType.includes('application/json')) {
+            const errorJson = await res.json();
+            errorBody = JSON.stringify(errorJson, null, 2);
+          } else {
+            errorBody = await res.text();
+          }
+        } catch (parseErr) {
+          errorBody = 'Unable to parse error response';
         }
-      } else {
-        const errorData = await res.json();
-        console.error('Failed to share post:', res.status, errorData);
-        alert('Failed to share post: ' + (errorData?.message || 'Unknown error'));
+        
+        console.error('[SHARE] Failed - Status:', res.status, 'StatusText:', res.statusText, 'Body:', errorBody);
+        alert(`Failed to share post:\nStatus: ${res.status}\nError: ${errorBody}`);
+        return;
       }
+      
+      const shared = await res.json();
+      console.log('[FORUM] Shared post:', shared);
+      setPosts(prev => [shared, ...prev]);
+      
+      // Also add to user posts if current user is the sharer
+      if (shared.authorId?.clerkUserId === userId) {
+        setUserPosts(prev => [shared, ...prev]);
+      }
+      
+      // Close modal and reset
+      setShowShareModal(false);
+      setSharePostId(null);
+      setShareText('');
+      alert('Post shared successfully!');
     } catch (err) {
-      console.error('Error sharing post', err);
-      alert('Error sharing post: ' + err.message);
+      console.error('[SHARE] Fetch error - Type:', err.name, 'Message:', err.message);
+      console.error('[SHARE] Full error:', err);
+      
+      if (err.message.includes('Failed to fetch')) {
+        alert('Network error: Unable to reach the server. Check:\n1. Backend is running on port 5000\n2. Network/firewall allows localhost:5000\n3. CORS is properly configured');
+      } else {
+        alert('Error sharing post: ' + err.message);
+      }
     }
   };
 
@@ -1026,6 +1104,67 @@ const CommunityForum = ({ token: propToken }) => {
             })
           )}
         </div>
+
+        {/* Share Modal */}
+        {showShareModal && (
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md px-4">
+            <div className="bg-white rounded-xl shadow-2xl max-h-96 overflow-y-auto">
+              <div className="sticky top-0 bg-gradient-to-r from-green-500 to-emerald-500 text-white p-6 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    <Share2 size={24} />
+                    Share This Post
+                  </h2>
+                  <p className="text-green-100 text-sm mt-1">Add your thoughts before sharing</p>
+                </div>
+                <button 
+                  onClick={() => {
+                    setShowShareModal(false);
+                    setSharePostId(null);
+                    setShareText('');
+                  }}
+                  className="p-1 hover:bg-green-600 rounded-lg transition-colors"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <textarea
+                  value={shareText}
+                  onChange={(e) => setShareText(e.target.value)}
+                  placeholder="Add your comment or thoughts about this post... (optional)"
+                  maxLength={500}
+                  rows={4}
+                  className="w-full border-2 border-gray-200 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none text-sm"
+                />
+                <div className="text-xs text-gray-500 text-right">
+                  {shareText.length} / 500 characters
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setShowShareModal(false);
+                      setSharePostId(null);
+                      setShareText('');
+                    }}
+                    className="flex-1 px-4 py-2.5 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={confirmShare}
+                    className="flex-1 px-4 py-2.5 bg-gradient-to-r from-green-500 to-emerald-500 text-white font-semibold rounded-lg hover:from-green-600 hover:to-emerald-600 transition-all duration-200 hover:shadow-lg flex items-center justify-center gap-2"
+                  >
+                    <Share2 size={16} />
+                    Share
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

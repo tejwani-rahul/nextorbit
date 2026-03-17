@@ -15,9 +15,14 @@ const getUserId = (req) => {
   
   if (!userId) {
     console.error('[FORUM CONTROLLER] No user ID found in req.user:', req.user);
+    return null;
   }
   
-  return userId;
+  // Convert ObjectId to string if necessary
+  // This handles both string and ObjectId types safely
+  const userIdString = typeof userId === 'string' ? userId : userId.toString();
+  
+  return userIdString;
 };
 
 // CREATE POST    
@@ -414,7 +419,8 @@ exports.uploadImage = async (req, res) => {
             });
         }
 
-        const imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+        // Use relative URL instead of hardcoded localhost - works for all IPs/domains
+        const imageUrl = `/uploads/${req.file.filename}`;
         console.log('[UPLOAD IMAGE] Success:', {
             filename: req.file.filename,
             size: req.file.size,
@@ -439,41 +445,107 @@ exports.uploadImage = async (req, res) => {
 // SHARE POST - Create a new post that references the original
 exports.sharePost = async (req, res) => {
     try {
+        console.log('\n');
+        console.log('✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓');
+        console.log('[SHARE POST] ========== POST REQUEST RECEIVED ==========');
+        console.log(`[SHARE POST] URL: /forum/posts/${req.params.postId}/share`);
+        console.log('[SHARE POST] Method:', req.method);
+        console.log('[SHARE POST] Params:', JSON.stringify(req.params));
+        console.log('[SHARE POST] Body:', JSON.stringify(req.body));
+        console.log('[SHARE POST] Auth Header:', req.get('Authorization') ? 'Bearer ***' : 'none');
+        console.log('✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓');
+        
         const { postId } = req.params;
         const { content } = req.body;
         
+        console.log('[SHARE POST] Step 1: Extracting user ID...');
         const userId = getUserId(req);
+        const userIdDisplay = userId && typeof userId === 'string' 
+          ? userId.substring(0, 10) + '...' 
+          : 'NOT FOUND';
+        console.log('[SHARE POST] Step 2: User ID:', userIdDisplay);
+        
         if (!userId) {
-            return res.status(401).json({ message: 'User not found' });
+            console.error('[SHARE POST] ✗ User ID not found - returning 401');
+            return res.status(401).json({ 
+                success: false,
+                message: 'User not found. Please sign in.' 
+            });
+        }
+
+        // Validate postId format
+        if (!postId || postId.length !== 24) {
+            console.error('[SHARE POST] ✗ Invalid postId format:', postId);
+            return res.status(400).json({ 
+                success: false,
+                message: 'Invalid post ID format' 
+            });
         }
 
         // Get the original post
-        const originalPost = await Post.findById(postId)
-            .populate('authorId', 'fullName email profilePhoto clerkUserId');
-            
+        console.log('[SHARE POST] Step 3: Finding original post...');
+        const originalPost = await Post.findById(postId);
+        console.log('[SHARE POST] Step 4: Original post found:', !!originalPost);
+        
         if (!originalPost) {
-            return res.status(404).json({ message: 'Post not found' });
+            console.error('[SHARE POST] ✗ Original post not found');
+            return res.status(404).json({ 
+                success: false,
+                message: 'Original post not found' 
+            });
         }
 
         // Create a new post that shares the original
-        const sharedPost = await Post.create({
+        console.log('[SHARE POST] Step 5: Creating shared post...');
+        const shareData = {
             title: `Shared: ${originalPost.title}`,
             content: content || originalPost.content,
             authorId: userId,
             isShared: true,
             sharedFrom: postId
-        });
+        };
+        
+        const sharedPost = await Post.create(shareData);
+        console.log('[SHARE POST] Step 6: ✓ Shared post created:', sharedPost._id);
 
-        // Populate and return
-        const populatedPost = await Post.findById(sharedPost._id)
-            .populate('authorId', 'fullName email profilePhoto clerkUserId')
-            .populate('sharedFrom', 'content authorId imageUrl createdAt')
-            .exec();
+        // Populate the shared post with author info
+        console.log('[SHARE POST] Step 7: Populating author info...');
+        let populatedPost = await Post.findById(sharedPost._id)
+            .populate('authorId', 'fullName email profilePhoto clerkUserId');
+        
+        console.log('[SHARE POST] Step 8: ✓ Author populated');
 
-        res.status(201).json(populatedPost);
+        // Populate the original post reference
+        if (populatedPost.sharedFrom) {
+            console.log('[SHARE POST] Step 9: Populating original post reference...');
+            await populatedPost.populate('sharedFrom', 'title content imageUrl authorId createdAt');
+            
+            if (populatedPost.sharedFrom && populatedPost.sharedFrom.authorId) {
+                console.log('[SHARE POST] Step 10: Populating original author...');
+                await populatedPost.populate({
+                    path: 'sharedFrom.authorId',
+                    select: 'fullName email profilePhoto clerkUserId'
+                });
+            }
+            console.log('[SHARE POST] Step 11: ✓ Original post populated');
+        }
+
+        console.log('[SHARE POST] Step 12: Sending 201 response...');
+        console.log('✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓✓');
+        return res.status(201).json(populatedPost);
+        
     } catch (err) {
-        console.error('[SHARE POST ERROR]', err);
-        res.status(500).json({ message: err.message });
+        console.error('\n✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗');
+        console.error('[SHARE POST ERROR] Exception caught!');
+        console.error('[SHARE POST ERROR] Type:', err.name);
+        console.error('[SHARE POST ERROR] Message:', err.message);
+        console.error('[SHARE POST ERROR] Stack:', err.stack);
+        console.error('✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗✗\n');
+        
+        return res.status(500).json({ 
+            success: false,
+            message: err.message || 'Internal server error'
+        });
     }
 };
 
