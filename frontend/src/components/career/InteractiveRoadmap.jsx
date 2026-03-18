@@ -1,18 +1,25 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { 
-  Lock, CheckCircle, ChevronRight, Clock, BookOpen, 
-  Play, Award, RotateCcw, Sparkles, TrendingUp, 
-  Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical, Unlock
+import {
+  Lock, CheckCircle, ChevronRight, ChevronDown, Clock, BookOpen,
+  Play, Award, RotateCcw, Sparkles, TrendingUp,
+  Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical, Unlock,
+  ArrowRight, AlertTriangle, Navigation
 } from 'lucide-react';
 import axios from '../../api/axios';
+import { useDispatch } from 'react-redux';
+import { updateRoadmapProgressLocally } from '../../store/slices/careerRoadmapSlice';
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
-  const [activeTopic, setActiveTopic] = useState(null); 
-  
+  const [activeTopic, setActiveTopic] = useState(null);
+  const [activeDomainId, setActiveDomainId] = useState(null);
+  const [showJumpMenu, setShowJumpMenu] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const dispatch = useDispatch();
+
   // Progress State
   const [completedUnits, setCompletedUnits] = useState(new Set()); // Stores IDs: "topicID-unit-0"
   const [isUpdating, setIsUpdating] = useState(false);
-  
+
   // Sidebar State
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -20,34 +27,46 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   const [sidebarWidth, setSidebarWidth] = useState(400);
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef(null);
+  const contentAbortControllerRef = useRef(null);
 
   // Content Cache
   const [contentCache, setContentCache] = useState({});
 
   // --- 1. INITIAL LOAD: Fetch User Progress ---
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchProgress = async () => {
       try {
         if (!blueprintId) return;
-        // Assuming we have an endpoint that returns the enrollment details including progress
-        // If blueprintId passed here is actually the ENROLLMENT ID:
-        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`);
-        
+        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`, {
+          signal: controller.signal
+        });
+
         if (response.data?.data?.progress?.completedUnits) {
           setCompletedUnits(new Set(response.data.data.progress.completedUnits));
         }
       } catch (error) {
-        console.error("Failed to load progress:", error);
+        // Silent fail — this is a best-effort fetch.
+        // 404 = not enrolled yet, auth errors, network issues — all just mean "no progress to show"
+        if (error.name !== 'CanceledError') {
+          console.debug("[InteractiveRoadmap] Progress fetch skipped:", error.message);
+        }
       }
     };
+
     fetchProgress();
+
+    return () => {
+      controller.abort();
+    };
   }, [blueprintId]);
 
   // --- GROUPING LOGIC ---
   const groupedRoadmap = useMemo(() => {
     if (!roadmap?.domains) return {};
     const groups = { 'Core Fundamentals': [], 'Uncategorized': [] };
-    
+
     roadmap.domains.forEach(domain => {
       if (domain.id.includes('fundamentals')) {
         groups['Core Fundamentals'].push({ ...domain, displayName: domain.name });
@@ -72,16 +91,16 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return groups;
   }, [roadmap]);
 
-  const getModuleTitle = (topic) => {
+  const getModuleTitle = useCallback((topic) => {
     if (topic?.moduleTitle) return topic.moduleTitle;
     if (typeof topic?.description === 'string') {
       const match = topic.description.match(/^Module:\s*([^•]+)\s*•/i);
       if (match?.[1]) return match[1].trim();
     }
     return 'Module';
-  };
+  }, []);
 
-  const groupTopicsByModule = (topics = []) => {
+  const groupTopicsByModule = useCallback((topics = []) => {
     const map = new Map();
     topics.forEach((topic) => {
       const title = getModuleTitle(topic);
@@ -93,17 +112,17 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       title,
       topics: items
     }));
-  };
+  }, [getModuleTitle]);
 
   // --- 2. LOGIC: Helper to generate consistent IDs ---
-  const getUnitId = (topicId, index) => `${topicId}-unit-${index}`;
+  const getUnitId = useCallback((topicId, index) => `${topicId}-unit-${index}`, []);
 
   // --- 3. LOGIC: Locking System ---
   // Flatten all units to determine linear order
   const allUnitsLinear = useMemo(() => {
     const units = [];
     if (!roadmap?.domains) return [];
-    
+
     // Iterate in the exact order they are rendered
     // Note: This needs to match the rendering order of Object.entries(groupedRoadmap)
     // For simplicity, we assume linear order from domains array here, 
@@ -120,19 +139,15 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       });
     });
     return units;
-  }, [roadmap]);
+  }, [roadmap, getUnitId]);
 
-  const isUnitLocked = (unitId) => {
+  const isUnitLocked = useCallback((unitId) => {
     const currentIndex = allUnitsLinear.findIndex(u => u.id === unitId);
     if (currentIndex <= 0) return false; // First unit is always unlocked
 
     const prevUnitId = allUnitsLinear[currentIndex - 1].id;
     return !completedUnits.has(prevUnitId);
-  };
-
-  const getNextPlayableUnit = () => {
-    return allUnitsLinear.find(u => !completedUnits.has(u.id));
-  };
+  }, [allUnitsLinear, completedUnits]);
 
   // --- HANDLERS ---
 
@@ -173,59 +188,146 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   }, [isSidebarOpen]);
 
 
-  const handleTopicClick = (topicId) => {
-    setActiveTopic(activeTopic === topicId ? null : topicId);
-  };
+  const handleTopicClick = useCallback((topicId) => {
+    setActiveTopic(prev => prev === topicId ? null : topicId);
+  }, []);
 
-  const handleUnitClick = async (unit, topic, domainId, unitIndex, e) => {
+  // --- HANDLER: Navigate to next unit ---
+  const handleGoToNextUnit = useCallback(() => {
+    if (!selectedUnit) return;
+    const currentIdx = allUnitsLinear.findIndex(u => u.id === selectedUnit.id);
+    if (currentIdx < 0 || currentIdx >= allUnitsLinear.length - 1) return;
+
+    const nextUnitMeta = allUnitsLinear[currentIdx + 1];
+    // Find the actual unit data from roadmap
+    for (const domain of roadmap.domains) {
+      for (const topic of domain.topics) {
+        for (let i = 0; i < topic.units.length; i++) {
+          if (getUnitId(topic.id, i) === nextUnitMeta.id) {
+            // Expand the parent topic
+            setActiveTopic(topic.id);
+            // Simulate clicking the unit (without event)
+            const unit = topic.units[i];
+            const unitId = getUnitId(topic.id, i);
+            const locked = isUnitLocked(unitId);
+            setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
+            setIsSidebarOpen(true);
+            // Fetch content if not cached
+            if (!contentCache[unit.title] && !(unit.description && unit.description.length > 0)) {
+              setLoadingContent(true);
+
+              if (contentAbortControllerRef.current) {
+                contentAbortControllerRef.current.abort();
+              }
+              contentAbortControllerRef.current = new AbortController();
+
+              axios.post('/roadmap/content', {
+                blueprintId: blueprintId,
+                domainId: domain.id,
+                topicId: topic.id
+              }, {
+                signal: contentAbortControllerRef.current.signal
+              }).then(response => {
+                const result = response.data;
+                setContentCache(prev => {
+                  const newCache = { ...prev };
+                  result.data.units.forEach(u => newCache[u.title] = u);
+                  return newCache;
+                });
+              }).catch(err => {
+                if (err.name !== 'CanceledError') {
+                  console.error('Content Load Error:', err);
+                }
+              }).finally(() => setLoadingContent(false));
+            }
+            return;
+          }
+        }
+      }
+    }
+  }, [allUnitsLinear, selectedUnit, roadmap.domains, getUnitId, isUnitLocked, contentCache, blueprintId]);
+
+  // --- HANDLER: Reset with confirmation ---
+  const handleResetClick = useCallback(() => {
+    setShowResetConfirm(true);
+  }, []);
+
+  const handleResetConfirm = useCallback(async () => {
+    setShowResetConfirm(false);
+
+    // Call backend to clear progress in database
+    try {
+      await axios.patch(`/roadmap/enrollment/${blueprintId}/progress`, {
+        resetAll: true
+      });
+      console.log('✅ Progress reset on server');
+    } catch (err) {
+      console.error('Failed to reset progress on server:', err);
+    }
+
+    // Clear local progress state
+    setCompletedUnits(new Set());
+    setActiveTopic(null);
+    setSelectedUnit(null);
+    setIsSidebarOpen(false);
+    setContentCache({});
+    if (onReset) onReset();
+  }, [blueprintId, onReset]);
+
+  const handleUnitClick = useCallback(async (unit, topic, domainId, unitIndex, e) => {
     e.stopPropagation();
-    
+
     const unitId = getUnitId(topic.id, unitIndex);
     const locked = isUnitLocked(unitId);
-
-    // OPTIONAL: Strict locking (prevent click)
-    // if (locked) {
-    //   alert("Please complete the previous lesson first!");
-    //   return;
-    // }
 
     setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
     setIsSidebarOpen(true);
 
     // Check Cache
     if (contentCache[unit.title] || (unit.description && unit.description.length > 0)) {
-       return; 
+      return;
     }
 
     // Fetch Content
     setLoadingContent(true);
+
+    if (contentAbortControllerRef.current) {
+      contentAbortControllerRef.current.abort();
+    }
+    contentAbortControllerRef.current = new AbortController();
+
     try {
-      // Use blueprintId (which might be enrollment ID) for context
       const response = await axios.post('/roadmap/content', {
-        blueprintId: blueprintId, 
+        blueprintId: blueprintId,
         domainId,
         topicId: topic.id
+      }, {
+        signal: contentAbortControllerRef.current.signal
       });
 
       const result = response.data;
-      const newCache = { ...contentCache };
-      result.data.units.forEach(u => newCache[u.title] = u);
-      setContentCache(newCache);
+      setContentCache(prev => {
+        const newCache = { ...prev };
+        result.data.units.forEach(u => newCache[u.title] = u);
+        return newCache;
+      });
 
     } catch (error) {
-      console.error("Content Load Error:", error);
+      if (error.name !== 'CanceledError') {
+        console.error("Content Load Error:", error);
+      }
     } finally {
       setLoadingContent(false);
     }
-  };
+  }, [getUnitId, isUnitLocked, contentCache, blueprintId]);
 
   // --- 4. PROGRESS HANDLER ---
-  const handleToggleComplete = async () => {
+  const handleToggleComplete = useCallback(async () => {
     if (!selectedUnit || isUpdating) return;
 
     if (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id)) {
-        alert("You must complete previous units first!");
-        return;
+      alert("You must complete previous units first!");
+      return;
     }
 
     const unitId = selectedUnit.id;
@@ -233,7 +335,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     setIsUpdating(true);
 
-    // 1. Optimistic Update (Immediate UI feedback)
+    // 1. Optimistic Update
     setCompletedUnits(prev => {
       const next = new Set(prev);
       if (isNowComplete) next.add(unitId);
@@ -247,11 +349,13 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         unitId: unitId,
         isCompleted: isNowComplete
       });
-      
-      // 3. If completing, check if we should auto-advance or just notify
-      if (isNowComplete) {
-         // Optionally fetch fresh progress to ensure sync
-      }
+
+      // Update global cache so the list view is in sync
+      dispatch(updateRoadmapProgressLocally({
+        enrollmentId: blueprintId,
+        unitId,
+        isCompleted: isNowComplete
+      }));
 
     } catch (error) {
       console.error("Progress update failed:", error);
@@ -266,190 +370,539 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     } finally {
       setIsUpdating(false);
     }
-  };
+  }, [selectedUnit, isUpdating, completedUnits, blueprintId, dispatch]);
 
   // Helper to merge prop data with cache data
   const getUnitData = (unit) => {
     return contentCache[unit.title] || unit;
   };
 
-  // Stats Logic
-  const totalModules = roadmap.domains.reduce(
-    (sum, d) => sum + groupTopicsByModule(d.topics).length, 0
-  );
+  // Stats Logic - Memoized to prevent recalculation on every progress toggle
+  const { totalModules, totalHours } = useMemo(() => {
+    if (!roadmap?.domains) return { totalModules: 0, totalHours: 0 };
+
+    const modules = roadmap.domains.reduce(
+      (sum, d) => sum + groupTopicsByModule(d.topics).length, 0
+    );
+
+    const hours = roadmap.domains.reduce(
+      (sum, d) => sum + d.topics.reduce((s, t) => s + (t.estimatedHours || 0), 0), 0
+    );
+
+    return { totalModules: modules, totalHours: hours };
+  }, [roadmap, groupTopicsByModule]);
+
   const totalUnits = allUnitsLinear.length;
   const progressPercent = totalUnits > 0 ? Math.round((completedUnits.size / totalUnits) * 100) : 0;
-  const totalHours = roadmap.domains.reduce(
-      (sum, d) => sum + d.topics.reduce((s, t) => s + (t.estimatedHours || 0), 0), 0
-  );
+
+  // --- HELPER: Domain progress ---
+  const getDomainProgress = (domain) => {
+    let total = 0, done = 0;
+    domain.topics.forEach(topic => {
+      topic.units.forEach((_, idx) => {
+        total++;
+        if (completedUnits.has(getUnitId(topic.id, idx))) done++;
+      });
+    });
+    return { total, done, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+  };
+
+  // --- HELPER: Topic progress ---
+  const getTopicProgress = (topic) => {
+    let total = 0, done = 0;
+    topic.units.forEach((_, idx) => {
+      total++;
+      if (completedUnits.has(getUnitId(topic.id, idx))) done++;
+    });
+    return { total, done, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+  };
+
+  // Color palette for categories (Clean, professional, educational theme - Unified Indigo/Slate)
+  const categoryColors = [
+    {
+      name: 'indigo', accent: 'bg-indigo-600', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-100', icon: 'text-indigo-600',
+      textDark: 'text-indigo-900', textMedium: 'text-indigo-600', borderActive: 'border-indigo-200', borderHeavy: 'border-indigo-600', ring: 'ring-indigo-100',
+      stroke: 'stroke-indigo-500', progressFill: 'bg-indigo-500',
+      hoverText: 'group-hover:text-indigo-700', hoverTextUnit: 'group-hover/unit:text-indigo-600', hoverBgUnit: 'group-hover/unit:bg-indigo-50', hoverBorderUnit: 'group-hover/unit:border-indigo-200', bgSoft: 'bg-indigo-50/50'
+    },
+    {
+      name: 'blue', accent: 'bg-blue-600', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-100', icon: 'text-blue-600',
+      textDark: 'text-blue-900', textMedium: 'text-blue-600', borderActive: 'border-blue-200', borderHeavy: 'border-blue-600', ring: 'ring-blue-100',
+      stroke: 'stroke-blue-500', progressFill: 'bg-blue-500',
+      hoverText: 'group-hover:text-blue-700', hoverTextUnit: 'group-hover/unit:text-blue-600', hoverBgUnit: 'group-hover/unit:bg-blue-50', hoverBorderUnit: 'group-hover/unit:border-blue-200', bgSoft: 'bg-blue-50/50'
+    },
+    {
+      name: 'sky', accent: 'bg-sky-600', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-100', icon: 'text-sky-600',
+      textDark: 'text-sky-900', textMedium: 'text-sky-600', borderActive: 'border-sky-200', borderHeavy: 'border-sky-600', ring: 'ring-sky-100',
+      stroke: 'stroke-sky-500', progressFill: 'bg-sky-500',
+      hoverText: 'group-hover:text-sky-700', hoverTextUnit: 'group-hover/unit:text-sky-600', hoverBgUnit: 'group-hover/unit:bg-sky-50', hoverBorderUnit: 'group-hover/unit:border-sky-200', bgSoft: 'bg-sky-50/50'
+    },
+    {
+      name: 'slate', accent: 'bg-slate-600', bg: 'bg-slate-50', text: 'text-slate-700', border: 'border-slate-200', icon: 'text-slate-600',
+      textDark: 'text-slate-900', textMedium: 'text-slate-600', borderActive: 'border-slate-300', borderHeavy: 'border-slate-600', ring: 'ring-slate-200',
+      stroke: 'stroke-slate-500', progressFill: 'bg-slate-500',
+      hoverText: 'group-hover:text-slate-700', hoverTextUnit: 'group-hover/unit:text-slate-600', hoverBgUnit: 'group-hover/unit:bg-slate-50', hoverBorderUnit: 'group-hover/unit:border-slate-300', bgSoft: 'bg-slate-50/50'
+    }
+  ];
+
+  const ringRadius = activeDomainId ? 28 : 40;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference - (progressPercent / 100) * ringCircumference;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex relative overflow-hidden">
-      
-      {/* MAIN CONTENT AREA */}
-      <div className="flex-1 transition-all duration-300" style={{ marginRight: isSidebarOpen ? `${sidebarWidth}px` : 0 }}>
-        <div className="max-w-5xl mx-auto px-4 py-8 lg:py-12">
-          
-          {/* Header & Stats */}
-          <div className="bg-white rounded-3xl p-8 mb-12 border border-slate-200 shadow-sm">
-             <div className="flex justify-between items-start">
-                 <div>
-                    <h1 className="text-4xl font-bold text-gray-900 mb-2">{roadmap.career}</h1>
-                    <p className="text-gray-500">Estimated Time: {totalHours} Hours</p>
-                 </div>
-                 <div className="text-right">
-                    <button onClick={onReset} className="text-sm text-slate-400 hover:text-slate-600 flex items-center gap-1">
-                        <RotateCcw className="w-4 h-4" /> Reset Roadmap
-                    </button>
-                 </div>
-             </div>
-             
-             {/* Progress Bar */}
-             <div className="mt-8">
-                <div className="flex justify-between text-sm font-medium text-slate-600 mb-2">
-                    <span>Course Progress</span>
-                    <span>{progressPercent}%</span>
-                </div>
-                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div 
-                        className="h-full bg-blue-600 transition-all duration-500 ease-out"
-                        style={{ width: `${progressPercent}%` }}
-                    />
-                </div>
-             </div>
+    <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
 
-             <div className="mt-6 flex flex-wrap gap-8">
-               <div>
-                 <div className="text-3xl font-bold text-blue-600">{totalModules}</div>
-                 <div className="text-sm text-gray-500">Modules</div>
-               </div>
-               <div>
-                 <div className="text-3xl font-bold text-green-600">{completedUnits.size} / {totalUnits}</div>
-                 <div className="text-sm text-gray-500">Units Completed</div>
-               </div>
-             </div>
+      {/* MAIN CONTENT AREA */}
+      <div className="flex-1 transition-all duration-300 h-full overflow-y-auto roadmap-scroll-area pt-20 lg:pt-0">
+        <div className="max-w-5xl mx-auto px-4 py-8 lg:py-6 pb-24">
+
+          {/* ═══════════════ HERO HEADER ═══════════════ */}
+          <div className={`relative bg-white border border-slate-200 overflow-hidden shadow-sm transition-all duration-500 ease-in-out ${activeDomainId ? 'p-5 md:p-6 mb-6 rounded-xl' : 'p-8 mb-10 rounded-2xl'}`}>
+            <div className={`relative z-10 flex flex-col md:flex-row md:items-center md:justify-between ${activeDomainId ? 'gap-4' : 'gap-8'}`}>
+              <div className="flex-1">
+                {!activeDomainId && <p className="text-xs uppercase tracking-[0.2em] text-indigo-600 font-semibold mb-3 animate-fadeIn">Career Roadmap</p>}
+                <h1 className={`font-bold text-slate-900 transition-all duration-300 ${activeDomainId ? 'text-xl lg:text-2xl mb-1' : 'text-3xl lg:text-4xl mb-2'}`}>{roadmap.career}</h1>
+                <p className={`text-slate-500 font-medium ${activeDomainId ? 'text-xs' : 'text-sm'}`}>
+                  {totalModules} modules · {totalUnits} lessons · ~{totalHours} hours
+                </p>
+
+                {/* Stat pills */}
+                {!activeDomainId && (
+                  <div className="flex flex-wrap gap-3 mt-8 animate-fadeIn">
+                    <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                      <Sparkles className="w-4 h-4 text-emerald-500" />
+                      <span className="text-slate-700 text-sm font-medium">{completedUnits.size} completed</span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                      <Activity className="w-4 h-4 text-indigo-500" />
+                      <span className="text-slate-700 text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
+                      <Clock className="w-4 h-4 text-blue-500" />
+                      <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SVG Progress Ring */}
+              <div className={`flex items-center gap-5 transition-all duration-500 ${activeDomainId ? 'flex-row' : 'flex-col'}`}>
+                <div className="relative" style={{ width: activeDomainId ? '88px' : '112px', height: activeDomainId ? '88px' : '112px' }}>
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth={activeDomainId ? "5" : "6"} />
+                    <circle
+                      cx="50" cy="50" r={ringRadius} fill="none"
+                      stroke="#6366f1" strokeWidth={activeDomainId ? "5" : "6"}
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={ringOffset}
+                      className="transition-all duration-700 ease-out"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className={`font-bold text-slate-800 ${activeDomainId ? 'text-base' : 'text-2xl'}`}>{progressPercent}%</span>
+                  </div>
+                </div>
+                <button onClick={handleResetClick} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1.5 transition-colors">
+                  <RotateCcw className="w-3.5 h-3.5" /> <span className={activeDomainId ? 'hidden sm:inline' : ''}>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom progress bar */}
+            <div className={`relative z-10 transition-all duration-500 ${activeDomainId ? 'mt-4' : 'mt-8'}`}>
+              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-indigo-500 rounded-full transition-all duration-700 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
           </div>
 
-          {/* ROADMAP GRID */}
-          <div className="space-y-12">
-            {Object.entries(groupedRoadmap).map(([categoryName, domains]) => (
-              <div key={categoryName}>
-                <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-3">
-                  <Layers className="w-6 h-6 text-blue-600" />
-                  {categoryName}
-                </h2>
+          {/* ═══════════════ FLOATING JUMP-TO NAV ═══════════════ */}
+          {!activeDomainId && (
+            <div className="sticky top-4 z-30 flex justify-end mb-6 -mt-2">
+              <div className="relative">
+                <button
+                  onClick={() => setShowJumpMenu(!showJumpMenu)}
+                  className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all text-sm font-medium text-gray-700"
+                >
+                  <Navigation className="w-3.5 h-3.5 text-gray-500" />
+                  Jump to
+                  <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${showJumpMenu ? 'rotate-180' : ''}`} />
+                </button>
 
-                <div className="grid gap-6">
-                  {domains.map((domain) => (
-                    <div key={domain.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                      
-                      {/* Domain Header */}
-                      <div className="p-6 bg-slate-50 border-b border-slate-100">
-                        <h3 className="text-xl font-semibold text-gray-900">{domain.displayName}</h3>
-                        <p className="text-sm text-gray-500 mt-1">{groupTopicsByModule(domain.topics).length} Modules</p>
+                {showJumpMenu && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setShowJumpMenu(false)} />
+                    <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-xl border border-slate-200 shadow-xl z-30 py-2 animate-fadeIn max-h-72 overflow-y-auto">
+                      {Object.entries(groupedRoadmap).map(([catName, domains], idx) => {
+                        const colors = categoryColors[idx % categoryColors.length];
+                        const catId = `cat-${catName.replace(/\s+/g, '-').toLowerCase()}`;
+                        return (
+                          <button
+                            key={catName}
+                            onClick={() => {
+                              setShowJumpMenu(false);
+                              document.getElementById(catId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left"
+                          >
+                            <div className={`w-2 h-2 rounded-full ${colors.accent} flex-shrink-0`} />
+                            <div className="flex-1 min-w-0">
+                              <span className="text-sm font-medium text-gray-800 block truncate">{catName}</span>
+                              <span className="text-[10px] text-gray-500">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ═══════════════ ROADMAP CONTENT ═══════════════ */}
+          <div className="space-y-10">
+            {!activeDomainId ? (
+              // FOLDER VIEW: Show all domains grouped by category
+              Object.entries(groupedRoadmap).map(([categoryName, domains], catIdx) => {
+                const colors = categoryColors[catIdx % categoryColors.length];
+                const catId = `cat-${categoryName.replace(/\s+/g, '-').toLowerCase()}`;
+                return (
+                  <div key={categoryName} id={catId} className="roadmap-category-animate scroll-mt-20" style={{ animationDelay: `${catIdx * 100}ms` }}>
+                    {/* Category Header */}
+                    <div className="flex items-center gap-4 mb-6">
+                      <div className={`w-1 h-8 rounded-full ${colors.accent}`} />
+                      <div>
+                        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                          <Layers className={`w-5 h-5 ${colors.icon}`} />
+                          {categoryName}
+                        </h2>
+                        <p className="text-sm text-slate-500 mt-0.5">{domains.length} {domains.length === 1 ? 'domain' : 'domains'}</p>
                       </div>
+                    </div>
 
-                      {/* Modules List */}
-                      <div className="divide-y divide-slate-100">
-                        {groupTopicsByModule(domain.topics).map((module) => (
-                          <div key={module.id} className="bg-white">
-                            <div className="px-6 py-4 border-b border-slate-100">
-                              <div className="flex items-center justify-between">
-                                <h4 className="font-semibold text-gray-900">{module.title}</h4>
-                                <span className="text-xs text-slate-400">
-                                  {module.topics.length} topics
-                                </span>
+                    {/* Domain Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-5">
+                      {domains.map((domain, domIdx) => {
+                        const domainProg = getDomainProgress(domain);
+
+                        return (
+                          <div
+                            key={`${domain.id}-${domIdx}`}
+                            onClick={() => setActiveDomainId(domain.id)}
+                            className="group bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer flex flex-col"
+                          >
+                            <div className={`h-1 w-full ${colors.accent} rounded-t-xl`} />
+
+                            <div className="p-6 flex-1 flex flex-col">
+                              <div className="flex justify-between items-start mb-4">
+                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${colors.bg}`}>
+                                  <svg className={`w-6 h-6 ${colors.icon}`} fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>
+                                </div>
+                                <div className="relative w-12 h-12 flex-shrink-0 bg-slate-50 rounded-full flex items-center justify-center shadow-inner border border-slate-100">
+                                  <svg className="absolute inset-0 w-12 h-12 -rotate-90" viewBox="0 0 40 40">
+                                    <circle cx="20" cy="20" r="16" fill="none" stroke="#f8fafc" strokeWidth="3" />
+                                    <circle
+                                      cx="20" cy="20" r="16" fill="none"
+                                      className={domainProg.percent === 100 ? 'stroke-indigo-600' : colors.stroke}
+                                      strokeWidth="3" strokeLinecap="round"
+                                      strokeDasharray={2 * Math.PI * 16}
+                                      strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
+                                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                                    />
+                                  </svg>
+                                  <span className={`text-[11px] font-bold z-10 ${domainProg.percent === 100 ? 'text-indigo-700' : 'text-slate-700'}`}>{domainProg.percent}%</span>
+                                </div>
+                              </div>
+
+                              <h3 className="text-lg font-bold text-slate-800 mb-2 group-hover:text-indigo-600 transition-colors">{domain.displayName}</h3>
+
+                              <div className="mt-auto pt-4 flex items-center gap-4 border-t border-slate-100">
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                                  <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                                  {groupTopicsByModule(domain.topics).length} Modules
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                                  <CheckCircle className="w-3.5 h-3.5 text-indigo-400" />
+                                  {domainProg.done}/{domainProg.total} Lessons
+                                </div>
                               </div>
                             </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              // INSIDE DOMAIN VIEW: Show modules, topics, units for the active domain
+              (() => {
+                // Find active domain data
+                let activeDomainData = null;
+                let activeCategoryColors = categoryColors[0];
+                let categoryName = "";
 
-                            {/* Topics List */}
-                            <div className="divide-y divide-slate-100">
-                              {module.topics.map((topic) => {
-                                const isActive = activeTopic === topic.id;
-                                return (
-                                  <div key={topic.id} className={`transition-colors ${isActive ? 'bg-blue-50/50' : 'bg-white'}`}>
-                                    {/* Topic Row */}
-                                    <div 
-                                      onClick={() => handleTopicClick(topic.id)}
-                                      className="p-4 flex items-center gap-4 cursor-pointer hover:bg-slate-50"
-                                    >
-                                      <div className={`p-2 rounded-lg ${isActive ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
-                                        {isActive ? <BookOpen className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                                      </div>
+                Object.entries(groupedRoadmap).forEach(([catName, domains], catIdx) => {
+                  const found = domains.find(d => d.id === activeDomainId);
+                  if (found) {
+                    activeDomainData = found;
+                    activeCategoryColors = categoryColors[catIdx % categoryColors.length];
+                    categoryName = catName;
+                  }
+                });
+
+                if (!activeDomainData) return null;
+                const domainProg = getDomainProgress(activeDomainData);
+
+                return (
+                  <div className="roadmap-category-animate bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    {/* Domain Drilldown Header */}
+                    <div className="bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+                      <button
+                        onClick={() => setActiveDomainId(null)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4 rotate-180" /> Back to Domains
+                      </button>
+                      <div className={`px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold ${activeCategoryColors.text} flex items-center gap-1.5`}>
+                        <Layers className="w-3.5 h-3.5" />
+                        {categoryName}
+                      </div>
+                    </div>
+
+                    <div className="p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-200 bg-slate-50/50">
+                      <div className="flex items-center gap-4">
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${activeCategoryColors.bg} border ${activeCategoryColors.border}`}>
+                          <svg className={`w-6 h-6 ${activeCategoryColors.icon}`} fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>
+                        </div>
+                        <div>
+                          <h2 className="text-xl md:text-2xl font-bold text-slate-900">{activeDomainData.displayName}</h2>
+                          <p className="text-sm text-slate-500 mt-0.5 flex items-center gap-2">
+                            <span>{groupTopicsByModule(activeDomainData.topics).length} Modules</span>
+                            <span className="text-slate-300">•</span>
+                            <span>{domainProg.done} of {domainProg.total} lessons completed</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="text-right hidden md:block">
+                          <p className="text-sm font-bold text-slate-900">{domainProg.percent}%</p>
+                          <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Progress</p>
+                        </div>
+                        <div className="relative w-12 h-12 flex-shrink-0">
+                          <svg className="w-12 h-12 -rotate-90" viewBox="0 0 40 40">
+                            <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="4" />
+                            <circle
+                              cx="20" cy="20" r="16" fill="none"
+                              className={domainProg.percent === 100 ? 'stroke-emerald-500' : activeCategoryColors.stroke}
+                              strokeWidth="4" strokeLinecap="round"
+                              strokeDasharray={2 * Math.PI * 16}
+                              strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
+                              style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                            />
+                          </svg>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Modules Content - Clean UI */}
+                    <div className="p-6 md:p-8 lg:p-10 pt-4 bg-white">
+                      {groupTopicsByModule(activeDomainData.topics).map((module, mIdx) => (
+                        <div key={module.id} className="mb-10 last:mb-0">
+
+                          {/* Modern Module Header */}
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
+                            <div className="flex items-center gap-3">
+                              <span className="flex items-center justify-center w-7 h-7 rounded border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold">
+                                {mIdx + 1}
+                              </span>
+                              <h4 className="text-xs uppercase tracking-widest font-bold text-slate-500">
+                                Module {mIdx + 1}
+                              </h4>
+                            </div>
+                            <div className="flex-1 h-px bg-slate-100 hidden sm:block" />
+                            <h3 className="text-lg md:text-xl font-bold text-slate-800">{module.title}</h3>
+                          </div>
+
+                          {/* Topics Timeline */}
+                          <div className="relative border-l-2 border-slate-100 ml-3.5 md:ml-4 space-y-6">
+                            {module.topics.map((topic, tIdx) => {
+                              const isActive = activeTopic === topic.id;
+                              const topicProg = getTopicProgress(topic);
+                              const isCompleted = topicProg.percent === 100;
+
+                              return (
+                                <div key={topic.id} className="relative pl-8 md:pl-10">
+                                  {/* Timeline Node */}
+                                  <div
+                                    className={`absolute left-0 top-5 -translate-x-[50%] w-7 h-7 rounded-full border-[3px] flex items-center justify-center transition-colors
+                                      ${isCompleted
+                                        ? 'bg-emerald-50 border-emerald-500 text-emerald-600'
+                                        : isActive
+                                          ? `${activeCategoryColors.bg} ${activeCategoryColors.borderHeavy} ${activeCategoryColors.text}`
+                                          : 'bg-white border-slate-200 text-slate-400'
+                                      }
+                                    `}
+                                  >
+                                    {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : <span className="text-[11px] font-bold">{tIdx + 1}</span>}
+                                  </div>
+
+                                  {/* Topic Interactive Card */}
+                                  <div
+                                    onClick={() => handleTopicClick(topic.id)}
+                                    className={`
+                                      group border rounded-xl cursor-pointer transition-all duration-200 relative overflow-hidden
+                                      ${isActive
+                                        ? `bg-white border-slate-300 shadow-md ring-1 ring-slate-100`
+                                        : isCompleted
+                                          ? 'bg-emerald-50/30 border-emerald-100 hover:bg-emerald-50/60 hover:border-emerald-200'
+                                          : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
+                                      }
+                                    `}
+                                  >
+                                    {/* Topic Header Info */}
+                                    <div className={`p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 transition-all`}>
                                       <div className="flex-1">
-                                        <h5 className="font-medium text-gray-900">{topic.name}</h5>
-                                        <p className="text-xs text-gray-500 line-clamp-1">{topic.description}</p>
+                                        <div className="flex items-center gap-2.5 mb-1.5">
+                                          <h5 className={`text-[15px] md:text-base font-semibold transition-colors ${isActive ? 'text-slate-900' : isCompleted ? 'text-emerald-900' : 'text-slate-800 group-hover:text-slate-900'}`}>
+                                            {topic.name}
+                                          </h5>
+                                          {isCompleted && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-100 text-emerald-700">Done</span>}
+                                        </div>
+                                        <p className="text-sm text-slate-500 leading-relaxed">{topic.description}</p>
                                       </div>
-                                      <div className="text-xs font-medium text-slate-400">
-                                        {topic.estimatedHours}h
+
+                                      {/* Stats pills */}
+                                      <div className="flex flex-row md:flex-col items-center md:items-end gap-2.5 shrink-0">
+                                        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-200">
+                                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                          {topic.estimatedHours}h est.
+                                        </div>
+                                        {topicProg.total > 0 && !isCompleted && (
+                                          <div className={`text-xs font-semibold ${isActive ? 'text-slate-700' : 'text-slate-400'}`}>
+                                            {topicProg.done} / {topicProg.total} Lessons
+                                          </div>
+                                        )}
                                       </div>
                                     </div>
 
-                                    {/* Expanded Units List */}
-                                    {isActive && (
-                                      <div className="px-4 pb-4 pl-[4.5rem] space-y-2 animate-fadeIn">
-                                        {topic.units?.map((unit, i) => {
-                                          const unitId = getUnitId(topic.id, i);
-                                          const isCompleted = completedUnits.has(unitId);
-                                          const isLocked = isUnitLocked(unitId);
-                                          const isNext = !isCompleted && !isLocked;
-                                          
-                                          return (
-                                            <div 
-                                              key={i}
-                                              onClick={(e) => handleUnitClick(unit, topic, domain.id, i, e)}
-                                              className={`
-                                                group flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all
-                                                ${selectedUnit?.title === unit.title 
-                                                  ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' 
-                                                  : isLocked 
-                                                      ? 'border-slate-100 bg-slate-50 opacity-70'
-                                                      : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
-                                                }
-                                              `}
-                                            >
-                                              <div className="flex items-center gap-3">
-                                                {/* Status Icon */}
-                                                <div className={`
-                                                  w-5 h-5 rounded-full flex items-center justify-center transition-colors
-                                                  ${isCompleted ? 'bg-green-100 text-green-600' : 
-                                                    isLocked ? 'bg-slate-200 text-slate-400' : 
-                                                    'bg-blue-100 text-blue-600'}
-                                                `}>
-                                                  {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : 
-                                                   isLocked ? <Lock className="w-3.5 h-3.5" /> :
-                                                   <Play className="w-3.5 h-3.5 fill-current" />}
-                                                </div>
-
-                                                <span className={`text-sm ${isCompleted ? 'text-gray-500 line-through' : isLocked ? 'text-slate-400' : 'text-gray-700 font-medium'}`}>
-                                                  {unit.title}
-                                                </span>
-                                              </div>
-                                              
-                                              {!isLocked && <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-500" />}
-                                            </div>
-                                          )
-                                        })}
+                                    {/* Floating Progress Bar on Closed Tag */}
+                                    {!isActive && topicProg.percent > 0 && topicProg.percent < 100 && (
+                                      <div className="px-5 pb-5">
+                                        <div className="flex items-center gap-3 bg-slate-50 p-1.5 rounded-lg border border-slate-100">
+                                          <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                            <div className={`h-full ${activeCategoryColors.progressFill} rounded-full transition-all duration-700`} style={{ width: `${topicProg.percent}%` }} />
+                                          </div>
+                                          <span className={`text-xs font-bold ${activeCategoryColors.text} pr-2`}>{topicProg.percent}%</span>
+                                        </div>
                                       </div>
                                     )}
+
+                                    {/* ══ EXPANDED UNITS ══ */}
+                                    <div
+                                      className={`grid transition-all duration-300 ease-in-out
+                                      ${isActive ? `grid-rows-[1fr] opacity-100 border-t border-slate-200 bg-slate-50/50` : 'grid-rows-[0fr] opacity-0'}`}
+                                    >
+                                      <div className="overflow-hidden">
+                                        <div className="p-4 md:p-5 space-y-2">
+
+                                          {/* Sub-header inside expanded */}
+                                          <div className={`flex items-center gap-1.5 text-xs font-bold text-slate-600 uppercase tracking-widest mb-3 pl-1`}>
+                                            <BookOpen className={`w-3.5 h-3.5 text-slate-400`} /> Lessons
+                                          </div>
+
+                                          {topic.units?.map((unit, i) => {
+                                            const unitId = getUnitId(topic.id, i);
+                                            const isComplete = completedUnits.has(unitId);
+                                            const isLocked = isUnitLocked(unitId);
+                                            const isSelected = selectedUnit?.title === unit.title;
+
+                                            return (
+                                              <div
+                                                key={i}
+                                                // Prevent topic click from triggering when clicking inside
+                                                onClick={(e) => { e.stopPropagation(); handleUnitClick(unit, topic, activeDomainData.id, i, e); }}
+                                                className={`
+                                                  group/unit relative flex items-center p-2.5 sm:px-3 text-sm rounded-lg cursor-pointer transition-colors border
+                                                  ${isSelected
+                                                    ? `${activeCategoryColors.bg} ${activeCategoryColors.borderActive} ${activeCategoryColors.textDark} shadow-sm ring-1 ${activeCategoryColors.ring}`
+                                                    : isLocked
+                                                      ? 'bg-transparent border-transparent hover:bg-slate-100/50 text-slate-400'
+                                                      : isComplete
+                                                        ? 'bg-white hover:bg-emerald-50 text-slate-700 border-slate-200 shadow-sm hover:border-emerald-200'
+                                                        : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-sm hover:border-slate-300'
+                                                  }
+                                                `}
+                                              >
+                                                {/* Left Indicator for active lesson */}
+                                                {isSelected && <div className={`absolute left-[-1px] top-1/2 -translate-y-1/2 w-1 h-6 ${activeCategoryColors.progressFill} rounded-r-md`} />}
+
+                                                {/* Icon Block */}
+                                                <div className={`
+                                                  flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center mr-3 transition-colors
+                                                  ${isSelected ? `${activeCategoryColors.textMedium} bg-white shadow-sm border ${activeCategoryColors.border}` :
+                                                    isComplete ? 'text-emerald-500 bg-emerald-50' :
+                                                      isLocked ? 'text-slate-300' :
+                                                        `${activeCategoryColors.textMedium} ${activeCategoryColors.bgSoft} ${activeCategoryColors.hoverTextUnit} ${activeCategoryColors.hoverBgUnit}`}
+                                                `}>
+                                                  {isComplete ? <CheckCircle className="w-4 h-4" /> :
+                                                    isLocked ? <Lock className="w-3.5 h-3.5" /> :
+                                                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />}
+                                                </div>
+
+                                                {/* Title */}
+                                                <div className="flex-1 min-w-0 pr-3">
+                                                  <h6 className={`truncate transition-colors text-[13px] font-medium
+                                                    ${isSelected ? `${activeCategoryColors.textDark} font-semibold` :
+                                                      isLocked ? 'text-slate-400' :
+                                                        isComplete ? 'line-through decoration-slate-300 text-slate-500' :
+                                                          `text-slate-700 ${activeCategoryColors.hoverTextUnit}`}
+                                                  `}>
+                                                    {unit.title}
+                                                  </h6>
+                                                </div>
+
+                                                {/* Go Arrow */}
+                                                <div className="flex-shrink-0 pl-2">
+                                                  {!isLocked && (
+                                                    <div className={`
+                                                      w-7 h-7 rounded-md flex items-center justify-center transition-all duration-300 border
+                                                      ${isSelected ? `${activeCategoryColors.accent} text-white translate-x-1 ${activeCategoryColors.borderHeavy} shadow-sm` : `bg-white text-slate-300 ${activeCategoryColors.hoverTextUnit} group-hover/unit:translate-x-1 ${activeCategoryColors.hoverBorderUnit} group-hover/unit:shadow-sm border-slate-200`}
+                                                    `}>
+                                                      <ChevronRight className="w-4 h-4" />
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    </div>
                                   </div>
-                                );
-                              })}
-                            </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+                  </div>
+                );
+              })()
+            )}
           </div>
         </div>
       </div>
 
-      {/* SIDEBAR DRAWER (Draggable) */}
-      <div 
+      {/* ═══════════════ SIDEBAR DRAWER ═══════════════ */}
+      <div
         ref={sidebarRef}
         style={{ width: isSidebarOpen ? sidebarWidth : 0 }}
         className={`
@@ -459,7 +912,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         `}
       >
         {/* Resize Handle */}
-        <div 
+        <div
           onMouseDown={handleMouseDown}
           onDoubleClick={handleDoubleClick}
           className={`
@@ -469,11 +922,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           `}
           title="Drag to resize • Double-click to reset"
         >
-            <div className={`flex flex-col gap-1 items-center transition-all duration-200 ${isResizing ? 'opacity-100 scale-110' : 'opacity-60 group-hover:opacity-100'}`}>
-                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-                <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            </div>
+          <div className={`flex flex-col gap-1 items-center transition-all duration-200 ${isResizing ? 'opacity-100 scale-110' : 'opacity-60 group-hover:opacity-100'}`}>
+            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
+          </div>
         </div>
 
         {/* Width indicator during resize */}
@@ -484,138 +937,235 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         )}
 
         {/* Scrollable Content */}
-        <div className="h-full overflow-y-auto pl-3">
+        <div className="h-full overflow-y-auto relative">
+
+          {/* Floating Sticky Close Button */}
+          <div className="sticky top-0 right-0 z-50 flex justify-end p-4 pointer-events-none">
+            <button
+              onClick={() => setIsSidebarOpen(false)}
+              className="w-9 h-9 flex items-center justify-center bg-white/90 hover:bg-slate-100 border border-slate-200 shadow-sm square-full text-slate-500 hover:text-slate-800 transition-all pointer-events-auto backdrop-blur-md"
+              title="Close (ESC)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
           {selectedUnit ? (
-            <div className="p-6">
-              {/* Sidebar Header */}
-              <div className="flex items-start justify-between mb-6 sticky top-0 bg-white/95 backdrop-blur-sm pt-0 pb-4 -mx-6 px-6 border-b border-slate-100 z-10">
-                <div className="flex-1 min-w-0 pr-4">
-                  <div className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">
+            <div className="flex flex-col h-full -mt-14">
+              {/* Sidebar Header (Normal scroll) */}
+              <div className="px-5 md:px-6 pt-4 pb-4 border-b border-slate-100">
+                <div className="flex flex-col gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] w-max font-bold text-indigo-600 uppercase tracking-widest bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-100/50">
+                    <BookOpen className="w-3.5 h-3.5" />
                     {selectedUnit.parentTopic}
                   </div>
-                  <h2 className="text-xl font-bold text-gray-900 leading-tight">
+                  <h2 className="text-xl md:text-2xl font-bold text-slate-800 leading-snug pr-8">
                     {selectedUnit.title}
                   </h2>
                 </div>
-                <button onClick={() => setIsSidebarOpen(false)} className="group p-2 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 transition-colors" title="Close (ESC)">
-                  <X className="w-5 h-5" />
-                </button>
               </div>
 
-            {/* Loading State */}
-            {loadingContent ? (
-              <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                <p className="text-sm font-medium">Generating learning guide...</p>
-              </div>
-            ) : (
-              <div className="space-y-8 animate-fadeIn pb-20">
-                
-                {/* Status Banner */}
-                {selectedUnit.isLocked && !completedUnits.has(selectedUnit.id) && (
-                   <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-3 text-amber-800 text-sm">
-                       <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                       <p>This unit is currently locked. Please complete the previous units to unlock this content.</p>
-                   </div>
-                )}
-
-                {/* Description */}
-                {getUnitData(selectedUnit).description ? (
-                  <>
-                    <div>
-                      <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                        <FileText className="w-4 h-4 text-blue-500" /> Overview
-                      </h3>
-                      <p className="text-gray-600 text-sm leading-relaxed">
-                        {getUnitData(selectedUnit).description}
-                      </p>
+              {/* Sidebar Body */}
+              <div className="p-5 md:p-6 pt-5 pb-28">
+                {/* Loading State */}
+                {loadingContent ? (
+                  <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-4">
+                    <div className="relative">
+                      <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-inner">
+                        <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+                      </div>
                     </div>
-
-                    {/* Key Takeaways */}
-                    {getUnitData(selectedUnit).keyTakeaways && (
-                      <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                        <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                          <Lightbulb className="w-4 h-4 text-amber-500" /> Key Takeaways
-                        </h3>
-                        <ul className="space-y-2">
-                          {getUnitData(selectedUnit).keyTakeaways.map((point, idx) => (
-                            <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
-                              <span className="mt-1.5 w-1 h-1 rounded-full bg-slate-400 flex-shrink-0" />
-                              {point}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Code Snippet */}
-                    {getUnitData(selectedUnit).exampleCode && (
-                      <div>
-                        <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 mb-3">
-                          <Code className="w-4 h-4 text-purple-500" /> Example
-                        </h3>
-                        <div className="bg-slate-900 rounded-lg p-4 overflow-x-auto">
-                          <pre className="text-xs text-slate-50 font-mono">
-                            {getUnitData(selectedUnit).exampleCode}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </>
+                    <p className="text-sm font-medium text-slate-500">Extracting lesson contents...</p>
+                  </div>
                 ) : (
-                  <div className="text-center py-10 text-slate-500">
-                    <p>No content available for this unit.</p>
+                  <div className="space-y-8 roadmap-units-animate">
+
+                    {/* Status Banner */}
+                    {selectedUnit.isLocked && !completedUnits.has(selectedUnit.id) && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start gap-4 text-slate-700 text-sm shadow-sm">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center flex-shrink-0">
+                          <Lock className="w-4 h-4 text-slate-400" />
+                        </div>
+                        <p className="pt-2 font-medium">Please complete the preceding units to unlock this content.</p>
+                      </div>
+                    )}
+
+                    {/* Description */}
+                    {getUnitData(selectedUnit).description ? (
+                      <>
+                        <div className="prose prose-slate prose-sm md:prose-base max-w-none">
+                          <p className="text-slate-600 leading-relaxed">
+                            {getUnitData(selectedUnit).description}
+                          </p>
+                        </div>
+
+                        {/* Key Takeaways */}
+                        {getUnitData(selectedUnit).keyTakeaways && (
+                          <div className="bg-emerald-50/50 p-5 md:p-6 rounded-2xl border border-emerald-100/50 relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/30 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+                            <h3 className="relative flex items-center gap-2 text-xs font-bold text-emerald-800 uppercase tracking-widest mb-4">
+                              <Lightbulb className="w-4 h-4 text-emerald-600" /> Key Takeaways
+                            </h3>
+                            <ul className="relative space-y-3">
+                              {getUnitData(selectedUnit).keyTakeaways.map((point, idx) => (
+                                <li key={idx} className="flex items-start gap-3 text-[15px] text-emerald-900/80">
+                                  <span className="mt-2 w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0 shadow-sm" />
+                                  <span className="leading-relaxed">{point}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {/* Code Snippet */}
+                        {getUnitData(selectedUnit).exampleCode && (
+                          <div className="mt-8">
+                            <h3 className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-widest mb-3">
+                              <Code className="w-4 h-4 text-indigo-500" /> Code Example
+                            </h3>
+                            <div className="bg-[#0f111a] rounded-2xl p-5 overflow-x-auto border border-slate-800 shadow-xl shadow-slate-900/5">
+                              <pre className="text-[13px] text-slate-300 font-mono leading-loose">
+                                <code>{getUnitData(selectedUnit).exampleCode}</code>
+                              </pre>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-center py-16">
+                        <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-4">
+                          <FileText className="w-6 h-6 text-slate-300" />
+                        </div>
+                        <p className="text-[15px] font-medium text-slate-600">No detailed content available for this unit yet.</p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-            
-            {/* ACTION FOOTER */}
-            {!loadingContent && getUnitData(selectedUnit).description && (
-                <div className="absolute bottom-0 left-0 w-full p-4 bg-white border-t border-slate-100 z-20 pl-7">
-                    {completedUnits.has(selectedUnit.id) ? (
-                        <button 
-                            onClick={handleToggleComplete}
-                            disabled={isUpdating}
-                            className="w-full py-3 bg-green-50 hover:bg-green-100 text-green-700 font-semibold rounded-xl transition-all border border-green-200 flex items-center justify-center gap-2"
-                        >
-                            {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                            Completed
-                        </button>
-                    ) : (
-                        <button 
-                            onClick={handleToggleComplete}
-                            disabled={isUpdating || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
-                            className={`w-full py-3 font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2
-                                ${selectedUnit.isLocked 
-                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
-                                    : 'bg-blue-600 hover:bg-blue-700 hover:shadow text-white'
-                                }
-                            `}
-                        >
-                            {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : 
-                             selectedUnit.isLocked ? <Lock className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-                            {selectedUnit.isLocked ? "Locked" : "Mark as Complete"}
-                        </button>
-                    )}
-                </div>
-            )}
 
+              {/* ACTION FOOTER — sticky at bottom */}
+              {!loadingContent && getUnitData(selectedUnit).description && (
+                <div className="sticky bottom-0 left-0 w-full p-4 md:p-5 bg-white/90 backdrop-blur-md border-t border-slate-200 z-20 pl-7 mt-auto flex-shrink-0 shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.05)]">
+                  {completedUnits.has(selectedUnit.id) ? (
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <button
+                        onClick={handleToggleComplete}
+                        disabled={isUpdating}
+                        className="flex-1 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-xl transition-all border border-emerald-200 shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                        Completed ✓
+                      </button>
+                      {/* Go to Next Unit */}
+                      {allUnitsLinear.findIndex(u => u.id === selectedUnit.id) < allUnitsLinear.length - 1 && (
+                        <button
+                          onClick={handleGoToNextUnit}
+                          className="flex-1 py-3 text-[15px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-200 rounded-xl transition-all flex items-center justify-center gap-2"
+                        >
+                          Next Unit <ArrowRight className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={handleToggleComplete}
+                      disabled={isUpdating || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
+                      className={`w-full py-3.5 font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm
+                        ${selectedUnit.isLocked
+                          ? 'bg-slate-50 text-slate-400 cursor-not-allowed border border-slate-200'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200 hover:shadow-md'
+                        }
+                      `}
+                    >
+                      {isUpdating ? <Loader2 className="w-5 h-5 animate-spin" /> :
+                        selectedUnit.isLocked ? <Lock className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
+                      {selectedUnit.isLocked ? "Unit Locked" : "Mark as Complete"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
-            <div className="h-full flex items-center justify-center text-slate-400">
-              Select a unit to view details
+            <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-3 px-6">
+              <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center">
+                <BookOpen className="w-6 h-6 text-slate-300" />
+              </div>
+              <p className="text-sm text-center">Select a lesson to view its content</p>
             </div>
           )}
         </div>
       </div>
 
-      <style jsx>{`
+      {/* ═══════════════ RESET CONFIRMATION DIALOG ═══════════════ */}
+      {showResetConfirm && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowResetConfirm(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 animate-fadeIn">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-600" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900">Reset Progress?</h3>
+                <p className="text-sm text-gray-500">This action cannot be undone.</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600 mb-6">
+              All your completed units and progress will be permanently removed. You'll start from the beginning.
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowResetConfirm(false)}
+                className="flex-1 py-2.5 text-sm font-medium text-gray-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleResetConfirm}
+                className="flex-1 py-2.5 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors shadow-sm"
+              >
+                Yes, Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <style>{`
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(5px); }
           to { opacity: 1; transform: translateY(0); }
         }
+        @keyframes slideDown {
+          from { opacity: 0; max-height: 0; }
+          to { opacity: 1; max-height: 2000px; }
+        }
         .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
+        .roadmap-units-animate { animation: fadeIn 0.25s ease-out; }
+        .roadmap-category-animate { animation: fadeIn 0.4s ease-out both; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Hidden by default, visible on hover for main roadmap area */
+        .roadmap-scroll-area {
+          scrollbar-width: thin;
+          scrollbar-color: transparent transparent;
+          transition: scrollbar-color 0.3s ease;
+        }
+        .roadmap-scroll-area::-webkit-scrollbar {
+          width: 6px;
+          background-color: transparent;
+        }
+        .roadmap-scroll-area::-webkit-scrollbar-thumb {
+          background-color: transparent;
+          border-radius: 10px;
+        }
+        .roadmap-scroll-area:hover {
+          scrollbar-color: #cbd5e1 transparent;
+        }
+        .roadmap-scroll-area:hover::-webkit-scrollbar-thumb {
+          background-color: #cbd5e1;
+        }
       `}</style>
     </div>
   );

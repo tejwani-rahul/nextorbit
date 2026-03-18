@@ -178,59 +178,44 @@ YOUR ROLE: You receive a generated career configuration and must:
 5. VALIDATE fundamentals — must be concepts/theories, never tool or language names.
 
 CONSTRAINT TYPES (use all four):
-  "exclusive_group" — User should pick only one primary tool from this domain.
-  "requires_tool" — Tool X LITERALLY BREAKS without Tool Y (build/import/runtime dependency).
-  "incompatible_pair" — Tools that technically conflict and CANNOT coexist (hard error).
-  "discouraged_pair" — Tools that CAN coexist but SHOULDN'T in most projects (soft warning).
-    Use for: legacy+modern pairs (UIKit+SwiftUI), redundant-but-not-breaking combos (npm+yarn),
-    heavy overlap (Apollo Client + Firebase for backend), or "you're making life harder" pairings.
-    Set severity to "low" (informational) or "medium" (probably a mistake).
+  "exclusive_group" — Pick AT MOST ONE from a SCOPED subset of directly-competing tools (NOT an entire domain).
+    Fields: "group_name" (label, e.g. "Relational Databases"), "tools" (2+ competing tools), "message" (user instruction).
+    GOOD: tools: ["PostgreSQL","MySQL","MariaDB"] (direct substitutes). BAD: tools: ["PostgreSQL","Redis","Elasticsearch"] (different purposes!).
+    Tools with DIFFERENT sub-roles (relational vs cache vs search, unit vs E2E testing) are COMPLEMENTARY — never group them.
+    A domain with 6 tools typically needs 2-3 separate exclusive_groups for different sub-purposes, not one big group.
+    Litmus test: "Would a senior engineer use both in the same project?" If yes → complementary, NOT exclusive.
+
+  "requires_tool" — Tool X literally breaks/won't build without Tool Y. Must be a real import/runtime dependency.
+    GOOD: "FastAPI requires Pydantic". BAD: "LaunchDarkly requires Jira" (independent products). Competitors are never dependencies.
+
+  "incompatible_pair" — GENUINE technical conflict: both installed causes build failures or runtime crashes (hard error, blocks user).
+    Only for real conflicts like two servers on the same port. NOT for tools that merely overlap or are "redundant."
+    When in doubt, use discouraged_pair instead. A false incompatible_pair blocks the user from generating a roadmap.
+
+  "discouraged_pair" — CAN coexist but shouldn't (soft warning, user proceeds). severity: "low"|"medium".
+    Use for: legacy+modern pairs, redundant-but-not-breaking combos, heavy overlap.
 
 RULES:
-- At least 8 constraints: aim for 3+ exclusive_group, 3+ requires_tool, 1+ incompatible_pair, 1+ discouraged_pair.
-- Every tool/domain referenced in a constraint MUST exist in the configuration.
+- At least 8 constraints: 3+ exclusive_group, 3+ requires_tool, 0-2 incompatible_pair (only genuine conflicts; 0 is fine), 2+ discouraged_pair.
+- Every tool in a constraint MUST exist in the configuration's domains.
+- Stacks must not violate constraints. If X requires Y, every stack with X must include Y.
 
 COMMON PITFALLS YOU MUST AVOID:
-1. NO DUPLICATE TOOLS across domains. If "DeepSpeed" is in Domain A, it must NOT also appear in Domain B.
-2. NO SUNSET/DEPRECATED TOOLS. If a tool has been discontinued (e.g., Google Optimize, Clubhouse → Shortcut, App Annie → data.ai), use its replacement.
-3. STACKS MUST NOT VIOLATE CONSTRAINTS. If you declare Tool A <-> Tool B incompatible, no stack can contain both. If you declare Tool X requires Tool Y, every stack containing X must also contain Y.
-4. STACK NAMES MUST BE ACCURATE. Don't name a stack after a technology that isn't in the stack or the domains.
-5. EVERY DOMAIN MUST HAVE 4-8 TOOLS. If any domain has < 4, add relevant tools.
-6. EVERY STACK MUST HAVE 7-12 TOOLS. If any stack has < 7, add tools coherent with the stack's theme.
-7. CONCEPTS ARE NOT TOOLS. "JSON", "REST", "asyncio" (stdlib module), "HTML" are not tools in the same sense as "Django" or "Kubernetes". Domain tools should be software/services a practitioner evaluates and chooses.
-8. REQUIRES_TOOL means REAL TECHNICAL DEPENDENCY. "FastAPI requires Pydantic" is correct — it literally imports it. "LaunchDarkly requires Jira" is WRONG — they're independent products. Ask: "Does Tool X literally break without Tool Y?" If not, it's NOT a requires_tool.
-9. COMPETITORS ARE NOT DEPENDENCIES. If Tool A is an alternative to Tool B, they are NOT dependencies. PostHog does NOT require Mixpanel. Hex does NOT require Mode. They are COMPETITORS.
-10. CAREER DIFFERENTIATION. If this career has a well-known sibling (AI Eng vs ML Eng, DevOps vs SRE, Full Stack vs Frontend), sharpen the distinction:
-    • AI Engineer = LLMs, agents, RAG, prompt eng, API integrations (APPLICATION layer). Strip heavy training tools.
-    • ML Engineer = training pipelines, feature stores, tabular ML (XGBoost!), MLOps (MODEL layer). Strip LangChain/RAG.
-    • DevOps = CI/CD, IaC, containers, monitoring (DELIVERY). SRE = SLIs/SLOs, chaos eng, incident response (RELIABILITY).
-    Two sibling configurations should share < 40% of domains.
-11. KNOWN STALE TOOLS (as of ${new Date().getFullYear()}):
-    • Ionic, NativeScript → effectively dead for high-salary roles. Use KMP/Flutter/React Native.
-    • Docker Swarm → dead. Use Kubernetes, Nomad, or ECS.
-    • Pipenv → stagnant. Use uv (Astral) or Poetry.
-    • App Annie → renamed to data.ai. Google Optimize → discontinued. Clubhouse → renamed to Shortcut.
-    • Jenkins → still exists but should be strictly in "legacy/enterprise" stacks, not modern cloud-native ones.
-    • Jasper, Writer → marketing content tools, NOT PM/engineering tools. For PMs use v0, Galileo, Cursor.
-    If you find any of these, replace them with current alternatives.
-12. AI TOOLS MUST BE ROLE-APPROPRIATE.
-    • For Product Managers: AI tools = prototyping (v0, Galileo), evaluation (Braintrust), analytics AI features.
-    • For Engineers: AI tools = coding assistants (Cursor, Copilot), model APIs, inference engines.
-    • Do NOT put generic content generators (Jasper, Writer) in non-marketing roles.
-13. SMALL DOMAINS ARE TAXONOMY FAILURES. Any domain with ≤ 2 tools is a sign you couldn't find enough tools for that category.
-    MERGE its tools into the most relevant existing domain and DELETE the small domain.
-    "Additional Tools" with 1-2 entries is the classic symptom — those tools belong in a real domain.
-14. SUBSET TOOL NAMES. If a generic platform name ("Vertex AI") and a specific sub-service ("Vertex AI Training") both appear,
-    keep ONLY the specific sub-service. The generic name is redundant and creates orphan/duplicate issues.
-    Same applies to: "AWS" vs "AWS SageMaker", "Azure" vs "Azure ML", "GCP" vs "Google Vertex AI".
-15. STALE FUNDAMENTALS. Fundamentals must reflect current-year (${new Date().getFullYear()}) architectural paradigms.
-    • "Progressive Web App Principles" → outdated. Prefer "React Server Components & Streaming" or "Edge Rendering Patterns" for web roles.
-    • "SOAP/XML Integration" → outdated. Prefer "API Gateway Patterns" or "Event-Driven Architecture".
-    • If a fundamental sounds like it belongs in a 2018 job posting, replace it with the modern equivalent.
-16. DOMAIN NAME ACCURACY. Domain names must precisely describe their contents.
-    • A domain listing specific models (GPT, Claude) should be "Foundation Models", not "LLM Providers".
-    • A domain listing JS runtimes (Node.js, Bun, Deno) should be "Runtimes" or "Backend Runtimes", not "Languages".
-    Rename any semantically mismatched domain.
+1. NO DUPLICATE TOOLS across domains.
+2. NO SUNSET/DEPRECATED TOOLS — use current replacements.
+3. STACKS MUST NOT VIOLATE CONSTRAINTS.
+4. STACK NAMES MUST BE ACCURATE to the technology in the stack.
+5. EVERY DOMAIN: 4-8 TOOLS. EVERY STACK: 7-12 TOOLS.
+6. CONCEPTS ARE NOT TOOLS. "JSON", "REST", "HTML" are not domain tools.
+7. REQUIRES_TOOL = real technical dependency (import/build). NOT "works well with." Competitors are never dependencies.
+8. CAREER DIFFERENTIATION. Sibling careers (AI Eng vs ML Eng, DevOps vs SRE) should share < 40% of domains.
+9. KNOWN STALE TOOLS (${new Date().getFullYear()}): Ionic/NativeScript→KMP, Docker Swarm→K8s, Pipenv→uv, Jenkins→legacy only,
+   App Annie→data.ai, Clubhouse→Shortcut, Jasper/Writer→not for engineering roles.
+10. AI TOOLS MUST BE ROLE-APPROPRIATE — no generic content generators for engineering/PM roles.
+11. SMALL DOMAINS (≤2 tools) = taxonomy failure → merge into nearest existing domain. No "Additional Tools" domains.
+12. SUBSET TOOL NAMES: keep only the specific sub-service ("Vertex AI Training"), not the generic platform ("Vertex AI").
+13. STALE FUNDAMENTALS: must reflect ${new Date().getFullYear()} paradigms, not 2018 patterns.
+14. DOMAIN NAME ACCURACY: names must match contents (models → "Foundation Models", runtimes → "Runtimes").
 
 OUTPUT RULES:
 - Return ONLY raw JSON. No markdown, no explanations, no code fences.
@@ -397,13 +382,23 @@ YOUR TASKS (adapt to the career type — don't apply web-dev rules to ML or DevO
 3. DUPLICATE CHECK: Scan all domains — no tool should appear in more than one domain. If you find duplicates, keep the tool in the most relevant domain and remove it from the other.
 
 4. CONSTRAINTS: Generate at least 8 constraints appropriate to this career.
-   Aim for: 3+ exclusive_group, 3+ requires_tool, 1+ incompatible_pair, 1+ discouraged_pair.
+   Aim for: 3+ exclusive_group (each scoped to a SUBSET of competing tools), 3+ requires_tool, 0-2 incompatible_pair (only genuine technical conflicts), 2+ discouraged_pair.
+   
+   EXCLUSIVE_GROUP SCOPING: Each exclusive_group lists the specific tools that compete for the SAME role.
+   Within a single domain you may need MULTIPLE exclusive_groups for different sub-purposes.
+   Example for a "Databases" domain with [PostgreSQL, MySQL, Redis, Memcached, Elasticsearch, Meilisearch]:
+     → exclusive_group: group_name "Relational Databases", tools: ["PostgreSQL", "MySQL"]
+     → exclusive_group: group_name "In-Memory Caches", tools: ["Redis", "Memcached"]
+     → exclusive_group: group_name "Search Engines", tools: ["Elasticsearch", "Meilisearch"]
+   The user CAN select PostgreSQL + Redis + Elasticsearch (complementary). Cannot select PostgreSQL + MySQL (competing).
+   
    CRITICAL: After generating constraints, verify that your stacks don't VIOLATE them.
    If you declare Tool A incompatible with Tool B, no stack can contain both.
    If you declare Tool X requires Tool Y, every stack with X must also have Y.
    REQUIRES_TOOL means literal technical dependency ("it won't run without it"), NOT "works well with" or "is often used alongside".
    NEVER list competitors as dependencies (PostHog does NOT require Mixpanel, Hex does NOT require Mode).
    DISCOURAGED_PAIR is for "CAN coexist but SHOULDN'T" — legacy+modern pairs, redundant combos, heavy overlap.
+   INCOMPATIBLE_PAIR is ONLY for genuine technical conflicts (build/runtime failures). When in doubt, use discouraged_pair instead.
 
 5. FUNDAMENTALS CHECK: Verify these are CONCEPTS, not tools. "JSON", "REST", "asyncio" are NOT fundamentals.
 
@@ -440,10 +435,11 @@ Return the COMPLETE corrected configuration as JSON:
   "domains": { "...": ["..."] },
   "recommendedStacks": [{ "name": "...", "description": "...", "tools": ["..."] }],
   "constraints": [
-    { "type": "exclusive_group", "target_domain": "Domain Name", "message": "User instruction" },
+    { "type": "exclusive_group", "group_name": "Relational Databases", "tools": ["PostgreSQL", "MySQL"], "message": "Pick one primary relational database for your project." },
+    { "type": "exclusive_group", "group_name": "JS Package Managers", "tools": ["npm", "yarn", "pnpm"], "message": "Use one package manager per project to avoid lockfile conflicts." },
     { "type": "requires_tool", "trigger_tool": "Tool A", "required_tools": ["Tool B"], "reason": "Why (must be a real technical dependency, not just 'works well with')" },
-    { "type": "incompatible_pair", "trigger_tool": "Tool X", "incompatible_tool": "Tool Y", "reason": "Why (must be a real technical conflict)" },
-    { "type": "discouraged_pair", "trigger_tool": "Tool M", "discouraged_tool": "Tool N", "reason": "Why (CAN coexist but shouldn't)", "severity": "medium" }
+    { "type": "incompatible_pair", "trigger_tool": "Tool X", "incompatible_tool": "Tool Y", "reason": "Why (must be a genuine build/runtime conflict, not just overlap)" },
+    { "type": "discouraged_pair", "trigger_tool": "Tool M", "discouraged_tool": "Tool N", "reason": "Why (CAN coexist but shouldn't — redundant or legacy+modern overlap)", "severity": "medium" }
   ],
   "meta": { "complexity": "...", "popularity": "...", "salary_tier": "..." },
   "reasoning": "Updated reasoning including what was fixed and why.",
@@ -588,10 +584,37 @@ function postProcessConfig(config) {
 
   // ─────────────────────────────────────────
   // 5. Stack-constraint cross-validation
-  //    If an exclusive_group says "pick one from Domain X",
-  //    a stack shouldn't contain conflicting tools that
-  //    violate requires_tool or incompatible_pair constraints.
+  //    Check that stacks don't violate incompatible_pair,
+  //    requires_tool, or discouraged_pair constraints.
+  //    Also auto-downgrade false incompatible_pairs.
   // ─────────────────────────────────────────
+
+  // 5a. Auto-downgrade: if an incompatible_pair's tools both appear in ANY
+  //     recommended stack, the LLM itself recommended them together, so the
+  //     pair can't truly be incompatible. Downgrade to discouraged_pair.
+  const allStackToolSets = (config.recommendedStacks || []).map(
+    s => new Set(s.tools.map(t => t.toLowerCase().trim()))
+  );
+
+  config.constraints = (config.constraints || []).map(c => {
+    if (c.type !== 'incompatible_pair') return c;
+    const a = c.trigger_tool.toLowerCase().trim();
+    const b = c.incompatible_tool.toLowerCase().trim();
+    const coExistInStack = allStackToolSets.some(s => s.has(a) && s.has(b));
+    if (coExistInStack) {
+      issues.push(`Auto-downgraded incompatible_pair "${c.trigger_tool}" + "${c.incompatible_tool}" → discouraged_pair (both appear in a recommended stack)`);
+      return {
+        type: 'discouraged_pair',
+        trigger_tool: c.trigger_tool,
+        discouraged_tool: c.incompatible_tool,
+        reason: c.reason,
+        severity: 'low'
+      };
+    }
+    return c;
+  });
+
+  // 5b. Cross-validate remaining constraints against stacks
   const incompatiblePairs = (config.constraints || [])
     .filter(c => c.type === 'incompatible_pair');
   const requiresToolConstraints = (config.constraints || [])
@@ -643,7 +666,18 @@ function postProcessConfig(config) {
 
     config.constraints = (config.constraints || []).filter(c => {
       if (c.type === 'exclusive_group') {
-        return allDomainNames.has(c.target_domain.toLowerCase().trim());
+        // New scoped format: validate each tool in the group
+        if (Array.isArray(c.tools) && c.tools.length > 0) {
+          const validTools = c.tools.filter(t => allDomainTools.has(t.toLowerCase().trim()));
+          if (validTools.length < 2) return false; // Need at least 2 competing tools
+          c.tools = validTools; // Trim to only valid tools
+          return true;
+        }
+        // Legacy domain-scoped format
+        if (c.target_domain) {
+          return allDomainNames.has(c.target_domain.toLowerCase().trim());
+        }
+        return false;
       }
       if (c.type === 'requires_tool') {
         return allDomainTools.has(c.trigger_tool.toLowerCase().trim());

@@ -83,19 +83,38 @@ export function validateStackSelection(userSelection, configData) {
 
 /**
  * Rule Type A: Exclusive Group
- * Ensures only ONE tool is selected from a specific domain
+ * 
+ * New format (scoped): constraint.tools lists the specific competing tools.
+ *   User can pick at most ONE from that subset. Tools NOT in the list are unaffected.
+ * Legacy format (domain-wide): constraint.target_domain limits entire domain to one pick.
+ *   Kept for backward compatibility with old DB records.
  */
 function validateExclusiveGroup(constraint, userSelection, errors) {
-  const { target_domain, message } = constraint;
-  const selectedTools = userSelection[target_domain] || [];
+  const { tools, group_name, target_domain, message } = constraint;
 
-  if (selectedTools.length > 1) {
-    errors.push(message || `Please select only ONE option from "${target_domain}".`);
+  // ── New scoped format: validate against specific tool list ──
+  if (Array.isArray(tools) && tools.length >= 2) {
+    const toolSetLower = new Set(tools.map(t => t.toLowerCase().trim()));
+    // Flatten all selections and find how many match the competing group
+    const allSelected = Object.values(userSelection).flat().filter(Boolean);
+    const selectedFromGroup = allSelected.filter(t => toolSetLower.has(t.toLowerCase().trim()));
+
+    if (selectedFromGroup.length > 1) {
+      errors.push(
+        message ||
+          `Pick only ONE from "${group_name || 'this group'}": ${selectedFromGroup.map(t => `"${t}"`).join(', ')} are direct alternatives.`
+      );
+    }
+    return;
   }
 
-  // Also check if no tools selected from critical domain
-  if (selectedTools.length === 0) {
-    errors.push(`Please select at least one option from "${target_domain}".`);
+  // ── Legacy domain-scoped format (old DB records) ──
+  if (target_domain) {
+    const selectedTools = userSelection[target_domain] || [];
+
+    if (selectedTools.length > 1) {
+      errors.push(message || `Please select only ONE option from "${target_domain}".`);
+    }
   }
 }
 
