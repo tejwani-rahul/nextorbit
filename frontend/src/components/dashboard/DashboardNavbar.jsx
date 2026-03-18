@@ -3,7 +3,6 @@ import {
   Gauge,
   GraduationCap,
   Briefcase,
-  Route,
   Award,
   MessagesSquare,
   Settings,
@@ -22,8 +21,7 @@ const navItems = [
   { label: 'Dashboard', icon: Gauge, to: '/dashboard' },
   { label: 'Skill Learning', icon: GraduationCap, to: '/skills' },
   { label: 'Career Counseling', icon: Briefcase, to: '/career-counseling' },
-  { label: 'Roadmap', icon: Route, to: '/roadmap' },
-  { label: 'Career Roadmaps', icon: Map, to: '/career-roadmaps' },
+  { label: 'Career Roadmaps', icon: Map, to: '/career-roadmap' },
   { label: 'Progress', icon: TrendingUp, to: '/progress' },
   { label: 'Certificates', icon: Award, to: '/certificates' },
   { label: 'Forum', icon: MessagesSquare, to: '/forum' },
@@ -79,7 +77,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
         className={`
           fixed lg:sticky inset-y-0 lg:top-0 left-0 z-40
           bg-white/80 backdrop-blur-lg border-r border-slate-100 h-screen
-          flex flex-col py-10 transition-all duration-300 ease-in-out overflow-y-auto
+          flex flex-col pt-10 pb-2 transition-all duration-300 ease-in-out overflow-y-auto
           ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}
           ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
           w-64
@@ -94,7 +92,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
                 <p className="text-xs uppercase tracking-[0.5em] text-gray-500">NextOrbit</p>
                 <h2 className="text-2xl font-semibold text-gray-900">Studio</h2>
               </div>
-              
+
               {/* Collapse Button - Desktop: Collapse sidebar, Mobile: Close menu */}
               <button
                 onClick={() => {
@@ -109,7 +107,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
               >
                 <X className="w-4 h-4" />
               </button>
-              
+
               {/* Desktop Collapse Button */}
               <button
                 onClick={toggleCollapse}
@@ -128,7 +126,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
               <div className="w-10 h-10 bg-gray-900 rounded-lg flex items-center justify-center relative group-hover:opacity-0 transition-opacity duration-200">
                 <div className="w-5 h-5 border-3 border-white rounded-full border-t-transparent border-r-transparent transform rotate-45"></div>
               </div>
-              
+
               {/* Expand Button - Shows on hover, positioned absolutely over logo */}
               <button
                 onClick={toggleCollapse}
@@ -167,7 +165,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
         </nav>
 
         {/* User Profile - Custom Menu */}
-        <div className={`mt-auto px-6 pt-6 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>
+        <div className={`mt-auto px-6 pt-2 pb-2 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>
           <MyUserMenu isCollapsed={isCollapsed} />
         </div>
       </aside>
