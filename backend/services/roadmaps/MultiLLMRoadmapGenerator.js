@@ -109,7 +109,7 @@ class MultiLLMRoadmapGenerator {
     this.careerName = careerName;
     this.dependencies = dependencies;
     this.fundamentals = fundamentals;
-    this.onProgress = opts.onProgress || (() => {});
+    this.onProgress = opts.onProgress || (() => { });
     this.trendContext = opts.trendContext || null;
     this.archetype = opts.archetype || null;
 
@@ -286,6 +286,20 @@ class MultiLLMRoadmapGenerator {
 
     const prompt = `You are a **Principal Curriculum Director** designing a world-class "${this.careerName}" training program.
 
+You must think from TWO PERSPECTIVES simultaneously:
+
+AS A RECRUITER/HIRING MANAGER for a "${this.careerName}" role:
+- What skills would you screen for on a resume?
+- What topics would you ask about in a phone screen, technical interview, and system design round?
+- What gaps would make you REJECT a candidate?
+
+AS A CANDIDATE preparing to get hired as a "${this.careerName}":
+- What do you need to learn from zero to confidently walk into any interview?
+- What basics, patterns, pitfalls, and advanced topics must you master?
+- What production experience would make you stand out from other candidates?
+
+Your curriculum must leave ZERO gaps from either perspective.
+
 ---
 
 TASK: Design the structural skeleton (module names only, NO content) for each tool in the stack below.
@@ -303,9 +317,9 @@ RULES:
    WRONG: "Node.js (Primary)", "React.js". CORRECT: "Node.js", "React".
 
 2. MODULE DEPTH (by tool importance):
-   - Core technologies (languages, main frameworks): 6-10 modules
-   - Supporting tools (ORMs, state managers, CSS frameworks): 3-5 modules
-   - Utilities (linters, formatters): 2-3 modules
+   - Core technologies (languages, main frameworks): 8-12 modules
+   - Supporting tools (ORMs, state managers, CSS frameworks): 5-8 modules
+   - Utilities (linters, formatters): 3-5 modules
    
 3. MODULE NAMING - be specific and actionable:
    BAD: "Introduction", "Basics", "Advanced Topics"
@@ -318,23 +332,43 @@ RULES:
 
 6. EVERY tool in the USER STACK must appear in your output. Missing tools will cause a system error.
 
+7. COMPLETENESS CHECKLIST — For EVERY tool, your modules MUST collectively cover ALL of these:
+   a) Foundations & mental models (how it works under the hood — recruiters ask "explain how X works")
+   b) Core APIs & daily-use features (the bread and butter a candidate uses every day on the job)
+   c) Common patterns & best practices (what senior devs expect juniors to follow)
+   d) Common pitfalls & anti-patterns (what breaks in production — interviewers love asking these)
+   e) Advanced architecture & system design (how to scale, structure, and optimize with this tool)
+   f) Testing & debugging strategies (how to test, profile, and troubleshoot — required in every job)
+   g) Security & error handling (production-grade hardening — a must for any real role)
+   h) Production deployment & real-world ops (CI/CD, monitoring, logging — what you do day 1 on the job)
+   i) Interview preparation (common coding challenges, trivia, and system design questions for this tool)
+   If a tool is interview-heavy (languages, databases, core frameworks), lean toward 10-12 modules.
+   Do NOT leave ANY gap that a recruiter would notice or a candidate would be caught off-guard by.
+
 ---
 
 OUTPUT FORMAT (strict JSON only — no markdown wrappers):
+IMPORTANT: The content below is just an illustrative example. You MUST generate modules completely specific to EACH tool in the USER STACK!
+
 {
   "plan": [
     {
-      "category": "Frontend",
-      "tool": "React",
+      "category": "<Category Name>",
+      "tool": "<Tool Name>",
       "proposedModules": [
-        "React Mental Model & JSX Compilation",
-        "Component Patterns & Composition",
-        "Hooks Deep Dive & Custom Hooks",
-        "State Management Architecture",
-        "Server Components & Streaming SSR",
-        "Performance Profiling & Optimization",
-        "Testing React Applications",
-        "Production Build & Deployment"
+        "<Highly Specific Module 1 for this tool>",
+        "<Highly Specific Module 2 for this tool>",
+        "<Highly Specific Module 3 for this tool>",
+        "... continue for 8-12 modules if it's a core tech"
+      ]
+    },
+    {
+      "category": "<Another Category>",
+      "tool": "<Another Tool>",
+      "proposedModules": [
+        "<Specific Module 1>",
+        "<Specific Module 2>",
+        "... continue based on depth rules"
       ]
     }
   ]
@@ -342,7 +376,7 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 
     try {
       const response = await callLLMWithFallback(prompt, {
-        systemPrompt: "You are a meticulous Curriculum Architect for a tech learning platform. You hate fluff. You prioritize industry-standard skills over textbook theory. Output strict JSON only.",
+        systemPrompt: `You are a meticulous Curriculum Architect who has spent 15 years both HIRING and BEING HIRED as a ${this.careerName}. You know exactly what recruiters screen for and what candidates struggle with. You hate fluff — every module must earn its place by being something a recruiter would ask about or a candidate would need on the job. Output strict JSON only.`,
         maxTokens: 4000,
         temperature: 0.15,
         groqModel: process.env.GROQ_ARCHITECT_MODEL || "llama-3.3-70b-versatile",
@@ -366,7 +400,7 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
 
       try {
         const retryResponse = await callLLMWithFallback(prompt, {
-          systemPrompt: "You are a meticulous Curriculum Architect for a tech learning platform. You hate fluff. You prioritize industry-standard skills over textbook theory. Output strict JSON only.",
+          systemPrompt: `You are a meticulous Curriculum Architect who has spent 15 years both HIRING and BEING HIRED as a ${this.careerName}. You know exactly what recruiters screen for and what candidates struggle with. You hate fluff — every module must earn its place by being something a recruiter would ask about or a candidate would need on the job. Output strict JSON only.`,
           maxTokens: 4000,
           temperature: 0.15,
           groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -470,7 +504,17 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
     const modulesList = proposedModules.map((m, i) => `${i + 1}. ${m}`).join('\n');
     const currentYear = new Date().getFullYear();
 
-    const prompt = `You are a **Senior ${tool} Engineer & Technical Instructor**.
+    const prompt = `You are a **Senior ${tool} Engineer & Technical Instructor** who has:
+- Conducted 100+ technical interviews hiring for "${this.careerName}" roles
+- Been through the interview process yourself at top companies
+- Shipped ${tool} to production serving millions of users
+
+You must design this curriculum from TWO perspectives:
+
+👔 RECRUITER PERSPECTIVE: "If I'm interviewing a ${this.careerName} candidate about ${tool}, what MUST they know? What questions will I ask? What answers would impress me vs. disappoint me?"
+
+🎯 CANDIDATE PERSPECTIVE: "If I'm preparing for a ${this.careerName} role, what ${tool} knowledge do I need to confidently answer any question? What basics can't I skip? What advanced topics will set me apart? What pitfalls will I encounter in my first month on the job?"
+
 The learner is studying a full stack: [${allTools.join(', ')}].
 You are building the detailed syllabus for **"${tool}"** (Category: ${category}).
 
@@ -495,47 +539,95 @@ ${modulesList}
 
 ---
 
-TASK: For each module above, generate 1 Topic with 5-8 Units following Bloom's Taxonomy:
-1. Concept - "Mental Model: How X works under the hood"
-2. API/Syntax - "Core API: Implementing X"
-3. Pattern - "Pattern: Real-world usage of X"
-4. Pitfall - "Anti-Pattern: Common mistakes with X"
-5. Practice - "Lab: Build a mini-feature using X"
-6. Time Estimate - add estimatedHours per topic (integer hours, realistic for an intermediate learner)
-7. Difficulty Tag - "beginner", "intermediate", or "advanced" based on prerequisite knowledge
-8. Description - one-sentence outcome summary (what the learner CAN DO after this topic)
+TASK: For each module above, generate 2-4 Topics, each containing 5-10 Units. Do NOT compress the curriculum. The goal is COMPLETE mastery that satisfies both recruiters and candidates.
+
+1. UNIT TYPES (Use flexibly — the number AND mix of types should VARY per topic):
+- "concept"         : Theory, APIs, Mental Models, Architecture, Internals
+- "deep-dive"       : Under-the-hood exploration, source code walkthrough, algorithm internals
+- "practice"        : Labs, Exercises, Mini-projects, Interview-style Challenges
+- "pattern"         : Best Practices, Industry Standards, Design Patterns, Real-world Usage
+- "pitfall"         : Specific gotchas, anti-patterns, debugging scenarios, production incidents
+- "real-world-case" : Case study, production incident analysis, post-mortem walkthrough
+- "capstone"        : Large consolidating project (only at the end of a module)
+
+CRITICAL: Each topic should have a DIFFERENT number of units (between 3 and 10) and a DIFFERENT mix of types. Do NOT repeat the same unit-type sequence across topics.
+
+2. SPECIFICITY & FLEXIBILITY:
+- Do NOT force a rigid 1-to-1 mapping of these types for every topic. A topic might need 4 'concept' units, 2 'pitfall' units, and 1 'practice' unit based on what makes logical sense.
+- Make unit titles highly specific to the technology. Use the actual API names, algorithm names, config options, CLI flags — whatever is relevant.
+- Avoid repeating generic prefixes like "Pattern: " or "Anti-Pattern: ". Just use the actual topic name natively.
+
+3. DUAL-PERSPECTIVE DEPTH:
+RECRUITER CHECKLIST — Each module MUST include topics a recruiter would screen for:
+   - "How does X work under the hood?" → concept units covering internals
+   - "What are common mistakes with X?" → pitfall units covering gotchas and anti-patterns
+   - "How would you design/scale X?" → pattern units covering architecture decisions
+   - "Show me you can build with X" → practice units with real coding tasks
+
+CANDIDATE CHECKLIST — Each module MUST prepare the learner to:
+   - Explain the tool confidently in interviews (concepts & mental models)
+   - Write production code on day 1 (patterns & best practices)
+   - Debug issues without hand-holding (pitfalls, error scenarios, troubleshooting)
+   - Handle interview coding challenges (practice units with interview-style problems)
+   - Discuss trade-offs and alternatives intelligently (advanced architecture topics)
+
+4. METADATA:
+- Time Estimate: add estimatedHours per topic (integer hours, realistic for an intermediate learner).
+- Difficulty: "beginner", "intermediate", or "advanced".
+- Description: one-sentence outcome summary (what the learner CAN DO).
 
 ---
 
 QUALITY RULES:
 - NO generic titles ("What is X?", "Introduction to X"). Be SPECIFIC.
-- Use ${currentYear} best practices (e.g., React Server Components, not Class components).
+- Use ${currentYear} best practices.
 - Final module MUST include a "Capstone Lab" unit.
 - At least ONE module must include an integration unit connecting to another tool in the stack.
 - Every module from the INPUT list MUST appear in your output. Do NOT drop or merge modules.
 
+BANNED PHRASES — You are STRICTLY FORBIDDEN from using these lazy patterns in unit titles:
+- "Common [X] Pitfalls" → Instead name the SPECIFIC pitfall (e.g., "Accidental Property Overwriting in Merged Interfaces")
+- "[X] Best Practices" → Instead name the SPECIFIC practice (e.g., "Discriminated Unions for Exhaustive Type Narrowing")
+- "[X] Practice Lab" → Instead name WHAT is being built (e.g., "Lab: Building a Type-Safe API Client with Generics")
+- "Understanding [X]" → Instead name what SPECIFICALLY is being understood (e.g., "Structural vs. Nominal Typing in ${tool}")
+- "Introduction to [X]" → Instead start with the SPECIFIC concept (e.g., "Covariance and Contravariance in Generic Types")
+- "Overview of [X]" → Banned. Always be specific.
+If a unit title could apply to ANY technology by swapping the name, it is too generic. Rewrite it.
+
 ---
 
 OUTPUT FORMAT (strict JSON only — no markdown wrappers):
+IMPORTANT: Study these TWO examples carefully. Notice how they have DIFFERENT numbers of units and DIFFERENT type distributions. Your output MUST show similar variety across topics.
+
 {
   "tool": "${tool}",
   "category": "${category}",
   "modules": [
     {
-      "moduleTitle": "Module Name Here",
+      "moduleTitle": "<Specific Module Name for ${tool}>",
       "topics": [
         {
-          "topicTitle": "Topic Name Here",
-          "description": "What the learner will master in this topic",
-          "difficulty": "intermediate",
+          "topicTitle": "<Specific Topic A — e.g., a performance or internals topic>",
+          "description": "<Outcome: what the learner CAN DO>",
+          "difficulty": "advanced",
           "estimatedHours": 6,
           "units": [
-            { "title": "Mental Model: How X Works", "type": "concept" },
-            { "title": "Core API: Implementing X", "type": "concept" },
-            { "title": "Pattern: Real-World X Usage", "type": "pattern" },
-            { "title": "Anti-Pattern: Common X Mistakes", "type": "pitfall" },
-            { "title": "Lab: Build X Feature", "type": "practice" },
-            { "title": "Capstone: Full Feature with X", "type": "capstone" }
+            { "title": "<Specific internal mechanism of ${tool}>", "type": "concept" },
+            { "title": "<Source-level deep dive into how ${tool} handles this>", "type": "deep-dive" },
+            { "title": "<Exactly what breaks when you do Y wrong>", "type": "pitfall" },
+            { "title": "<Specific named technique to avoid this>", "type": "pattern" },
+            { "title": "<Lab: Build/Refactor a specific thing using this knowledge>", "type": "practice" }
+          ]
+        },
+        {
+          "topicTitle": "<Specific Topic B — e.g., a deployment or integration topic>",
+          "description": "<Outcome: what the learner CAN DO>",
+          "difficulty": "intermediate",
+          "estimatedHours": 4,
+          "units": [
+            { "title": "<Key concept for this deployment scenario>", "type": "concept" },
+            { "title": "<Case Study: How Company X solved this in production>", "type": "real-world-case" },
+            { "title": "<Lab: Replicate this scenario end-to-end>", "type": "practice" }
           ]
         }
       ]
@@ -543,16 +635,18 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
   ]
 }
 
+(Notice: Topic A has 5 units [concept, deep-dive, pitfall, pattern, practice]. Topic B has 3 units [concept, real-world-case, practice]. YOUR topics should each have their own unique mix.)
+
 FIELD RULES:
 - "difficulty": one of "beginner", "intermediate", "advanced"
 - "description": concise, outcome-focused (what the learner CAN DO after completing this topic)
-- "type": one of "concept", "practice", "pattern", "pitfall", "capstone" — drives UI rendering`;
+- "type": one of "concept", "deep-dive", "practice", "pattern", "pitfall", "real-world-case", "capstone" — drives UI rendering`;
 
     try {
       const response = await callLLMWithFallback(prompt, {
-        systemPrompt: `You are a specialized ${tool} instructor. Generate rigorous, production-ready curriculum content. Output strict JSON only.`,
+        systemPrompt: `You are a battle-tested ${tool} expert who has both HIRED and BEEN HIRED for ${this.careerName} roles. You know every interview question, every production gotcha, every pattern that separates juniors from seniors. Generate curriculum that leaves zero gaps from either the recruiter's or the candidate's perspective. Output strict JSON only.`,
         maxTokens: 5000,
-        temperature: 0.25,
+        temperature: 0.45,
         groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
         _label: `Builder:${tool}`
       });
@@ -582,41 +676,68 @@ FIELD RULES:
     const conceptsList = fundamentalConcepts.map((c, i) => `${i + 1}. ${c}`).join('\n');
 
     const prompt = `You are a **Lead Instructor for Core Computer Science Concepts**.
+The learner's target career is: **"${this.careerName}"**.
 
 ---
 
 TASK: Design a detailed learning path for these fundamental concepts:
 ${conceptsList}
 
-For EACH concept, generate a Module with 1-2 Topics, each containing 4-6 Units.
+For EACH concept, generate a Module with 2-4 Topics, each containing 5-10 specific Units.
 These fundamentals serve as prerequisites before the learner specializes in specific tools.
+They must be rigorous enough that the learner can confidently answer interview questions about these fundamentals for a "${this.careerName}" role.
 
 ---
 
 QUALITY RULES:
 - Deep yet Accessible: Explain complex ideas without sacrificing rigor.
 - Universal: Show how each concept applies across domains.
-- Hands-On: Include practice/lab units.
+- Hands-On: Include practice/lab units and interview-style challenges.
+- Flexible Types: Use "concept", "deep-dive", "practice", "pattern", "pitfall", and "real-world-case" types. Each topic should have a DIFFERENT number of units (3-10) and a DIFFERENT mix of types. Do NOT repeat the same type sequence across topics.
+- Specificity: Use highly descriptive and specific unit titles. Avoid generic prefixes.
+- Hirability: Cover edge cases, debugging scenarios, and real-world failure modes — not just textbook definitions. Include common interview questions as practice units where relevant.
+
+BANNED PHRASES in unit titles:
+- "Common [X] Pitfalls" → Name the SPECIFIC pitfall
+- "[X] Best Practices" → Name the SPECIFIC practice
+- "[X] Practice Lab" → Name WHAT is being built
+- "Understanding [X]" / "Introduction to [X]" / "Overview of [X]" → Always be specific
+If a title could apply to ANY concept by swapping the name, it is too generic. Rewrite it.
 
 ---
 
 OUTPUT FORMAT (strict JSON only — no markdown wrappers):
+IMPORTANT: Study BOTH examples. Notice they have DIFFERENT unit counts and DIFFERENT type distributions. Your output MUST show similar variety.
+
 {
   "tool": "Core Fundamentals",
   "category": "Prerequisites",
   "modules": [
     {
-      "moduleTitle": "Data Structures & Algorithms",
+      "moduleTitle": "<Specific Fundamental Concept>",
       "topics": [
         {
-          "topicTitle": "Arrays, Maps & Time Complexity",
-          "description": "Master fundamental array operations, hash maps, and Big-O analysis",
+          "topicTitle": "<Specific Sub-topic A — e.g., a theory-heavy topic>",
+          "description": "<What the learner will master>",
           "difficulty": "beginner",
           "estimatedHours": 8,
           "units": [
-            { "title": "Mental Model: How Arrays Work in Memory", "type": "concept" },
-            { "title": "Core Patterns: Two Pointers & Sliding Window", "type": "concept" },
-            { "title": "Lab: Implement a LRU Cache", "type": "practice" }
+            { "title": "<Specific mechanism or principle>", "type": "concept" },
+            { "title": "<Under-the-hood exploration>", "type": "deep-dive" },
+            { "title": "<Specific named pattern>", "type": "pattern" },
+            { "title": "<Exactly what goes wrong when you do Y>", "type": "pitfall" },
+            { "title": "<Lab: Build something concrete>", "type": "practice" }
+          ]
+        },
+        {
+          "topicTitle": "<Specific Sub-topic B — e.g., an applied topic>",
+          "description": "<What the learner will master>",
+          "difficulty": "intermediate",
+          "estimatedHours": 6,
+          "units": [
+            { "title": "<Key concept>", "type": "concept" },
+            { "title": "<Case Study: Real production scenario>", "type": "real-world-case" },
+            { "title": "<Lab: Hands-on exercise>", "type": "practice" }
           ]
         }
       ]
@@ -624,17 +745,19 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
   ]
 }
 
+(Notice: Topic A has 5 units. Topic B has 3 units. YOUR topics should each have their own unique mix.)
+
 FIELD RULES:
 - "difficulty": one of "beginner", "intermediate", "advanced"
 - "description": concise, outcome-focused (what the learner CAN DO after completing this topic)
 - "estimatedHours": integer, realistic for an intermediate learner
-- "type": one of "concept", "practice", "pattern", "pitfall" — drives UI rendering`;
+- "type": one of "concept", "deep-dive", "practice", "pattern", "pitfall", "real-world-case" — drives UI rendering`;
 
     try {
       const response = await callLLMWithFallback(prompt, {
-        systemPrompt: "You are a world-class instructor for computer science fundamentals. Generate rigorous, practical learning paths. Output strict JSON only.",
+        systemPrompt: `You are a senior CS instructor who has both interviewed candidates and coached them for ${this.careerName} roles. You know which fundamentals recruiters quiz on and which ones candidates stumble on. Generate prerequisite content that covers basics, patterns, pitfalls, and advanced edge cases — leaving no gap from either perspective. Output strict JSON only.`,
         maxTokens: 5000,
-        temperature: 0.2,
+        temperature: 0.45,
         groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
         _label: 'Builder:Fundamentals'
       });
@@ -771,12 +894,16 @@ CHECK FOR:
 RULES:
 - If the per-tool modules already cover integration well (check EXISTING COVERAGE), return {"needed": false}.
 - Only generate content that is NOT already covered.
-- Each module should have 1 topic with 4-6 units.
+- Each module should have 2-4 topics with 5-10 units per topic.
+- Use a flexible mix of "concept", "practice", "pattern", and "pitfall" unit types based on the content needs.
+- Provide highly specific, technical unit titles without generic prefixes.
 - Include estimatedHours (integer hours) for each topic.
 
 ---
 
 OUTPUT FORMAT (strict JSON only — no markdown wrappers):
+IMPORTANT: The content below is structural. Generate titles that reflect integrating the ACTUAL components of this specific stack!
+
 {
   "needed": true,
   "reason": "Brief explanation",
@@ -785,14 +912,15 @@ OUTPUT FORMAT (strict JSON only — no markdown wrappers):
     "tool": "System Integration",
     "modules": [
       {
-        "moduleTitle": "End-to-End Request Flow",
+        "moduleTitle": "<Integration Module Name (e.g., End-to-End Request Flow)>",
         "topics": [
           {
-            "topicTitle": "Full Stack Data Flow",
-            "estimatedHours": 4,
+            "topicTitle": "<Specific Topic connecting multiple tools>",
+            "estimatedHours": 8,
             "units": [
-              { "title": "Concept: Request Lifecycle from Browser to DB", "type": "concept" },
-              { "title": "Lab: Build a Complete Feature End-to-End", "type": "practice" }
+              { "title": "<Concept connecting Tool A and Tool B>", "type": "concept" },
+              { "title": "<Common Integration Pitfall>", "type": "pitfall" },
+              { "title": "<Lab applying multiple tools together>", "type": "practice" }
             ]
           }
         ]
