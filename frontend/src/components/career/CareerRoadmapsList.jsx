@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { Map, Calendar, Trash2, AlertCircle, Loader2, Plus, Clock, ChevronRight, TrendingUp } from 'lucide-react';
+import { Map, Calendar, Trash2, AlertCircle, Loader2, Plus, Clock, ChevronRight } from 'lucide-react';
 import {
   fetchCareerRoadmaps,
   deleteCareerRoadmap,
