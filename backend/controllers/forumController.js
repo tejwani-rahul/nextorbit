@@ -217,13 +217,13 @@ exports.likePost = async (req, res) => {
             });
         }
         
-        // Check if user already liked the post
-        const hasLiked = post.likes.includes(userId);
+        // Check if user already liked the post (compare strings to avoid ObjectId issues)
+        const hasLiked = post.likes.some(like => like.toString() === userId);
         
         if (hasLiked) {
-            post.likes.pull(userId); // unlike
+            post.likes = post.likes.filter(like => like.toString() !== userId);
         } else {
-            post.likes.push(userId); // like
+            post.likes.push(userId);
         }
 
         await post.save();
@@ -257,11 +257,11 @@ exports.likeReply = async (req, res) => {
             });
         }
         
-        // Check if user already liked the reply
-        const hasLiked = reply.likes.includes(userId);
+        // Check if user already liked the reply (compare strings to avoid ObjectId issues)
+        const hasLiked = reply.likes.some(like => like.toString() === userId);
         
         if (hasLiked) {
-            reply.likes.pull(userId);
+            reply.likes = reply.likes.filter(like => like.toString() !== userId);
         } else {
             reply.likes.push(userId);
         }
@@ -616,6 +616,75 @@ exports.deleteComment = async (req, res) => {
         });
     } catch (err) {
         console.error('[DELETE COMMENT ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// GET USERS WHO LIKED A POST
+exports.getLikesForPost = async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.postId)
+            .populate('likes', 'fullName email profilePhoto clerkUserId');
+        
+        if (!post) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        
+        // Return only the likes array with user info
+        res.json({
+            postId: post._id,
+            likeCount: post.likes.length,
+            users: post.likes || []
+        });
+    } catch (err) {
+        console.error('[GET LIKES ERROR]', err);
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// EDIT POST
+exports.editPost = async (req, res) => {
+    try {
+        const { content, imageUrl } = req.body;
+        const postId = req.params.postId;
+        
+        // Get user ID
+        const userId = getUserId(req);
+        if (!userId) {
+            return res.status(401).json({ 
+                message: 'User not found in database.' 
+            });
+        }
+        
+        // Find the post
+        const post = await Post.findById(postId);
+        if (!post) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        
+        // Check if user is the author
+        if (post.authorId.toString() !== userId.toString()) {
+            return res.status(403).json({ message: 'Not authorized to edit this post' });
+        }
+        
+        // Update fields
+        if (content !== undefined && content.trim() !== '') {
+            post.content = content;
+        }
+        if (imageUrl !== undefined) {
+            post.imageUrl = imageUrl;
+        }
+        
+        await post.save();
+        
+        // Return updated post with populated author
+        const updatedPost = await Post.findById(post._id)
+            .populate('authorId', 'fullName email profilePhoto clerkUserId')
+            .exec();
+        
+        res.json(updatedPost);
+    } catch (err) {
+        console.error('[EDIT POST ERROR]', err);
         res.status(500).json({ message: err.message });
     }
 };

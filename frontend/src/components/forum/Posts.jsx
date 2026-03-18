@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { Heart, MessageCircle, Clock, ThumbsUp, Share2, Image as ImageIcon, Trash2, X } from 'lucide-react';
+import { Heart, MessageCircle, Clock, ThumbsUp, Share2, Image as ImageIcon, Trash2, X, Edit } from 'lucide-react';
 
 const CommunityForum = ({ token: propToken }) => {
   // Get auth from Clerk
@@ -8,6 +8,7 @@ const CommunityForum = ({ token: propToken }) => {
   const { user: mongoUser } = useAuth();
   const [clerkToken, setClerkToken] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [currentMongoUserId, setCurrentMongoUserId] = useState(null);
   const currentUserProfile = mongoUser || {};
   
   // Use either prop token or fetch from Clerk
@@ -19,6 +20,7 @@ const CommunityForum = ({ token: propToken }) => {
   const [newPostImage, setNewPostImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [likeSubmitting, setLikeSubmitting] = useState({});
   const [expandedPosts, setExpandedPosts] = useState({});
   const [commentInputs, setCommentInputs] = useState({});
   const [replyInputs, setReplyInputs] = useState({});
@@ -27,8 +29,19 @@ const CommunityForum = ({ token: propToken }) => {
   const [showShareModal, setShowShareModal] = useState(false);
   const [sharePostId, setSharePostId] = useState(null);
   const [shareText, setShareText] = useState('');
+  // Like users modal
+  const [showLikesModal, setShowLikesModal] = useState(false);
+  const [selectedPostForLikes, setSelectedPostForLikes] = useState(null);
+  const [likesUsers, setLikesUsers] = useState([]);
+  const [likesLoading, setLikesLoading] = useState(false);
+  // Edit post
+  const [editingPostId, setEditingPostId] = useState(null);
+  const [editContent, setEditContent] = useState('');
+  const [editImage, setEditImage] = useState(null);
+  const [editImagePreview, setEditImagePreview] = useState(null);
   const textareaRef = useRef(null);
   const imageInputRef = useRef(null);
+  const editImageInputRef = useRef(null);
 
   // Backend forum URL
   const API_URL = 'http://localhost:5000/forum';
@@ -67,6 +80,23 @@ const CommunityForum = ({ token: propToken }) => {
         const token = await getToken();
         setClerkToken(token);
         setCurrentUserId(userId);
+        
+        // Fetch current user's MongoDB ID
+        if (token) {
+          const res = await fetch('http://localhost:5000/auth/me', {
+            headers: { 
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.user?._id) {
+              setCurrentMongoUserId(data.user._id);
+              console.log('[FORUM] Current MongoDB user ID:', data.user._id);
+            }
+          }
+        }
       } catch (error) {
         console.error('[FORUM] Error fetching token:', error);
       }
@@ -486,7 +516,14 @@ const CommunityForum = ({ token: propToken }) => {
       return;
     }
     
+    // Prevent duplicate submissions
+    if (likeSubmitting[postId]) {
+      return;
+    }
+    
     try {
+      setLikeSubmitting(prev => ({ ...prev, [postId]: true }));
+      
       const res = await fetch(`${API_URL}/posts/${postId}/like`, {
         method: 'POST',
         headers: { 
@@ -497,15 +534,182 @@ const CommunityForum = ({ token: propToken }) => {
       
       if (res.ok) {
         const updatedPost = await res.json();
-        // Update the specific post in the posts array
+        // Update the specific post in both arrays
         setPosts(prevPosts => 
           prevPosts.map(p => 
             p._id === postId ? updatedPost : p
           )
         );
+        setUserPosts(prevPosts => 
+          prevPosts.map(p => 
+            p._id === postId ? updatedPost : p
+          )
+        );
+      } else {
+        console.error('Error liking post:', res.status);
+        alert('Failed to like post. Please try again.');
       }
     } catch (err) {
       console.error('Error liking post:', err);
+      alert('Error liking post: ' + err.message);
+    } finally {
+      setLikeSubmitting(prev => ({ ...prev, [postId]: false }));
+    }
+  };
+
+  // Fetch and display users who liked a post
+  const handleFetchLikes = async (postId, postData) => {
+    if (!postData.likes || postData.likes.length === 0) {
+      alert('No likes yet');
+      return;
+    }
+    
+    setLikesLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/posts/${postId}/likes`, {
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+      });
+      
+      if (res.ok) {
+        const data = await res.json();
+        setLikesUsers(data.users || []);
+        setSelectedPostForLikes(postId);
+        setShowLikesModal(true);
+      } else {
+        alert('Failed to fetch likes');
+      }
+    } catch (err) {
+      console.error('Error fetching likes:', err);
+      alert('Error fetching likes: ' + err.message);
+    } finally {
+      setLikesLoading(false);
+    }
+  };
+
+  // Open edit modal for a post
+  // Helper function to safely compare user IDs (handles ObjectId, strings, and multiple auth types)
+  const areUserIdsEqual = (id1, id2) => {
+    if (!id1 || !id2) return false;
+    
+    // Convert both to strings for comparison (handles MongoDB ObjectId)
+    const str1 = typeof id1 === 'string' ? id1 : id1?.toString?.() || String(id1);
+    const str2 = typeof id2 === 'string' ? id2 : id2?.toString?.() || String(id2);
+    
+    return str1 === str2;
+  };
+
+ const handleEditPost = (post) => {
+  // Try MongoDB ID first, fall back to Clerk ID comparison
+  const isAuthor = currentMongoUserId
+    ? areUserIdsEqual(post.authorId?._id, currentMongoUserId)
+    : post.authorId?.clerkUserId === userId;
+
+  if (!isAuthor) {
+    alert('You can only edit your own posts');
+    return;
+  }
+
+  setEditingPostId(post._id);
+  setEditContent(post.content);
+  setEditImage(null);
+  setEditImagePreview(post.imageUrl ? resolveUrl(post.imageUrl) : null);
+};
+  // Save edited post
+  const handleSaveEdit = async () => {
+    if (!token) {
+      alert('Please sign in');
+      return;
+    }
+    
+    if (!editContent.trim()) {
+      alert('Post content cannot be empty');
+      return;
+    }
+    
+    try {
+      // If a new image is selected, upload it first
+      let imageUrl = null;
+      
+      if (editImage) {
+        const fd = new FormData();
+        fd.append('image', editImage);
+        const uploadRes = await fetch(`${API_URL}/upload`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { Authorization: `Bearer ${token}` },
+          body: fd
+        });
+        
+        if (!uploadRes.ok) {
+          throw new Error('Image upload failed');
+        }
+        
+        const uploadData = await uploadRes.json();
+        imageUrl = uploadData.url;
+      } else if (editImagePreview?.startsWith('http')) {
+        // Keep existing image if it's an HTTP URL (original image)
+        imageUrl = editImagePreview;
+      }
+      
+      // Update post
+      const res = await fetch(`${API_URL}/posts/${editingPostId}`, {
+        method: 'PUT',
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ 
+          content: editContent,
+          imageUrl: imageUrl
+        })
+      });
+      
+      if (res.ok) {
+        const updatedPost = await res.json();
+        setPosts(prevPosts => 
+          prevPosts.map(p => p._id === editingPostId ? updatedPost : p)
+        );
+        setUserPosts(prevPosts => 
+          prevPosts.map(p => p._id === editingPostId ? updatedPost : p)
+        );
+        
+        // Close edit modal
+        setEditingPostId(null);
+        setEditContent('');
+        setEditImage(null);
+        setEditImagePreview(null);
+        alert('Post updated successfully');
+      } else {
+        alert('Failed to update post');
+      }
+    } catch (err) {
+      console.error('Error saving post:', err);
+      alert('Error saving post: ' + err.message);
+    }
+  };
+
+  // Handle image selection for edit
+  const handleImageSelectForEdit = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setEditImagePreview(event.target.result);
+        setEditImage(file);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Remove the edit image preview
+  const removeEditImage = () => {
+    setEditImagePreview(null);
+    setEditImage(null);
+    if (editImageInputRef.current) {
+      editImageInputRef.current.value = '';
     }
   };
 
@@ -837,14 +1041,23 @@ const CommunityForum = ({ token: propToken }) => {
                       </div>
                       
                       {isPostAuthor && (
-                        <button
-                          onClick={() => handleDeletePost(post._id)}
-                          disabled={deletingId === post._id}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-full transition-all duration-200 hover:scale-110 disabled:opacity-50"
-                          title="Delete this post"
-                        >
-                          <Trash2 size={20} />
-                        </button>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleEditPost(post)}
+                            className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-2 rounded-full transition-all duration-200 hover:scale-110"
+                            title="Edit this post"
+                          >
+                            <Edit size={20} />
+                          </button>
+                          <button
+                            onClick={() => handleDeletePost(post._id)}
+                            disabled={deletingId === post._id}
+                            className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-full transition-all duration-200 hover:scale-110 disabled:opacity-50"
+                            title="Delete this post"
+                          >
+                            <Trash2 size={20} />
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -911,9 +1124,12 @@ const CommunityForum = ({ token: propToken }) => {
 
                     {/* Post Stats */}
                     <div className="flex items-center gap-6 text-sm text-gray-600 mb-4 px-2 py-3 bg-gray-50 rounded-lg">
-                      <div className="flex items-center gap-1.5 hover:text-red-500 transition-colors cursor-pointer">
+                      <div 
+                        onClick={() => handleFetchLikes(post._id, post)}
+                        className="flex items-center gap-1.5 hover:text-red-500 transition-colors cursor-pointer"
+                      >
                         <Heart size={16} className="text-red-500" />
-                        <span className="font-semibold">{postLikes}</span>
+                        <span className="font-semibold hover:underline">{postLikes}</span>
                       </div>
                       <div className="flex items-center gap-1.5 hover:text-blue-500 transition-colors cursor-pointer">
                         <MessageCircle size={16} className="text-blue-500" />
@@ -928,13 +1144,14 @@ const CommunityForum = ({ token: propToken }) => {
                     <div className="flex gap-1 -mx-2 border-t border-gray-200 pt-4">
                       <button
                         onClick={() => handleLikePost(post._id)}
-                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all duration-200 hover:scale-105 ${
-                          post.likes?.some(like => like === (post.authorId?._id || post.authorId?.id)) 
+                        disabled={likeSubmitting[post._id]}
+                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed ${
+                          post.likes?.some(like => like === currentMongoUserId) 
                             ? 'text-red-500 bg-red-50' 
                             : 'text-gray-600 hover:text-red-500 hover:bg-red-50'
                         }`}
                       >
-                        <Heart size={20} fill={post.likes?.some(like => like === (post.authorId?._id || post.authorId?.id)) ? 'currentColor' : 'none'} />
+                        <Heart size={20} fill={post.likes?.some(like => like === currentMongoUserId) ? 'currentColor' : 'none'} />
                         <span>Like</span>
                       </button>
                       
@@ -1159,6 +1376,132 @@ const CommunityForum = ({ token: propToken }) => {
                   >
                     <Share2 size={16} />
                     Share
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Likes Modal */}
+        {showLikesModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-96 overflow-y-auto">
+              <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+                <h3 className="font-bold text-lg text-gray-900">
+                  {likesUsers.length} {likesUsers.length === 1 ? 'Like' : 'Likes'}
+                </h3>
+                <button
+                  onClick={() => setShowLikesModal(false)}
+                  className="text-gray-500 hover:text-gray-700"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+              
+              <div className="divide-y divide-gray-200">
+                {likesUsers.map((user) => (
+                  <div key={user._id} className="px-6 py-3 hover:bg-gray-50 transition-colors">
+                    <div className="flex items-center gap-3">
+                      {user.profilePhoto ? (
+                        <img 
+                          src={user.profilePhoto.startsWith('http') ? user.profilePhoto : `http://localhost:5000${user.profilePhoto}`}
+                          alt={user.fullName}
+                          className="w-10 h-10 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                          {user.fullName?.split(' ').map(n => n[0]).join('')}
+                        </div>
+                      )}
+                      <div>
+                        <p className="font-semibold text-gray-900">{user.fullName}</p>
+                        <p className="text-xs text-gray-500">{user.email}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Post Modal */}
+        {editingPostId && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-96 overflow-y-auto">
+              <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+                <h3 className="font-bold text-lg text-gray-900">Edit Post</h3>
+                <button
+                  onClick={() => {
+                    setEditingPostId(null);
+                    setEditContent('');
+                    setEditImage(null);
+                    setEditImagePreview(null);
+                  }}
+                  className="text-gray-500 hover:text-gray-700"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+              
+              <div className="p-6 space-y-4">
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  placeholder="Edit your post content..."
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  rows="4"
+                />
+                
+                {editImagePreview && (
+                  <div className="relative">
+                    <img 
+                      src={editImagePreview}
+                      alt="Edit preview"
+                      className="w-full max-h-40 object-contain rounded-lg"
+                    />
+                    <button
+                      onClick={removeEditImage}
+                      className="absolute top-2 right-2 bg-red-500 text-white p-1 rounded-full hover:bg-red-600 transition-colors"
+                      title="Remove image"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                )}
+                
+                <div>
+                  <label className="flex items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-blue-500 transition-colors">
+                    <ImageIcon size={18} className="text-gray-600" />
+                    <span className="text-sm font-medium text-gray-600">Change Image</span>
+                    <input
+                      ref={editImageInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageSelectForEdit}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                
+                <div className="flex gap-3 pt-4">
+                  <button
+                    onClick={() => {
+                      setEditingPostId(null);
+                      setEditContent('');
+                      setEditImage(null);
+                      setEditImagePreview(null);
+                    }}
+                    className="flex-1 px-4 py-2.5 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveEdit}
+                    className="flex-1 px-4 py-2.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold rounded-lg hover:from-blue-600 hover:to-blue-700 transition-all duration-200 hover:shadow-lg"
+                  >
+                    Save Changes
                   </button>
                 </div>
               </div>

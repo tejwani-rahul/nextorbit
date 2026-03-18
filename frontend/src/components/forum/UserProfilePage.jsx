@@ -4,24 +4,21 @@ import { Heart, MessageCircle, Clock, Trash2, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const UserProfilePage = ({ token: propToken }) => {
-  // Get auth from Clerk
   const { getToken, user, userId } = useAuth();
   const navigate = useNavigate();
   const [clerkToken, setClerkToken] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
   
-  // Use either prop token or fetch from Clerk
   const token = propToken || clerkToken;
   
   const [userPosts, setUserPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expandedPosts, setExpandedPosts] = useState({});
   const [deletingId, setDeletingId] = useState(null);
+  const [likedPosts, setLikedPosts] = useState({});
 
-  // Backend forum URL
   const API_URL = 'http://localhost:5000/forum';
 
-  // Fetch token from Clerk if not provided as prop
   useEffect(() => {
     const fetchToken = async () => {
       try {
@@ -40,7 +37,6 @@ const UserProfilePage = ({ token: propToken }) => {
     }
   }, [getToken, propToken, userId]);
 
-  // Fetch user posts
   const fetchUserPosts = async () => {
     if (!token) {
       console.error('[PROFILE] Cannot fetch posts: No token available');
@@ -63,9 +59,7 @@ const UserProfilePage = ({ token: propToken }) => {
       }
 
       const data = await res.json();
-      console.log('[PROFILE] Fetched user posts:', data.length);
       
-      // For each post, fetch its replies and comments
       const postsWithReplies = await Promise.all(
         data.map(async (post) => {
           try {
@@ -82,10 +76,8 @@ const UserProfilePage = ({ token: propToken }) => {
 
             const replies = await repliesRes.json();
             
-            // Fetch comments for each reply
             const repliesWithComments = await Promise.all(
               replies.map(async (reply) => {
-                // Fetch comments (this would require adding a GET endpoint for comments)
                 return { ...reply, comments: [] };
               })
             );
@@ -99,6 +91,13 @@ const UserProfilePage = ({ token: propToken }) => {
       );
 
       setUserPosts(postsWithReplies);
+
+      const initialLikes = {};
+      postsWithReplies.forEach(post => {
+        initialLikes[post._id] = post.likes?.includes(currentUserId) || false;
+      });
+      setLikedPosts(initialLikes);
+
     } catch (err) {
       console.error('Error fetching user posts:', err);
     } finally {
@@ -106,7 +105,6 @@ const UserProfilePage = ({ token: propToken }) => {
     }
   };
 
-  // Fetch user posts on mount and polling
   useEffect(() => {
     if (token) {
       fetchUserPosts();
@@ -115,7 +113,6 @@ const UserProfilePage = ({ token: propToken }) => {
     }
   }, [token]);
 
-  // Delete post
   const handleDeletePost = async (postId) => {
     if (!window.confirm('Are you sure you want to delete this post? This action cannot be undone.')) {
       return;
@@ -141,6 +138,68 @@ const UserProfilePage = ({ token: propToken }) => {
       alert('Error deleting post');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleLikePost = async (postId) => {
+    const isLiked = likedPosts[postId];
+    const endpoint = isLiked ? 'unlike' : 'like';
+
+    // Optimistic UI update
+    setLikedPosts(prev => ({ ...prev, [postId]: !isLiked }));
+    setUserPosts(prev =>
+      prev.map(p =>
+        p._id === postId
+          ? {
+              ...p,
+              likes: isLiked
+                ? p.likes.filter(id => id !== currentUserId)
+                : [...(p.likes || []), currentUserId],
+            }
+          : p
+      )
+    );
+
+    try {
+      const res = await fetch(`${API_URL}/posts/${postId}/${endpoint}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!res.ok) {
+        // Revert on failure
+        setLikedPosts(prev => ({ ...prev, [postId]: isLiked }));
+        setUserPosts(prev =>
+          prev.map(p =>
+            p._id === postId
+              ? {
+                  ...p,
+                  likes: isLiked
+                    ? [...(p.likes || []), currentUserId]
+                    : p.likes.filter(id => id !== currentUserId),
+                }
+              : p
+          )
+        );
+      }
+    } catch (err) {
+      console.error('Error toggling like:', err);
+      setLikedPosts(prev => ({ ...prev, [postId]: isLiked }));
+      setUserPosts(prev =>
+        prev.map(p =>
+          p._id === postId
+            ? {
+                ...p,
+                likes: isLiked
+                  ? [...(p.likes || []), currentUserId]
+                  : p.likes.filter(id => id !== currentUserId),
+              }
+            : p
+        )
+      );
     }
   };
 
@@ -243,6 +302,7 @@ const UserProfilePage = ({ token: propToken }) => {
         ) : (
           userPosts.map(post => {
             const isExpanded = expandedPosts[post._id];
+            const isLiked = likedPosts[post._id] || false;
             const postLikes = post.likes?.length || 0;
             const postReplies = post.replies?.length || 0;
             
@@ -294,12 +354,25 @@ const UserProfilePage = ({ token: propToken }) => {
                   </div>
 
                   {/* Post Stats */}
-                  <div className="flex items-center gap-6 text-sm text-gray-500 mb-4">
-                    <div className="flex items-center gap-1">
-                      <Heart size={16} className="text-red-500" />
-                      <span>{postLikes} like{postLikes !== 1 ? 's' : ''}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-6 text-sm mb-4">
+                    {/* Like Button */}
+                    <button
+                      onClick={() => handleLikePost(post._id)}
+                      className="flex items-center gap-1 group transition-colors"
+                    >
+                      <Heart
+                        size={18}
+                        className={`transition-all duration-200 ${
+                          isLiked ? 'text-red-500 scale-110' : 'text-gray-400 group-hover:text-red-400'
+                        }`}
+                        fill={isLiked ? 'currentColor' : 'none'}
+                      />
+                      <span className={`transition-colors duration-200 ${isLiked ? 'text-red-500 font-medium' : 'text-gray-500'}`}>
+                        {postLikes} like{postLikes !== 1 ? 's' : ''}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center gap-1 text-gray-500">
                       <MessageCircle size={16} className="text-blue-500" />
                       <span>{postReplies} repl{postReplies !== 1 ? 'ies' : 'y'}</span>
                     </div>
@@ -319,52 +392,49 @@ const UserProfilePage = ({ token: propToken }) => {
                   <div className="bg-gray-50 border-t border-gray-100 p-6">
                     {post.replies?.length > 0 ? (
                       <div className="space-y-4">
-                        {post.replies.map(reply => {
-                          return (
-                            <div key={reply._id} className="bg-white rounded-xl p-4 border border-gray-200">
-                              <div className="flex items-start justify-between mb-2">
-                                <div className="flex items-center gap-2">
-                                  <div className="w-8 h-8 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center text-white text-sm font-semibold">
-                                    {reply.authorId?.fullName?.charAt(0) || 'U'}
-                                  </div>
-                                  <div>
-                                    <h4 className="font-medium text-gray-900">
-                                      {reply.authorId?.fullName || 'Anonymous'}
-                                    </h4>
-                                    <div className="flex items-center gap-1 text-xs text-gray-500">
-                                      <Clock size={12} />
-                                      <span>{formatTime(reply.createdAt)}</span>
-                                    </div>
+                        {post.replies.map(reply => (
+                          <div key={reply._id} className="bg-white rounded-xl p-4 border border-gray-200">
+                            <div className="flex items-start justify-between mb-2">
+                              <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center text-white text-sm font-semibold">
+                                  {reply.authorId?.fullName?.charAt(0) || 'U'}
+                                </div>
+                                <div>
+                                  <h4 className="font-medium text-gray-900">
+                                    {reply.authorId?.fullName || 'Anonymous'}
+                                  </h4>
+                                  <div className="flex items-center gap-1 text-xs text-gray-500">
+                                    <Clock size={12} />
+                                    <span>{formatTime(reply.createdAt)}</span>
                                   </div>
                                 </div>
                               </div>
-                              
-                              <p className="text-gray-700">{reply.content}</p>
-                              
-                              {/* Comments List */}
-                              {reply.comments?.length > 0 && (
-                                <div className="ml-10 mt-3 space-y-2 border-t border-gray-200 pt-3">
-                                  {reply.comments.map(comment => (
-                                    <div key={comment._id} className="bg-gray-50 rounded-lg p-3">
-                                      <div className="flex items-center gap-2 mb-1">
-                                        <div className="w-6 h-6 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-semibold">
-                                          {comment.authorId?.fullName?.charAt(0) || 'U'}
-                                        </div>
-                                        <span className="font-medium text-sm text-gray-900">
-                                          {comment.authorId?.fullName || 'Anonymous'}
-                                        </span>
-                                        <span className="text-xs text-gray-500">
-                                          {formatTime(comment.createdAt)}
-                                        </span>
-                                      </div>
-                                      <p className="text-sm text-gray-700">{comment.content}</p>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
                             </div>
-                          );
-                        })}
+                            
+                            <p className="text-gray-700">{reply.content}</p>
+                            
+                            {reply.comments?.length > 0 && (
+                              <div className="ml-10 mt-3 space-y-2 border-t border-gray-200 pt-3">
+                                {reply.comments.map(comment => (
+                                  <div key={comment._id} className="bg-gray-50 rounded-lg p-3">
+                                    <div className="flex items-center gap-2 mb-1">
+                                      <div className="w-6 h-6 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white text-xs font-semibold">
+                                        {comment.authorId?.fullName?.charAt(0) || 'U'}
+                                      </div>
+                                      <span className="font-medium text-sm text-gray-900">
+                                        {comment.authorId?.fullName || 'Anonymous'}
+                                      </span>
+                                      <span className="text-xs text-gray-500">
+                                        {formatTime(comment.createdAt)}
+                                      </span>
+                                    </div>
+                                    <p className="text-sm text-gray-700">{comment.content}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     ) : (
                       <div className="text-center py-6 text-gray-500">

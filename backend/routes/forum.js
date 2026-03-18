@@ -64,9 +64,11 @@ const upload = multer({
 router.get('/posts', forumController.getPosts);
 router.get('/posts/:postId', forumController.getPost);
 router.get('/posts/:postId/replies', forumController.getRepliesForPost);
+router.get('/posts/:postId/likes', forumController.getLikesForPost);
 
 // Protected routes (auth required)
 router.post('/posts', authMiddleware, forumController.createPost);
+router.put('/posts/:postId', authMiddleware, forumController.editPost);
 router.delete('/posts/:postId', authMiddleware, forumController.deletePost);
 router.post('/posts/:postId/like', authMiddleware, forumController.likePost);
 router.post('/posts/:postId/share', authMiddleware, forumController.sharePost);
