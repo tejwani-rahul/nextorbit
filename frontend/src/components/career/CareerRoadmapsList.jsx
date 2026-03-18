@@ -220,17 +220,13 @@ const CareerRoadmapsList = () => {
                       onClick={() => handleView(roadmap)}
                       onMouseEnter={() => setHoveredId(roadmap.enrollmentId)}
                       onMouseLeave={() => setHoveredId(null)}
-                      className={`bg-white rounded-2xl border-2 cursor-pointer transition-all duration-200 group ${isHovered
-                        ? 'border-gray-900 shadow-lg'
-                        : 'border-slate-100 shadow-sm hover:border-slate-200'
-                        }`}
+                      className="bg-white rounded-2xl border-2 border-slate-100 hover:border-slate-200 hover:shadow-md hover:-translate-y-1 cursor-pointer transition-all duration-200 group"
                     >
                       {/* Mobile: Compact List Layout */}
                       <div className="md:hidden p-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isHovered ? 'bg-gray-900' : 'bg-slate-100'
-                            }`}>
-                            <Map className={`w-5 h-5 transition-colors ${isHovered ? 'text-white' : 'text-gray-600'}`} />
+                          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors bg-slate-100">
+                            <Map className="w-5 h-5 transition-colors text-gray-600" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <h3 className="font-semibold text-gray-900 truncate">
@@ -277,20 +273,22 @@ const CareerRoadmapsList = () => {
                       </div>
 
                       {/* Desktop: Card Layout */}
-                      <div className="hidden md:block">
+                      <div className="hidden md:flex md:flex-col md:h-full">
                         {/* Card Header */}
-                        <div className={`p-5 pb-4 border-b transition-colors ${isHovered ? 'border-gray-200' : 'border-slate-100'
-                          }`}>
+                        <div className="p-4 pb-3 border-b border-slate-100 transition-colors group-hover:border-gray-200">
                           <div className="flex items-start justify-between gap-3">
-                            <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isHovered ? 'bg-gray-900' : 'bg-slate-100'
-                              }`}>
-                              <Map className={`w-5 h-5 transition-colors ${isHovered ? 'text-white' : 'text-gray-600'}`} />
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors bg-slate-100">
+                                <Map className="w-5 h-5 transition-colors text-gray-600" />
+                              </div>
+                              <h3 className="text-lg font-bold text-gray-900 line-clamp-1 transition-colors">
+                                {roadmap.careerName}
+                              </h3>
                             </div>
                             <button
                               onClick={(e) => handleDelete(e, roadmap.enrollmentId)}
                               disabled={deletingId === roadmap.enrollmentId}
-                              //className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50 opacity-0 group-hover:opacity-100"
-                              className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50"
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all disabled:opacity-50"
                             >
                               {deletingId === roadmap.enrollmentId ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -299,95 +297,83 @@ const CareerRoadmapsList = () => {
                               )}
                             </button>
                           </div>
-                          <h3 className="text-lg font-semibold text-gray-900 mt-3 line-clamp-2">
-                            {roadmap.careerName}
-                          </h3>
                         </div>
 
                         {/* Card Body */}
-                        <div className="p-5 pt-4">
-                          {/* Meta Info */}
-                          <div className="flex items-center gap-4 text-sm text-gray-500 mb-4">
-                            <span className="flex items-center gap-1.5">
-                              <Calendar className="w-3.5 h-3.5" />
-                              {formatDate(roadmap.startedAt || roadmap.lastAccessedAt || roadmap.createdAt || new Date())}
-                            </span>
-                            {roadmap.roadmapData?.totalEstimatedHours && (
-                              <span className="flex items-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5" />
-                                {roadmap.roadmapData.totalEstimatedHours}h
-                              </span>
+                        <div className="p-4 pt-3 flex-1 flex flex-col justify-between">
+                          <div>
+                            {/* Meta & Progress Row */}
+                            <div className="flex items-center justify-between mb-3">
+                              {/* Meta Info */}
+                              <div className="flex flex-col gap-1.5 text-xs text-gray-500 font-medium">
+                                <span className="flex items-center gap-1.5">
+                                  <Calendar className="w-3.5 h-3.5" />
+                                  {formatDate(roadmap.startedAt || roadmap.lastAccessedAt || roadmap.createdAt || new Date())}
+                                </span>
+                                {roadmap.roadmapData?.totalEstimatedHours && (
+                                  <span className="flex items-center gap-1.5">
+                                    <Clock className="w-3.5 h-3.5" />
+                                    {roadmap.roadmapData.totalEstimatedHours}h est.
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Minimal Progress Indicator */}
+                              {(() => {
+                                const prog = getRoadmapProgress(roadmap);
+                                const isComplete = prog.percent === 100;
+                                return (
+                                  <div className="flex items-center gap-2 bg-slate-50 px-2 py-1.5 rounded-lg border border-slate-100">
+                                    <div className="relative w-10 h-10 flex-shrink-0">
+                                      <svg className="w-10 h-10 -rotate-90" viewBox="0 0 44 44">
+                                        <circle cx="22" cy="22" r="18" fill="none" stroke="#e2e8f0" strokeWidth="4" />
+                                        <circle
+                                          cx="22" cy="22" r="18" fill="none"
+                                          className={isComplete ? 'stroke-emerald-500' : 'stroke-indigo-500'}
+                                          strokeWidth="4" strokeLinecap="round"
+                                          strokeDasharray={2 * Math.PI * 18}
+                                          strokeDashoffset={2 * Math.PI * 18 - (prog.percent / 100) * 2 * Math.PI * 18}
+                                        />
+                                      </svg>
+                                    </div>
+                                    <div className="flex flex-col">
+                                      <span className={`text-[14px] font-bold leading-none ${isComplete ? 'text-emerald-700' : 'text-indigo-700'}`}>
+                                        {prog.percent}%
+                                      </span>
+                                      <span className="text-[11px] text-gray-500 font-medium mt-0.5 leading-none">
+                                        {prog.completed}/{prog.total}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+
+                            {/* Tools Row */}
+                            {tools.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 mb-3">
+                                {tools.slice(0, 3).map((tool, i) => (
+                                  <span key={i} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100/50 text-xs font-medium rounded-md">
+                                    {tool}
+                                  </span>
+                                ))}
+                                {tools.length > 3 && (
+                                  <span className="px-2 py-0.5 bg-slate-50 text-slate-500 border border-slate-100 text-xs font-medium rounded-md">
+                                    +{tools.length - 3}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
 
-                          {/* Tools */}
-                          {tools.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 mb-4">
-                              {tools.slice(0, 4).map((tool, i) => (
-                                <span
-                                  key={i}
-                                  className="px-2.5 py-1 bg-slate-100 text-gray-700 text-xs font-medium rounded-lg"
-                                >
-                                  {tool}
-                                </span>
-                              ))}
-                              {tools.length > 4 && (
-                                <span className="px-2.5 py-1 text-gray-500 text-xs font-medium">
-                                  +{tools.length - 4} more
-                                </span>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Circular Progress Indicator */}
-                          {(() => {
-                            const prog = getRoadmapProgress(roadmap);
-                            const r = 18;
-                            const circ = 2 * Math.PI * r;
-                            const offset = circ - (prog.percent / 100) * circ;
-                            return (
-                              <div className="mb-4 flex items-center gap-4">
-                                <div className="relative w-14 h-14 flex-shrink-0">
-                                  <svg className="w-14 h-14 -rotate-90" viewBox="0 0 44 44">
-                                    <circle cx="22" cy="22" r={r} fill="none" stroke="#f1f5f9" strokeWidth="3" />
-                                    <circle
-                                      cx="22" cy="22" r={r} fill="none"
-                                      className={prog.percent === 100 ? 'stroke-emerald-500' : 'stroke-blue-500'}
-                                      strokeWidth="3" strokeLinecap="round"
-                                      strokeDasharray={circ}
-                                      strokeDashoffset={offset}
-                                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                                    />
-                                  </svg>
-                                  <div className="absolute inset-0 flex items-center justify-center">
-                                    <span className={`text-xs font-bold ${prog.percent === 100 ? 'text-emerald-600' : 'text-gray-700'}`}>{prog.percent}%</span>
-                                  </div>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="text-xs text-gray-500 flex items-center gap-1">
-                                    <TrendingUp className="w-3 h-3" />
-                                    Progress
-                                  </div>
-                                  <div className="text-sm font-medium text-gray-700 mt-0.5">
-                                    {prog.completed} / {prog.total} lessons
-                                  </div>
-                                  {prog.percent === 100 && (
-                                    <span className="text-[10px] text-emerald-600 font-medium">Complete ✓</span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })()}
-
                           {/* Footer */}
-                          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                            <span className="text-sm text-gray-500">
-                              {roadmap.roadmapData?.domains?.length || 0} domains
+                          <div className="flex items-center justify-between pt-3 mt-1 border-t border-slate-100">
+                            <span className="text-xs font-semibold text-gray-500">
+                              {roadmap.roadmapData?.domains?.length || 0} Domains
                             </span>
-                            <div className={`flex items-center gap-1 text-sm font-medium transition-colors ${isHovered ? 'text-gray-900' : 'text-gray-400'
-                              }`}>
-                              <span>View</span>
-                              <ChevronRight className="w-4 h-4" />
+                            <div className="flex items-center gap-1 text-xs font-bold transition-colors text-gray-400 group-hover:text-gray-600">
+                              <span>Open Roadmap</span>
+                              <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                             </div>
                           </div>
                         </div>

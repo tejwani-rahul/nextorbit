@@ -18,7 +18,7 @@ import {
 const SkillProgress = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  
+
   const { clerkUser, dataLoaded } = useAuth();
   const allCourses = useSelector(selectEnrollments) || []; // All courses (sub-courses + specializations)
   const subCourses = useSelector(selectSubCourses) || []; // Sub-courses only
@@ -31,7 +31,7 @@ const SkillProgress = () => {
   const [activeTab, setActiveTab] = useState('inProgress');
   const [expandedSpecializations, setExpandedSpecializations] = useState({});
   const [expandedTopics, setExpandedTopics] = useState({}); // Track expanded topics per sub-course
-  
+
   // Prevent repeated fetches - only fetch once
   const fetchedOnce = useRef(false);
 
@@ -114,10 +114,10 @@ const SkillProgress = () => {
   // MUST be before any early returns to follow Rules of Hooks
   const filteredCourses = useMemo(() => {
     let filtered;
-    
+
     if (activeTab === 'inProgress') {
       // Show only in-progress sub-courses
-      filtered = subCourses.filter(course => 
+      filtered = subCourses.filter(course =>
         course.status === 'in-progress' && !course.completed
       );
     } else {
@@ -126,18 +126,18 @@ const SkillProgress = () => {
       const skillsWithSpecializations = new Set(
         specializations.map(spec => spec.skillId || spec.skill?._id)
       );
-      
+
       // Only show completed sub-courses that DON'T have a specialization
       const completedSubCourses = subCourses.filter(course => {
         if (!course.completed) return false;
         const skillId = course.skillId || course.skill?._id;
         return !skillsWithSpecializations.has(skillId);
       });
-      
+
       // Combine: specializations + completed sub-courses without specializations
       filtered = [...specializations, ...completedSubCourses];
     }
-    
+
     console.log(`[SkillProgress] Filtered ${activeTab}:`, filtered.length, 'courses');
     return filtered;
   }, [subCourses, specializations, activeTab]);
@@ -169,278 +169,285 @@ const SkillProgress = () => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Skill Learning Progress" />
-      
+
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Skill Learning Progress
-          </h1>
-          <p className="text-gray-500">
-            Track your journey across all enrolled courses
-          </p>
-        </div>
-
-        {/* Statistics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-6 hover:shadow-2xl transition">
-            <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mb-3 shadow-sm">
-              <BookOpen className="w-6 h-6 text-gray-700" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900 mb-1">{totalCourses}</p>
-            <p className="text-sm text-gray-500">Total Sub-Courses</p>
-          </div>
-          
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-6 hover:shadow-2xl transition">
-            <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mb-3 shadow-sm">
-              <TrendingUp className="w-6 h-6 text-gray-700" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900 mb-1">{activeCourses}</p>
-            <p className="text-sm text-gray-500">In Progress</p>
-          </div>
-          
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-6 hover:shadow-2xl transition">
-            <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mb-3 shadow-sm">
-              <Award className="w-6 h-6 text-gray-700" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900 mb-1">{completedCourses}</p>
-            <p className="text-sm text-gray-500">Completed</p>
-          </div>
-          
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-6 hover:shadow-2xl transition">
-            <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mb-3 shadow-sm">
-              <Star className="w-6 h-6 text-white" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900 mb-1">{specializationsCount}</p>
-            <p className="text-sm text-gray-500">Specializations</p>
-          </div>
-          
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-6 hover:shadow-2xl transition">
-            <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mb-3 shadow-sm">
-              <Clock className="w-6 h-6 text-gray-700" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900 mb-1">{avgProgress}%</p>
-            <p className="text-sm text-gray-500">Avg Progress</p>
-          </div>
-        </div>
-
-        {/* Filter Tabs */}
-        <div className="flex items-center gap-4 mb-6">
-          <div className="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-full p-1 shadow-xl">
-            <button
-              onClick={() => setActiveTab('inProgress')}
-              className={`px-6 py-2 rounded-full text-sm font-medium transition ${
-                activeTab === 'inProgress'
-                  ? 'bg-[#111827] text-white shadow-md'
-                  : 'text-gray-600 hover:bg-slate-50'
-              }`}
-            >
-              In Progress ({activeCourses})
-            </button>
-            <button
-              onClick={() => setActiveTab('completed')}
-              className={`px-6 py-2 rounded-full text-sm font-medium transition ${
-                activeTab === 'completed'
-                  ? 'bg-[#111827] text-white shadow-md'
-                  : 'text-gray-600 hover:bg-slate-50'
-              }`}
-            >
-              Completed ({completedCourses})
-            </button>
-          </div>
-        </div>
-
-        {/* Error Message */}
-        {error && (
-          <div className="bg-white/80 backdrop-blur-xl border border-red-200 rounded-[32px] p-6 mb-6 shadow-xl">
-            <p className="text-red-600">{error}</p>
-          </div>
-        )}
-
-        {/* Course List */}
-        {allCourses.length === 0 ? (
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-12 text-center">
-            <div className="w-20 h-20 rounded-[24px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
-              <BookOpen className="w-10 h-10 text-gray-700" />
-            </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">No courses yet</h3>
-            <p className="text-gray-500 mb-6">
-              Start your learning journey by enrolling in a course
+        <div className="max-w-5xl mx-auto">
+          {/* Header */}
+          <div className="mb-8">
+            <h1 className="text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
+              Skill Learning Progress
+            </h1>
+            <p className="text-slate-500 font-medium text-sm md:text-base">
+              Track your journey across all enrolled courses and specializations.
             </p>
-            <button
-              onClick={() => navigate('/skills')}
-              className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium shadow-lg"
-            >
-              Browse Courses
-            </button>
           </div>
-        ) : filteredCourses.length === 0 ? (
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl p-12 text-center">
-            <div className="w-20 h-20 rounded-[24px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
-              {activeTab === 'completed' ? (
-                <Award className="w-10 h-10 text-gray-700" />
-              ) : (
-                <TrendingUp className="w-10 h-10 text-gray-700" />
-              )}
+
+          {/* Statistics Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center mb-4">
+                <BookOpen className="w-5 h-5 text-indigo-500" />
+              </div>
+              <p className="text-2xl font-bold text-slate-900 leading-tight mb-1">{totalCourses}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sub-Courses</p>
             </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">
-              {activeTab === 'completed' ? 'No completed courses yet' : 'No courses in progress'}
-            </h3>
-            <p className="text-gray-500 mb-6">
-              {activeTab === 'completed' 
-                ? 'Complete courses to see them here'
-                : 'Enroll in a course to start learning'}
-            </p>
-            {activeTab === 'inProgress' && (
+
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center mb-4">
+                <TrendingUp className="w-5 h-5 text-blue-600" />
+              </div>
+              <p className="text-2xl font-bold text-slate-900 leading-tight mb-1">{activeCourses}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">In Progress</p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center mb-4">
+                <Award className="w-5 h-5 text-emerald-600" />
+              </div>
+              <p className="text-2xl font-bold text-slate-900 leading-tight mb-1">{completedCourses}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Completed</p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center mb-4">
+                <Star className="w-5 h-5 text-indigo-600" />
+              </div>
+              <p className="text-2xl font-bold text-slate-900 leading-tight mb-1">{specializationsCount}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Specializations</p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center mb-4">
+                <Clock className="w-5 h-5 text-amber-600" />
+              </div>
+              <p className="text-2xl font-bold text-slate-900 leading-tight mb-1">{avgProgress}%</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Avg Progress</p>
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="mb-8">
+            <div className="relative inline-flex p-1 bg-slate-100 rounded-xl shadow-sm border border-slate-200/60 w-full sm:w-auto min-w-[280px]">
+              {/* Sliding Background */}
+              <div 
+                className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-sm border border-slate-200/50 transition-transform duration-300 ease-out"
+                style={{
+                  transform: activeTab === 'inProgress' ? 'translateX(0)' : 'translateX(100%)'
+                }}
+              />
+              <button
+                onClick={() => setActiveTab('inProgress')}
+                className={`relative z-10 flex-1 px-5 py-2 text-sm font-semibold transition-colors duration-300 focus:outline-none ${activeTab === 'inProgress' ? 'text-indigo-700' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                In Progress ({activeCourses})
+              </button>
+              <button
+                onClick={() => setActiveTab('completed')}
+                className={`relative z-10 flex-1 px-5 py-2 text-sm font-semibold transition-colors duration-300 focus:outline-none ${activeTab === 'completed' ? 'text-emerald-700' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                Completed ({completedCourses})
+              </button>
+            </div>
+          </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 mb-6">
+              <p className="text-sm font-medium text-red-700">{error}</p>
+            </div>
+          )}
+
+          {/* Course List */}
+          {allCourses.length === 0 ? (
+            <div className="bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center max-w-2xl mx-auto mt-12">
+              <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-5 shadow-sm">
+                <BookOpen className="w-8 h-8 text-slate-400" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-2">No courses yet</h3>
+              <p className="text-sm text-slate-500 font-medium mb-6">
+                Start your learning journey by enrolling in a course and mastering a new skill.
+              </p>
               <button
                 onClick={() => navigate('/skills')}
-                className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium shadow-lg"
+                className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-sm text-sm"
               >
                 Browse Courses
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {filteredCourses.map((enrollment) => {
-              // Handle specialization display
-              if (enrollment.isSpecialization) {
-                const isExpanded = expandedSpecializations[enrollment._id];
-                
+            </div>
+          ) : filteredCourses.length === 0 ? (
+            <div className="bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center max-w-2xl mx-auto mt-12">
+              <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-5 shadow-sm">
+                {activeTab === 'completed' ? (
+                  <Award className="w-8 h-8 text-slate-400" />
+                ) : (
+                  <TrendingUp className="w-8 h-8 text-slate-400" />
+                )}
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-2">
+                {activeTab === 'completed' ? 'No completed courses yet' : 'No courses in progress'}
+              </h3>
+              <p className="text-sm text-slate-500 font-medium mb-6">
+                {activeTab === 'completed'
+                  ? 'Keep learning! Your completed skills and specializations will appear here.'
+                  : 'Enroll in a new course to start climbing the tech ladder.'}
+              </p>
+              {activeTab === 'inProgress' && (
+                <button
+                  onClick={() => navigate('/skills')}
+                  className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-sm text-sm"
+                >
+                  Browse Courses
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredCourses.map((enrollment) => {
+                // ─── SPECIALIZATION DISPLAY ───
+                if (enrollment.isSpecialization) {
+                  const isExpanded = expandedSpecializations[enrollment._id];
+
+                  return (
+                    <div
+                      key={enrollment._id}
+                      className="group bg-white border border-indigo-200 rounded-2xl shadow-sm hover:shadow-md transition-all overflow-hidden relative"
+                    >
+                      <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-500"></div>
+
+                      {/* Specialization Header */}
+                      <div className="p-6 md:p-8">
+                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-6">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h3 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">
+                                {enrollment.courseName}
+                              </h3>
+                              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold uppercase tracking-wider">
+                                <Star className="w-3.5 h-3.5" />
+                                Specialization
+                              </div>
+                            </div>
+                            <p className="text-sm font-medium text-slate-500">
+                              Mastered all {enrollment.subCourses?.length || 3} levels in <span className="text-slate-700 font-semibold">{enrollment.skillName}</span>
+                            </p>
+                          </div>
+
+                          <div className="flex-shrink-0 flex items-center h-full">
+                            <DownloadCertificate
+                              skillId={enrollment.skillId || enrollment.skill?._id}
+                              skillName={enrollment.skillName}
+                              progress={100}
+                              compact={true}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Expand Button */}
+                        <button
+                          onClick={() => toggleSpecialization(enrollment._id)}
+                          className="w-full flex items-center justify-between p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors group-hover:border-indigo-100"
+                        >
+                          <span className="text-sm font-bold text-slate-700">
+                            Included Sub-Courses
+                          </span>
+                          <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {/* Expanded Sub-Courses */}
+                        {isExpanded && (
+                          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 animate-fadeIn">
+                            {enrollment.subCourses?.map((levelName) => (
+                              <div
+                                key={levelName}
+                                className="flex items-center gap-3 p-3 rounded-xl bg-white border border-slate-200 shadow-sm"
+                              >
+                                <div className="w-8 h-8 flex-shrink-0 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center">
+                                  <CheckCircle className="w-4 h-4 text-emerald-600" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-slate-900 truncate">
+                                    {levelName.charAt(0).toUpperCase() + levelName.slice(1)}
+                                  </p>
+                                  <p className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider">Completed</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                // ─── REGULAR SUB-COURSE DISPLAY ───
                 return (
                   <div
                     key={enrollment._id}
-                    className="bg-gradient-to-br from-blue-50 to-purple-50 backdrop-blur-xl border-2 border-purple-300 rounded-[32px] shadow-xl hover:shadow-2xl transition overflow-hidden"
+                    className="group bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                   >
-                    {/* Specialization Header */}
-                    <div className="p-8">
-                      <div className="flex items-start justify-between mb-6">
+                    <div className="p-6 md:p-8">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 mb-5 md:mb-6">
                         <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-3">
-                            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg">
-                              <Star className="w-6 h-6 text-white" />
-                            </div>
-                            <h3 className="text-2xl font-bold text-gray-900">
-                              {enrollment.courseName}
-                            </h3>
+                          <h3 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900 mb-3 group-hover:text-indigo-600 transition-colors">
+                            {enrollment.courseName}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold uppercase tracking-wider">
+                              <BookOpen className="w-3.5 h-3.5" />
+                              {enrollment.level ? enrollment.level : 'N/A'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white border border-slate-200 text-slate-500 text-xs font-bold tracking-wider">
+                              <Clock className="w-3.5 h-3.5" />
+                              {enrollment.completedTopics || 0}/{enrollment.totalTopics || 0} Lessons
+                            </span>
                           </div>
-                          <p className="text-gray-600 ml-15">
-                            Completed all {enrollment.subCourses?.length || 3} levels in {enrollment.skillName}
-                          </p>
                         </div>
-                        
-                        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg">
-                          <Award className="w-5 h-5" />
-                          <span className="font-semibold">Specialization</span>
-                        </div>
-                      </div>
 
-                      {/* Expand Button */}
-                      <button
-                        onClick={() => toggleSpecialization(enrollment._id)}
-                        className="w-full flex items-center justify-between p-4 rounded-[16px] bg-white/60 hover:bg-white/80 border border-purple-200 transition"
-                      >
-                        <span className="text-sm font-medium text-gray-700">
-                          View Component Sub-Courses
-                        </span>
-                        <ChevronDown className={`w-5 h-5 text-gray-600 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                      </button>
-
-                      {/* Download Certificate Button for Specialization */}
-                      <div className="mt-4">
-                        <DownloadCertificate 
-                          skillId={enrollment.skillId || enrollment.skill?._id}
-                          skillName={enrollment.skillName}
-                          progress={100}
-                        />
-                      </div>
-
-                      {/* Expanded Sub-Courses */}
-                      {isExpanded && (
-                        <div className="mt-4 space-y-3">
-                          {enrollment.subCourses?.map((levelName) => (
-                            <div
-                              key={levelName}
-                              className="flex items-center gap-3 p-4 rounded-[16px] bg-white/80 border border-gray-200"
-                            >
-                              <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
-                                <Award className="w-5 h-5 text-green-600" />
-                              </div>
-                              <div className="flex-1">
-                                <p className="font-semibold text-gray-900">
-                                  {enrollment.skillName} - {levelName.charAt(0).toUpperCase() + levelName.slice(1)}
-                                </p>
-                                <p className="text-xs text-gray-500">Completed</p>
+                        <div className="flex-shrink-0 w-full md:w-auto">
+                          {enrollment.completed ? (
+                            <div className="flex flex-col sm:flex-row items-center gap-3">
+                              <DownloadCertificate
+                                skillId={enrollment.skillId || enrollment.skill?._id}
+                                skillName={enrollment.courseName}
+                                progress={100}
+                                compact={true}
+                              />
+                              <div className="inline-flex items-center justify-center w-full sm:w-auto gap-2 px-5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 shadow-sm">
+                                <CheckCircle className="w-5 h-5" />
+                                <span className="font-bold text-sm">Completed</span>
                               </div>
                             </div>
-                          ))}
+                          ) : (
+                            <button
+                              onClick={() => handleNavigateToCourse(enrollment)}
+                              className="flex items-center justify-center w-full md:w-auto gap-2 px-6 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-indigo-600 transition-colors shadow-sm text-sm"
+                            >
+                              Continue
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
-                      )}
+                      </div>
+
+                      {/* Progress Bar */}
+                      <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Course Progress</span>
+                          <span className={`text-sm font-bold ${enrollment.completed ? 'text-emerald-600' : 'text-indigo-600'}`}>{enrollment.progressPercentage || 0}%</span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-700 ease-out ${enrollment.completed ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                            style={{ width: `${enrollment.progressPercentage || 0}%` }}
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );
-              }
-              
-              // Handle regular sub-course display
-              return (
-                <div
-                  key={enrollment._id}
-                  className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] shadow-xl hover:shadow-2xl transition overflow-hidden"
-                >
-                  {/* Course Header */}
-                  <div className="p-8">
-                    <div className="flex items-start justify-between mb-6">
-                      <div className="flex-1">
-                        <h3 className="text-2xl font-bold text-gray-900 mb-2">
-                          {enrollment.courseName}
-                        </h3>
-                        <div className="flex items-center gap-4 text-sm text-gray-600">
-                          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 border border-gray-200">
-                            <BookOpen className="w-4 h-4" />
-                            {enrollment.level ? enrollment.level.charAt(0).toUpperCase() + enrollment.level.slice(1) : 'N/A'}
-                          </span>
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="w-4 h-4" />
-                            {enrollment.completedTopics || 0}/{enrollment.totalTopics || 0} Topics
-                          </span>
-                        </div>
-                      </div>
-                      
-                      {enrollment.completed ? (
-                        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 border border-green-200">
-                          <Award className="w-5 h-5 text-green-600" />
-                          <span className="text-green-700 font-semibold">Completed</span>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => handleNavigateToCourse(enrollment)}
-                          className="px-6 py-3 rounded-[16px] bg-gradient-to-br from-blue-600 to-purple-600 text-white font-semibold hover:from-blue-700 hover:to-purple-700 transition shadow-lg hover:shadow-xl"
-                        >
-                          Continue Learning
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="mb-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium text-gray-700">Progress</span>
-                        <span className="text-sm font-bold text-gray-900">{enrollment.progressPercentage || 0}%</span>
-                      </div>
-                      <div className="h-3 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
-                        <div
-                          className="h-full bg-gradient-to-r from-blue-500 to-purple-600 transition-all duration-500 shadow-inner"
-                          style={{ width: `${enrollment.progressPercentage || 0}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              })}
+            </div>
+          )}
         </div>
       </main>
     </div>
