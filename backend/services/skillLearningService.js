@@ -144,7 +144,8 @@ async function generateStructuredWithRetries({
   model,
   temperature,
   maxTokens,
-  systemPrompt
+  systemPrompt,
+  preprocessForValidation = (payload) => payload
 }) {
   let lastError;
   let retryPrompt = prompt;
@@ -161,7 +162,8 @@ async function generateStructuredWithRetries({
 
       const parsed = parseJSONResponse(response);
       const normalized = normalizeGeneratedIdsAndOrder(parsed);
-      return schema.parse(normalized);
+      const preprocessed = preprocessForValidation(normalized);
+      return schema.parse(preprocessed);
     } catch (error) {
       lastError = error;
       const errorMessage = error?.issues ? JSON.stringify(error.issues) : error.message;
@@ -281,6 +283,14 @@ OUTPUT (strict JSON, no markdown):
 const ensureMinimumContentStructure = (payload) => {
   if (!payload || typeof payload !== 'object') return payload;
 
+  const ensureMinString = (value, min, fallback) => {
+    const str = typeof value === 'string' ? value.trim() : '';
+    if (str.length >= min) return str;
+    return fallback;
+  };
+
+  const ensureArray = (value) => (Array.isArray(value) ? value : []);
+
   // Ensure realWorldApplications (min 3)
   if (!Array.isArray(payload.realWorldApplications)) {
     payload.realWorldApplications = [];
@@ -302,6 +312,17 @@ const ensureMinimumContentStructure = (payload) => {
 
   payload.levels.forEach((level) => {
     if (!level || typeof level !== 'object') return;
+
+    level.description = ensureMinString(
+      level.description,
+      20,
+      'This level builds practical understanding through clear and structured learning outcomes.'
+    );
+
+    level.learningObjectives = ensureArray(level.learningObjectives);
+    while (level.learningObjectives.length < 3) {
+      level.learningObjectives.push(`Learning objective ${level.learningObjectives.length + 1}`);
+    }
 
     // Normalize level name
     const levelName = (level.level || '').toLowerCase();
@@ -329,6 +350,17 @@ const ensureMinimumContentStructure = (payload) => {
     // Process modules: ensure each has >=2 topics with >=2 subtopics
     level.modules.forEach((module, moduleIndex) => {
       if (!module || typeof module !== 'object') return;
+
+      module.description = ensureMinString(
+        module.description,
+        30,
+        'This module provides focused, hands-on guidance with practical concepts and outcomes.'
+      );
+
+      module.learningObjectives = ensureArray(module.learningObjectives);
+      while (module.learningObjectives.length < 2) {
+        module.learningObjectives.push(`Module objective ${module.learningObjectives.length + 1}`);
+      }
 
       // Set order if missing
       if (!Number.isInteger(module.order) || module.order < 1) {
@@ -367,6 +399,17 @@ const ensureMinimumContentStructure = (payload) => {
       module.topics.forEach((topic, topicIndex) => {
         if (!topic || typeof topic !== 'object') return;
 
+        topic.description = ensureMinString(
+          topic.description,
+          25,
+          'This topic explains key concepts in depth with practical examples and clear outcomes.'
+        );
+
+        topic.learningOutcomes = ensureArray(topic.learningOutcomes);
+        while (topic.learningOutcomes.length < 2) {
+          topic.learningOutcomes.push(`Learning outcome ${topic.learningOutcomes.length + 1}`);
+        }
+
         // Set order if missing
         if (!Number.isInteger(topic.order) || topic.order < 1) {
           topic.order = topicIndex + 1;
@@ -401,18 +444,56 @@ const ensureMinimumContentStructure = (payload) => {
 
         // Ensure keyPoints (min 2) in each subtopic
         topic.subtopics.forEach((subtopic) => {
+          subtopic.description = ensureMinString(
+            subtopic.description,
+            15,
+            'This subtopic explains important details and practical understanding.'
+          );
+
           if (!Array.isArray(subtopic.keyPoints)) {
             subtopic.keyPoints = [];
           }
           while (subtopic.keyPoints.length < 2) {
             subtopic.keyPoints.push(`Key point ${subtopic.keyPoints.length + 1}`);
           }
+
+          if (!Array.isArray(subtopic.tasks)) {
+            subtopic.tasks = [];
+          }
+          subtopic.tasks.forEach((task, taskIndex) => {
+            if (!task || typeof task !== 'object') return;
+            task.description = ensureMinString(
+              task.description,
+              20,
+              'Complete this task to apply and verify the concepts from this subtopic.'
+            );
+            if (!task.type) {
+              task.type = 'theoretical';
+            }
+            if (!Number.isInteger(task.order) || task.order < 1) {
+              task.order = taskIndex + 1;
+            }
+          });
         });
 
         // Ensure practicalTasks exists
         if (!Array.isArray(topic.practicalTasks)) {
           topic.practicalTasks = [];
         }
+        topic.practicalTasks.forEach((task, taskIndex) => {
+          if (!task || typeof task !== 'object') return;
+          task.description = ensureMinString(
+            task.description,
+            20,
+            'Use this practical exercise to apply the topic concepts in a realistic scenario.'
+          );
+          if (!task.type) {
+            task.type = 'practical';
+          }
+          if (!Number.isInteger(task.order) || task.order < 1) {
+            task.order = taskIndex + 1;
+          }
+        });
       });
     });
   });
@@ -564,7 +645,8 @@ OUTPUT (strict JSON, no markdown):
       model: SKILL_BUILDER_MODEL,
       temperature: 0.2,
       maxTokens: 6000,
-      systemPrompt: "You are a Detailed Curriculum API. Output valid JSON only. Be thorough and specific."
+      systemPrompt: "You are a Detailed Curriculum API. Output valid JSON only. Be thorough and specific.",
+      preprocessForValidation: ensureMinimumContentStructure
     });
     
     // Normalize IDs and order, then pad to ensure schema minimums
@@ -720,6 +802,8 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
   console.log(`💾 [Skill Storage] Saving: "${skillData.name}"`);
   
   try {
+    const normalizedLevels = normalizeLevelsForSkillModel(skillData.levels || []);
+
     // Generate slug
     const slug = skillData.name
       .toLowerCase()
@@ -758,7 +842,7 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
       icon: getSkillIcon(skillData.category),
       
       // LLM-generated content
-      levels: skillData.levels,
+      levels: normalizedLevels,
       totalEstimatedTime: skillData.totalEstimatedTime,
       keySkillAreas: skillData.keySkillAreas,
       realWorldApplications: skillData.realWorldApplications,
@@ -766,12 +850,12 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
       careerPaths: skillData.careerPaths,
       
       // Legacy backward compatibility
-      roadmap: convertToLegacyRoadmap(skillData.levels),
+      roadmap: convertToLegacyRoadmap(normalizedLevels),
       
       // Search and embeddings
       intentVector,
       aliases,
-      searchTags: generateSearchTags(skillData),
+      searchTags: generateSearchTags({ ...skillData, levels: normalizedLevels }),
       
       // Generation metadata
       isLLMGenerated: true,
@@ -786,7 +870,7 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
       features: {
         hasChat: true,
         hasCertificate: true,
-        hasProjects: skillData.levels.some(level => 
+        hasProjects: normalizedLevels.some(level => 
           level.modules?.some(module => module.moduleProject)
         ),
         hasQuizzes: false // Will be enabled when quiz system is implemented
@@ -983,8 +1067,8 @@ const generateSkillAliases = (skillName) => {
 const generateSearchTags = (skillData) => {
   const tags = [
     skillData.category.toLowerCase(),
-    ...skillData.keySkillAreas.map(area => area.toLowerCase()),
-    ...skillData.levels.map(level => level.level)
+    ...(skillData.keySkillAreas || []).map(area => area.toLowerCase()),
+    ...(skillData.levels || []).map(level => level.level || level.name).filter(Boolean)
   ];
   
   // Add industry tags
@@ -1017,20 +1101,119 @@ const getSkillIcon = (category) => {
   return iconMap[category] || '📚';
 };
 
+const normalizeEstimatedTime = (value) => {
+  if (!value || typeof value !== 'object') {
+    return { hours: 1, minutes: 0 };
+  }
+
+  if (typeof value.hours === 'number') {
+    return {
+      hours: Math.max(0, Math.floor(value.hours)),
+      minutes: Math.max(0, Math.min(59, Math.floor(value.minutes || 0)))
+    };
+  }
+
+  if (typeof value.value === 'number' && typeof value.unit === 'string') {
+    const totalMinutes = value.unit === 'hours'
+      ? Math.round(value.value * 60)
+      : Math.round(value.value);
+    return {
+      hours: Math.floor(Math.max(0, totalMinutes) / 60),
+      minutes: Math.max(0, totalMinutes % 60)
+    };
+  }
+
+  return { hours: 1, minutes: 0 };
+};
+
+const normalizeTopicForStorage = (topic, index, parentId) => {
+  const safeTopic = topic && typeof topic === 'object' ? topic : {};
+  const id = safeTopic.id || `${parentId}-topic-${index + 1}`;
+
+  return {
+    ...safeTopic,
+    id,
+    title: safeTopic.title || `Topic ${index + 1}`,
+    description: safeTopic.description || 'Topic content and practical guidance for this level.',
+    order: Number.isInteger(safeTopic.order) && safeTopic.order > 0 ? safeTopic.order : index + 1,
+    quizId: safeTopic.quizId || null,
+    estimatedTime: normalizeEstimatedTime(safeTopic.estimatedTime)
+  };
+};
+
+const flattenLevelTopics = (level) => {
+  if (Array.isArray(level.topics) && level.topics.length > 0) {
+    return level.topics.map((topic, index) => normalizeTopicForStorage(topic, index, level.name || level.level || 'level'));
+  }
+
+  const flattened = [];
+  (level.modules || []).forEach((moduleItem, moduleIndex) => {
+    (moduleItem.topics || []).forEach((topic, topicIndex) => {
+      flattened.push(
+        normalizeTopicForStorage(
+          topic,
+          flattened.length,
+          moduleItem.id || `${level.name || level.level || 'level'}-module-${moduleIndex + 1}`
+        )
+      );
+    });
+  });
+
+  return flattened;
+};
+
+const normalizeLevelsForSkillModel = (levels) => {
+  const defaultLevelOrder = ['beginner', 'intermediate', 'advanced'];
+
+  return (Array.isArray(levels) ? levels : []).map((level, index) => {
+    const safeLevel = level && typeof level === 'object' ? level : {};
+    const normalizedLevel = String(safeLevel.level || safeLevel.name || defaultLevelOrder[index] || 'beginner').toLowerCase();
+
+    const normalized = {
+      ...safeLevel,
+      name: normalizedLevel,
+      level: normalizedLevel,
+      title: safeLevel.title || `${normalizedLevel.charAt(0).toUpperCase()}${normalizedLevel.slice(1)} Level`,
+      description: safeLevel.description || 'Structured learning progression for this level.',
+      estimatedTime: normalizeEstimatedTime(safeLevel.estimatedTime),
+      prerequisites: Array.isArray(safeLevel.prerequisites) ? safeLevel.prerequisites : [],
+      learningObjectives: Array.isArray(safeLevel.learningObjectives) && safeLevel.learningObjectives.length > 0
+        ? safeLevel.learningObjectives
+        : ['Build practical competency through guided learning outcomes.']
+    };
+
+    normalized.topics = flattenLevelTopics(normalized);
+    return normalized;
+  });
+};
+
 /**
  * Convert new levels structure to legacy roadmap format (backward compatibility)
  */
 const convertToLegacyRoadmap = (levels) => {
-  return levels.map(level => ({
-    name: level.level,
-    topics: (level.topics || []).map(topic => ({
-      id: topic.id,
-      title: topic.title,
-      description: topic.description,
-      order: topic.order,
-      quizId: null // Legacy field
-    }))
-  }));
+  return (Array.isArray(levels) ? levels : []).map((level, levelIndex) => {
+    const levelName = String(level.name || level.level || ['beginner', 'intermediate', 'advanced'][levelIndex] || 'beginner').toLowerCase();
+    const topics = flattenLevelTopics({ ...level, name: levelName });
+
+    return {
+      name: levelName,
+      level: levelName,
+      title: level.title || `${levelName.charAt(0).toUpperCase()}${levelName.slice(1)} Level`,
+      description: level.description || 'Structured learning progression for this level.',
+      prerequisites: Array.isArray(level.prerequisites) ? level.prerequisites : [],
+      learningObjectives: Array.isArray(level.learningObjectives) ? level.learningObjectives : [],
+      estimatedTime: normalizeEstimatedTime(level.estimatedTime),
+      topics: topics.map((topic, topicIndex) => ({
+        ...topic,
+        id: topic.id || `${levelName}-topic-${topicIndex + 1}`,
+        title: topic.title || `Topic ${topicIndex + 1}`,
+        description: topic.description || 'Topic learning content and practice guidance.',
+        order: Number.isInteger(topic.order) && topic.order > 0 ? topic.order : topicIndex + 1,
+        quizId: topic.quizId || null,
+        estimatedTime: normalizeEstimatedTime(topic.estimatedTime)
+      }))
+    };
+  });
 };
 
 module.exports = {

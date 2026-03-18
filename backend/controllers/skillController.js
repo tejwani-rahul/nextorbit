@@ -386,6 +386,38 @@ const analyzeSkillRequest = async (req, res) => {
   try {
     const validatedInput = skillAnalysisRequestSchema.parse(req.body);
     const analysis = await analyzeSkill(validatedInput.skillName, validatedInput);
+
+    if (analysis.status === 'GENERATED' && analysis.skill) {
+      const savedSkill = await saveGeneratedSkill(analysis.skill, {
+        createdBy: req.user._id,
+        source: 'analyze_skill_request',
+        requestedSkillName: validatedInput.skillName,
+        validation: analysis.validation
+      });
+
+      const enrollmentResult = await enrollUserInSkill(req.user._id, savedSkill._id, {
+        autoStartBeginner: true
+      });
+
+      enrichSkillWithResources(savedSkill._id).catch(err =>
+        console.error('Background resource enrichment failed:', err)
+      );
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          ...analysis,
+          status: 'GENERATED_SAVED_ENROLLED',
+          action: 'created_and_enrolled',
+          skill: savedSkill,
+          savedSkillId: savedSkill._id,
+          enrollment: enrollmentResult.enrollment,
+          enrollmentCreated: enrollmentResult.isNew
+        },
+        message: 'Skill generated, stored, and enrolled at beginner level'
+      });
+    }
+
     res.json({ success: true, data: analysis, message: `Skill analysis complete: ${analysis.status.toLowerCase()}` });
   } catch (error) {
     if (error.name === 'ZodError') {
