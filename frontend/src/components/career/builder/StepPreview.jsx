@@ -1,4 +1,4 @@
-import { Lock, Rocket, AlertCircle, Zap } from 'lucide-react';
+import { Lock, Rocket, AlertCircle, Zap, Sparkles } from 'lucide-react';
 
 /**
  * Step 3: Preview Configuration

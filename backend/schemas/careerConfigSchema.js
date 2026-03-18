@@ -64,12 +64,32 @@ const constraintSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('exclusive_group'),
     // New scoped format: list the specific competing tools
-    group_name: nonEmptyString,                                   // e.g. "Relational Databases"
-    tools: z.array(nonEmptyString).min(2, 'Exclusive group must list at least 2 competing tools'),
+    // e.g. "Relational Databases"
+    group_name: nonEmptyString.optional(),
+    tools: z.array(nonEmptyString)
+      .min(2, 'Exclusive group must list at least 2 competing tools')
+      .optional(),
     message: nonEmptyString,
     // Legacy: domain-level exclusion (old DB records)
     target_domain: z.string().optional()
-  }),
+  }).refine(
+    (data) => {
+      const hasGroup = !!data.group_name;
+      const hasTools = !!data.tools;
+      const hasDomain = !!data.target_domain;
+
+      // Legacy format: domain-only exclusion.
+      if (hasDomain && !hasGroup && !hasTools) {
+        return true;
+      }
+
+      // New format: require both group_name and tools.
+      return hasGroup && hasTools;
+    },
+    {
+      message: 'exclusive_group must specify either target_domain (legacy) or group_name + tools (new format)'
+    }
+  ),
   z.object({
     type: z.literal('requires_tool'),
     trigger_tool: nonEmptyString,
