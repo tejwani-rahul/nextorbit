@@ -20,7 +20,7 @@ const StepProgressIndicator = ({ currentStep }) => {
 
         {/* Active track line - animated */}
         <div
-          className="absolute top-1/2 left-6 sm:left-12 h-[3px] bg-indigo-600 -translate-y-1/2 transition-all duration-700 ease-in-out rounded-full shadow-[0_0_10px_rgba(79,70,229,0.5)]"
+          className="absolute top-1/2 left-6 sm:left-12 h-[3px] bg-indigo-600 -translate-y-1/2 transition-all duration-700 ease-in-out rounded-full"
           style={{ width: `calc((${((currentStep - 1) / (steps.length - 1)) * 100}% - ${((currentStep - 1) / (steps.length - 1)) * (window.innerWidth < 640 ? 3 : 6)}rem))` }}
         />
 
@@ -34,11 +34,11 @@ const StepProgressIndicator = ({ currentStep }) => {
               <div key={item.step} className="flex flex-col items-center justify-center relative group w-8 sm:w-12 cursor-default">
                 {/* Node Circle */}
                 <div
-                  className={`w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full border-[2px] sm:border-[3px] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${isCurrent
-                      ? 'border-indigo-600 bg-white text-indigo-700 shadow-[0_0_15px_rgba(79,70,229,0.4)] scale-110 sm:scale-[1.15]'
+                  className={`w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full border-[2px] sm:border-[2px] transition-all duration-500 ease-out ${isCurrent
+                      ? 'border-indigo-600 bg-white text-indigo-700 scale-110 shadow-sm'
                       : isCompleted
-                        ? 'border-indigo-600 bg-indigo-600 text-white hover:shadow-lg'
-                        : 'border-slate-300 bg-white text-slate-400'
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                        : 'border-slate-200 bg-slate-50 text-slate-400'
                     }`}
                 >
                   {isCompleted ? (
