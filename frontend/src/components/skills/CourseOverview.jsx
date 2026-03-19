@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
@@ -29,6 +29,9 @@ const CourseOverview = () => {
   const loading = useSelector(selectEnrollmentLoading);
   const error = useSelector(selectEnrollmentError);
   const successMessage = useSelector(selectSuccessMessage);
+
+  // Removed global "Load resources" entry-point in favor of
+  // per-topic AI resources inside the learning view.
 
   useEffect(() => {
     if (id) {
@@ -174,7 +177,7 @@ const CourseOverview = () => {
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         {/* Success Message */}
         {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-[32px] text-green-700 flex items-center justify-between shadow-xl">
+          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
             <span>{successMessage}</span>
             <button onClick={() => dispatch(clearSuccessMessage())} className="text-green-700 hover:text-green-900">
               ✕
@@ -184,7 +187,7 @@ const CourseOverview = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-[32px] text-red-700 flex items-center justify-between shadow-xl">
+          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
             <span>{error}</span>
             <button onClick={() => dispatch(clearError())} className="text-red-700 hover:text-red-900">
               ✕
@@ -202,15 +205,15 @@ const CourseOverview = () => {
             <span>Back to Courses</span>
           </button>
           
-          <div className={`backdrop-blur-xl border rounded-[32px] shadow-xl p-8 ${
+          <div className={`backdrop-blur-xl border rounded-4xl shadow-xl p-8 ${
             enrollment?.levels?.beginner?.completed && 
             enrollment?.levels?.intermediate?.completed && 
             enrollment?.levels?.advanced?.completed
-              ? 'bg-gradient-to-br from-blue-50 to-purple-50 border-purple-300 border-2'
+              ? 'bg-linear-to-br from-blue-50 to-purple-50 border-purple-300 border-2'
               : 'bg-white/80 border-gray-200'
           }`}>
             <div className="flex items-start gap-6">
-              <div className="w-20 h-20 rounded-[24px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-4xl flex-shrink-0 shadow-sm">
+              <div className="w-20 h-20 rounded-3xl bg-linear-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-4xl shrink-0 shadow-sm">
                 {skill.icon || <BookOpen className="w-10 h-10 text-gray-700" />}
               </div>
               <div className="flex-1">
@@ -219,14 +222,14 @@ const CourseOverview = () => {
                   {enrollment?.levels?.beginner?.completed && 
                    enrollment?.levels?.intermediate?.completed && 
                    enrollment?.levels?.advanced?.completed && (
-                    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg">
+                    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r from-blue-500 to-purple-600 text-white shadow-lg">
                       <Award className="w-5 h-5" />
                       <span className="font-semibold">Completed</span>
                     </div>
                   )}
                 </div>
                 <p className="text-lg text-gray-500 mb-4">{skill.description}</p>
-                <div className="flex items-center gap-4 text-sm text-gray-500">
+                <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
                   <span className="px-3 py-1 bg-slate-100 text-gray-700 rounded-full border border-gray-200">{skill.category}</span>
                   <span>•</span>
                   <span>{levels.reduce((sum, l) => sum + l.topics, 0)} total topics</span>
@@ -245,7 +248,7 @@ const CourseOverview = () => {
             return (
               <div
                 key={level.name}
-                className={`bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] p-6 shadow-xl ${
+                className={`bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl p-6 shadow-xl ${
                   !status.isUnlocked ? 'opacity-60' : ''
                 }`}
               >
@@ -256,7 +259,7 @@ const CourseOverview = () => {
                   {getLevelIcon(level.name)}
                 </div>
                 
-                <p className="text-gray-500 mb-4 min-h-[48px]">{level.description}</p>
+                <p className="text-gray-500 mb-4 min-h-12">{level.description}</p>
                 
                 <div className="mb-4">
                   <div className="flex justify-between text-sm text-gray-700 mb-2">

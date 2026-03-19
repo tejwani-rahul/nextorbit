@@ -19,8 +19,9 @@ import {
 import {
   syncLearningProgress,
 } from '../../store/slices/learningSlice';
-import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, MessageCircle, Send, Sparkles } from 'lucide-react';
+import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, BookOpen } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
+import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
 
 const LevelLearning = () => {
@@ -40,13 +41,8 @@ const LevelLearning = () => {
   const successMessage = useSelector(selectSuccessMessage);
 
   const [canCompleteLevel, setCanCompleteLevel] = useState(false);
-  const [selectedTopicId, setSelectedTopicId] = useState(null);
-  const [enrichedTopic, setEnrichedTopic] = useState(null);
-  const [enrichedLoading, setEnrichedLoading] = useState(false);
-  const [enrichedError, setEnrichedError] = useState('');
-  const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState([]);
-  const [chatLoading, setChatLoading] = useState(false);
+  const [topicEnrichment, setTopicEnrichment] = useState({}); // { [topicId]: { loading, error, data } }
+  const [topicQuizState, setTopicQuizState] = useState({}); // { [topicId]: { loading, error, questions, answers, submitted, score, passed, moduleId, expanded } }
 
   useEffect(() => {
     if (id) {
@@ -131,57 +127,157 @@ const LevelLearning = () => {
     }
   };
 
-  const handleAttemptQuiz = (topicId, topicTitle) => {
-    // Placeholder for quiz functionality
-    alert(`Quiz for "${topicTitle}" is coming soon! 🎯`);
+  const handleAttemptQuiz = async (topic) => {
+    if (!topic?.id) return;
+
+    const existing = topicQuizState[topic.id];
+    if (existing && existing.questions && !existing.error) {
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topic.id]: {
+          ...existing,
+          expanded: !existing.expanded,
+        },
+      }));
+      return;
+    }
+
+    setTopicQuizState((prev) => ({
+      ...prev,
+      [topic.id]: {
+        loading: true,
+        error: '',
+        questions: [],
+        answers: {},
+        submitted: false,
+        score: 0,
+        passed: false,
+        expanded: true,
+        moduleId: null,
+      },
+    }));
+
+    try {
+      const response = await apiClient.post(
+        `/skills/${id}/topics/${topic.id}/quiz`,
+        { level }
+      );
+      const payload = response.data?.data || {};
+
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topic.id]: {
+          ...prev[topic.id],
+          loading: false,
+          questions: payload.questions || [],
+          moduleId: payload.moduleId || null,
+        },
+      }));
+    } catch (err) {
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topic.id]: {
+          ...(prev[topic.id] || {}),
+          loading: false,
+          error: err.message || 'Failed to generate quiz for this topic',
+        },
+      }));
+    }
+  };
+
+  const handleSubmitQuiz = async (topic) => {
+    const state = topicQuizState[topic.id];
+    if (!state || !state.questions || state.submitted) return;
+
+    const total = state.questions.length;
+    // Require an answer for every question before scoring
+    const hasUnanswered = state.questions.some((_, idx) =>
+      typeof state.answers?.[idx] !== 'number'
+    );
+
+    if (hasUnanswered) {
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topic.id]: {
+          ...prev[topic.id],
+          error: 'Please select an answer for every question before submitting the quiz.',
+        },
+      }));
+      return;
+    }
+
+    let correct = 0;
+
+    state.questions.forEach((q, idx) => {
+      const selected = state.answers?.[idx];
+      if (typeof selected === 'number' && selected === q.correctIndex) {
+        correct += 1;
+      }
+    });
+
+    const score = total > 0 ? Math.round((correct / total) * 100) : 0;
+    const passed = score >= 70;
+
+    setTopicQuizState((prev) => ({
+      ...prev,
+      [topic.id]: {
+        ...prev[topic.id],
+        submitted: true,
+        score,
+        passed,
+        correct,
+        total,
+      },
+    }));
+
+    const moduleId = state.moduleId || topic.id;
+    try {
+      await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
+        level,
+        topicId: topic.id,
+        score,
+        maxScore: 100,
+      });
+    } catch (err) {
+      console.error('Failed to record quiz score:', err);
+    }
   };
 
   const handleOpenTopicResources = async (topic) => {
     if (!topic?.id) return;
 
-    setSelectedTopicId(topic.id);
-    setEnrichedLoading(true);
-    setEnrichedError('');
+    setTopicEnrichment((prev) => ({
+      ...prev,
+      [topic.id]: {
+        ...(prev[topic.id] || {}),
+        loading: true,
+        error: '',
+      },
+    }));
 
     try {
       const response = await apiClient.get(
         `/skills/${id}/topics/${topic.id}/enriched?expand=true&userLevel=${level}&includePractice=true`
       );
-      setEnrichedTopic(response.data?.data || null);
-    } catch (err) {
-      setEnrichedError(err.message || 'Failed to fetch enriched topic');
-      setEnrichedTopic(null);
-    } finally {
-      setEnrichedLoading(false);
-    }
-  };
-
-  const handleSendChat = async () => {
-    const message = chatInput.trim();
-    if (!message || chatLoading) return;
-
-    const userMsg = { role: 'user', content: message };
-    setChatMessages((prev) => [...prev, userMsg]);
-    setChatInput('');
-    setChatLoading(true);
-
-    try {
-      const response = await apiClient.post(`/skills/${id}/chat`, {
-        message,
-        topicId: selectedTopicId,
-        userLevel: level,
-        sessionId: `${id}-${level}`,
-      });
-
-      const assistantResponse = response.data?.data?.response || 'I could not generate a response.';
-      setChatMessages((prev) => [...prev, { role: 'assistant', content: assistantResponse }]);
-    } catch (err) {
-      setChatMessages((prev) => [
+      setTopicEnrichment((prev) => ({
         ...prev,
-        { role: 'assistant', content: `Chat failed: ${err.message || 'Unknown error'}` },
-      ]);
-    } finally {
-      setChatLoading(false);
+        [topic.id]: {
+          ...(prev[topic.id] || {}),
+          loading: false,
+          data: response.data?.data || null,
+          error: '',
+        },
+      }));
+    } catch (err) {
+      setTopicEnrichment((prev) => ({
+        ...prev,
+        [topic.id]: {
+          ...(prev[topic.id] || {}),
+          loading: false,
+          data: null,
+          error: err.message || 'Failed to fetch enriched topic',
+        },
+      }));
     }
   };
 
@@ -417,6 +513,19 @@ const LevelLearning = () => {
               </button>
             )}
           </div>
+
+          {/* Level Certificate (shown when level is completed) */}
+          {isLevelCompleted() && (
+            <div className="mt-6">
+              <DownloadCertificate
+                skillId={id}
+                skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
+                progress={progressPercentage}
+                compact={false}
+                level={level}
+              />
+            </div>
+          )}
         </div>
 
         {/* Topics List */}
@@ -425,7 +534,9 @@ const LevelLearning = () => {
           <div className="space-y-4">
             {topics.map((topic, index) => {
               const isCompleted = getTopicProgress(topic.id);
-              
+              const enrichmentState = topicEnrichment[topic.id] || {};
+              const quizState = topicQuizState[topic.id] || {};
+
               return (
                 <div
                   key={topic.id}
@@ -455,7 +566,7 @@ const LevelLearning = () => {
 
                     <div className="flex-1">
                       <h3 className="text-lg font-bold mb-2 text-gray-900">
-                        {index + 1}. {topic.title}
+                        {topic.title}
                       </h3>
                       <p className="text-gray-500 text-sm mb-3">
                         {topic.description}
@@ -463,20 +574,175 @@ const LevelLearning = () => {
                       
                       {/* Attempt Quiz Button */}
                       <button
-                        onClick={() => handleAttemptQuiz(topic.id, topic.title)}
+                        onClick={() => handleAttemptQuiz(topic)}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
                       >
                         <PlayCircle className="w-4 h-4" />
-                        <span>Attempt Quiz</span>
+                        <span>{quizState.loading ? 'Loading quiz...' : 'Attempt Quiz'}</span>
                       </button>
 
                       <button
                         onClick={() => handleOpenTopicResources(topic)}
                         className="ml-2 inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
                       >
-                        <Sparkles className="w-4 h-4" />
-                        <span>AI Resources</span>
+                        <BookOpen className="w-4 h-4" />
+                        <span>Load resources</span>
                       </button>
+
+                      {/* Inline AI Resources Panel */}
+                      <div className="mt-4 space-y-3">
+                        {enrichmentState.loading && (
+                          <p className="text-sm text-gray-500">Loading resources for this topic...</p>
+                        )}
+                        {enrichmentState.error && (
+                          <p className="text-sm text-red-600">{enrichmentState.error}</p>
+                        )}
+                        {!enrichmentState.loading && !enrichmentState.error && enrichmentState.data && (
+                          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-4">
+                            <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Recommended learning resources</p>
+                            <div className="grid gap-4 md:grid-cols-3">
+                              <div>
+                                <p className="font-semibold text-gray-900 mb-2 text-sm">Watch</p>
+                                <div className="space-y-1">
+                                  {(enrichmentState.data.resources?.videos || []).slice(0, 3).map((item, i) => (
+                                    <a
+                                      key={`${item.url}-${i}`}
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="block text-xs text-[#416BB3] hover:underline"
+                                    >
+                                      {item.title}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <p className="font-semibold text-gray-900 mb-2 text-sm">Read</p>
+                                <div className="space-y-1">
+                                  {(enrichmentState.data.resources?.documentation || []).slice(0, 3).map((item, i) => (
+                                    <a
+                                      key={`${item.url}-${i}`}
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="block text-xs text-[#416BB3] hover:underline"
+                                    >
+                                      {item.title}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <p className="font-semibold text-gray-900 mb-2 text-sm">Practice</p>
+                                <div className="space-y-1">
+                                  {(enrichmentState.data.resources?.tutorials || []).slice(0, 3).map((item, i) => (
+                                    <a
+                                      key={`${item.url}-${i}`}
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="block text-xs text-[#416BB3] hover:underline"
+                                    >
+                                      {item.title}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Inline Quiz Panel */}
+                      {quizState.expanded && !quizState.loading && (
+                        <div className="mt-4 rounded-2xl border border-gray-200 bg-slate-50 p-4 space-y-3">
+                          {quizState.error && (
+                            <p className="text-sm text-red-600">{quizState.error}</p>
+                          )}
+                          {!quizState.error && (!quizState.questions || quizState.questions.length === 0) && (
+                            <p className="text-sm text-gray-500">Quiz is not available right now. Please try again later.</p>
+                          )}
+                          {quizState.questions && quizState.questions.length > 0 && (
+                            <div className="space-y-4">
+                              {quizState.questions.map((q, qIndex) => (
+                                <div key={q.id} className="border border-gray-200 rounded-xl bg-white p-3">
+                                  <p className="text-sm font-semibold text-gray-900 mb-2">
+                                    {qIndex + 1}. {q.question}
+                                  </p>
+                                  <div className="space-y-1">
+                                    {q.options.map((opt, optIndex) => {
+                                      const selected = quizState.answers?.[qIndex];
+                                      const isCorrect = optIndex === q.correctIndex;
+                                      const showResult = quizState.submitted;
+
+                                      let optionClasses = 'w-full text-left text-xs px-3 py-2 rounded-full border transition ';
+                                      if (showResult) {
+                                        if (isCorrect) {
+                                          optionClasses += 'border-green-500 bg-green-50 text-green-800';
+                                        } else if (selected === optIndex) {
+                                          optionClasses += 'border-red-500 bg-red-50 text-red-800';
+                                        } else {
+                                          optionClasses += 'border-gray-200 text-gray-700';
+                                        }
+                                      } else if (selected === optIndex) {
+                                        optionClasses += 'border-[#416BB3] bg-blue-50 text-gray-900';
+                                      } else {
+                                        optionClasses += 'border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-slate-50';
+                                      }
+
+                                      return (
+                                        <button
+                                          key={optIndex}
+                                          type="button"
+                                          disabled={quizState.submitted}
+                                          onClick={() => {
+                                            setTopicQuizState((prev) => ({
+                                              ...prev,
+                                              [topic.id]: {
+                                                ...prev[topic.id],
+                                                error: '',
+                                                answers: {
+                                                  ...(prev[topic.id]?.answers || {}),
+                                                  [qIndex]: optIndex,
+                                                },
+                                              },
+                                            }));
+                                          }}
+                                          className={optionClasses}
+                                        >
+                                          {opt}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  {quizState.submitted && q.explanation && (
+                                    <p className="mt-2 text-xs text-gray-600">{q.explanation}</p>
+                                  )}
+                                </div>
+                              ))}
+
+                              <div className="flex items-center justify-between pt-2 border-t border-dashed border-gray-200 mt-2">
+                                {quizState.submitted && (
+                                  <p className={`text-sm font-semibold ${quizState.passed ? 'text-green-700' : 'text-red-700'}`}>
+                                    Score: {quizState.score}% ({quizState.correct}/{quizState.total} correct) – {quizState.passed ? 'Great job, you passed!' : 'Keep practicing and try again.'}
+                                  </p>
+                                )}
+                                {!quizState.submitted && quizState.questions && quizState.questions.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSubmitQuiz(topic)}
+                                    className="ml-auto inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] text-xs font-medium transition"
+                                  >
+                                    <CheckCircle className="w-4 h-4" />
+                                    <span>Submit quiz</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -491,132 +757,6 @@ const LevelLearning = () => {
           )}
         </div>
 
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mt-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="w-5 h-5 text-gray-700" />
-            <h2 className="text-2xl font-bold text-gray-900">Topic Enrichment</h2>
-          </div>
-
-          {enrichedLoading && <p className="text-gray-500">Loading topic resources...</p>}
-          {enrichedError && <p className="text-red-600">{enrichedError}</p>}
-
-          {!enrichedLoading && !enrichedError && enrichedTopic && (
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">{enrichedTopic.title}</h3>
-              <p className="text-gray-600 mb-4">{enrichedTopic.description}</p>
-
-              {enrichedTopic.aiExpansion?.simplifiedExplanation && (
-                <div className="mb-5 p-4 bg-slate-50 border border-gray-200 rounded-2xl">
-                  <p className="font-semibold text-gray-900 mb-1">Simplified explanation</p>
-                  <p className="text-gray-700">{enrichedTopic.aiExpansion.simplifiedExplanation}</p>
-                </div>
-              )}
-
-              <div className="grid md:grid-cols-3 gap-4">
-                <div>
-                  <p className="font-semibold text-gray-900 mb-2">YouTube videos</p>
-                  <div className="space-y-2">
-                    {(enrichedTopic.resources?.videos || []).slice(0, 3).map((item, index) => (
-                      <a
-                        key={`${item.url}-${index}`}
-                        href={item.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block text-sm text-[#416BB3] hover:underline"
-                      >
-                        {item.title}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900 mb-2">Documentation</p>
-                  <div className="space-y-2">
-                    {(enrichedTopic.resources?.documentation || []).slice(0, 3).map((item, index) => (
-                      <a
-                        key={`${item.url}-${index}`}
-                        href={item.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block text-sm text-[#416BB3] hover:underline"
-                      >
-                        {item.title}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900 mb-2">Tutorials</p>
-                  <div className="space-y-2">
-                    {(enrichedTopic.resources?.tutorials || []).slice(0, 3).map((item, index) => (
-                      <a
-                        key={`${item.url}-${index}`}
-                        href={item.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block text-sm text-[#416BB3] hover:underline"
-                      >
-                        {item.title}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {!enrichedLoading && !enrichedTopic && !enrichedError && (
-            <p className="text-gray-500">Select a topic and click "AI Resources" to load Tavily-powered links.</p>
-          )}
-        </div>
-
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mt-6 mb-4">
-          <div className="flex items-center gap-2 mb-4">
-            <MessageCircle className="w-5 h-5 text-gray-700" />
-            <h2 className="text-2xl font-bold text-gray-900">Skill Chat</h2>
-          </div>
-
-          <div className="max-h-72 overflow-y-auto border border-gray-200 rounded-2xl p-4 bg-slate-50 space-y-3">
-            {chatMessages.length === 0 ? (
-              <p className="text-sm text-gray-500">Ask anything about this level. Chat is grounded on current skill context.</p>
-            ) : (
-              chatMessages.map((msg, index) => (
-                <div key={index} className={msg.role === 'user' ? 'text-right' : 'text-left'}>
-                  <span
-                    className={`inline-block px-3 py-2 rounded-2xl text-sm ${
-                      msg.role === 'user' ? 'bg-[#111827] text-white' : 'bg-white border border-gray-200 text-gray-800'
-                    }`}
-                  >
-                    {msg.content}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="mt-4 flex gap-2">
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSendChat();
-                }
-              }}
-              placeholder="Ask a question about this topic..."
-              className="flex-1 px-4 py-3 border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-            <button
-              onClick={handleSendChat}
-              disabled={chatLoading || !chatInput.trim()}
-              className="px-5 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 transition"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
       </main>
     </div>
   );

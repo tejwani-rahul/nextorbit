@@ -373,9 +373,20 @@ const ensureMinimumContentStructure = (payload) => {
       }
       while (module.topics.length < 2) {
         const topicIndex = module.topics.length + 1;
+        const moduleTitleBase = (typeof module.title === 'string' && module.title.trim().length > 0)
+          ? module.title.trim()
+          : 'this module';
+
+        let placeholderTopicTitle;
+        if (topicIndex === 1) {
+          placeholderTopicTitle = `Core concepts in ${moduleTitleBase}`;
+        } else {
+          placeholderTopicTitle = `Hands-on practice for ${moduleTitleBase}`;
+        }
+
         module.topics.push({
           id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-placeholder`,
-          title: `Topic ${topicIndex}`,
+          title: placeholderTopicTitle,
           description: `Detailed explanation of the topic - This is expanded content covering key concepts and principles.`,
           learningOutcomes: ['Learn the basics', 'Understand applications'],
           estimatedTime: { hours: 4, minutes: 0 },
@@ -421,9 +432,20 @@ const ensureMinimumContentStructure = (payload) => {
         }
         while (topic.subtopics.length < 2) {
           const subtopicIndex = topic.subtopics.length + 1;
+          const topicTitleBase = (typeof topic.title === 'string' && topic.title.trim().length > 0)
+            ? topic.title.trim()
+            : 'this topic';
+
+          let placeholderSubtopicTitle;
+          if (subtopicIndex === 1) {
+            placeholderSubtopicTitle = `Key ideas in ${topicTitleBase}`;
+          } else {
+            placeholderSubtopicTitle = `Practical aspects of ${topicTitleBase}`;
+          }
+
           topic.subtopics.push({
             id: `${topic.id || `topic-${topicIndex + 1}`}-subtopic-${subtopicIndex}-placeholder`,
-            title: `Subtopic ${subtopicIndex}`,
+            title: placeholderSubtopicTitle,
             description: `Exploration of subtopic - covering specific concepts and techniques in detail.`,
             keyPoints: ['Concept 1', 'Concept 2'],
             estimatedTime: { hours: 2, minutes: 0 },
