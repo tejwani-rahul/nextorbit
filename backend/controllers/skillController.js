@@ -17,6 +17,7 @@ const { enrichSkillWithResources, getTopicWithResources } = require('../services
 const { processSkillChatMessage, getSkillOverview, explainTopic, getChatSessionSummary } = require('../services/skillChatService');
 const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('../schemas/skillLearningSchema');
 const { ensureSkillCompletionCertificate } = require('../services/certificateService');
+const { callLLMWithFallback, parseJSONResponse } = require('../services/roadmapLLMService');
 
 // ═══════════════════════════════════════════════════════
 //  LEGACY — Basic Skill CRUD
@@ -26,16 +27,42 @@ const { ensureSkillCompletionCertificate } = require('../services/certificateSer
 const getSkills = async (req, res) => {
   try {
     const { trending } = req.query;
-    const filter = trending === 'true' ? { status: 'active', trending: true } : { status: 'active' };
-    const skills = await Skill.find(filter)
-      .select('name description category icon slug difficulty enrollmentCount trending status isLLMGenerated generationMetadata enrichmentStatus features roadmap levels')
-      .sort(trending === 'true' ? { trending: -1, enrollmentCount: -1 } : { name: 1 })
-      .lean();
 
-    res.json({ success: true, data: skills });
+    const isTrending = trending === 'true';
+    const filter = isTrending ? { status: 'active', trending: true } : { status: 'active' };
+
+    // Basic pagination support – defaults keep existing behaviour but limit
+    // trending results to 20 per page as requested.
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.max(
+      parseInt(req.query.limit || (isTrending ? '20' : '50'), 10),
+      1
+    );
+    const skip = (page - 1) * limit;
+
+    const [skills, total] = await Promise.all([
+      Skill.find(filter)
+        .select('name description category icon slug difficulty enrollmentCount trending status isLLMGenerated generationMetadata enrichmentStatus features roadmap levels')
+        .sort(isTrending ? { trending: -1, enrollmentCount: -1 } : { name: 1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Skill.countDocuments(filter),
+    ]);
+
+    res.json({
+      success: true,
+      data: skills,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(Math.ceil(total / limit), 1),
+      },
+    });
   } catch (error) {
     console.error('❌ [Skill] getSkills failed:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Failed to fetch skills. Please try again.' });
   }
 };
 
@@ -386,45 +413,23 @@ const analyzeSkillRequest = async (req, res) => {
   try {
     const validatedInput = skillAnalysisRequestSchema.parse(req.body);
     const analysis = await analyzeSkill(validatedInput.skillName, validatedInput);
-
-    if (analysis.status === 'GENERATED' && analysis.skill) {
-      const savedSkill = await saveGeneratedSkill(analysis.skill, {
-        createdBy: req.user._id,
-        source: 'analyze_skill_request',
-        requestedSkillName: validatedInput.skillName,
-        validation: analysis.validation
-      });
-
-      const enrollmentResult = await enrollUserInSkill(req.user._id, savedSkill._id, {
-        autoStartBeginner: true
-      });
-
-      enrichSkillWithResources(savedSkill._id).catch(err =>
-        console.error('Background resource enrichment failed:', err)
-      );
-
-      return res.status(201).json({
-        success: true,
-        data: {
-          ...analysis,
-          status: 'GENERATED_SAVED_ENROLLED',
-          action: 'created_and_enrolled',
-          skill: savedSkill,
-          savedSkillId: savedSkill._id,
-          enrollment: enrollmentResult.enrollment,
-          enrollmentCreated: enrollmentResult.isNew
-        },
-        message: 'Skill generated, stored, and enrolled at beginner level'
-      });
-    }
-
     res.json({ success: true, data: analysis, message: `Skill analysis complete: ${analysis.status.toLowerCase()}` });
   } catch (error) {
     if (error.name === 'ZodError') {
       return res.status(400).json({ success: false, message: 'Invalid request data', errors: error.errors });
     }
     console.error('❌ [Skill] analyzeSkillRequest failed:', error);
-    res.status(500).json({ success: false, message: error.message || 'Skill analysis failed' });
+
+    const rawMessage = error?.message || 'Skill analysis failed';
+    const userMessage = rawMessage.length > 250
+      ? 'Skill generation failed due to an internal validation issue. Please try again with a simpler course name or later.'
+      : rawMessage;
+
+    res.status(500).json({
+      success: false,
+      message: userMessage,
+      details: process.env.NODE_ENV === 'development' ? rawMessage : undefined,
+    });
   }
 };
 
@@ -438,15 +443,10 @@ const createGeneratedSkill = async (req, res) => {
       ...generationMetadata,
       createdBy: req.user._id
     });
-
-    enrichSkillWithResources(savedSkill._id).catch(err =>
-      console.error('Background resource enrichment failed:', err)
-    );
-
-    res.status(201).json({ success: true, data: savedSkill, message: 'Skill created' });
+    res.status(201).json({ success: true, data: savedSkill, message: 'Skill roadmap created successfully' });
   } catch (error) {
     console.error('❌ [Skill] createGeneratedSkill failed:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: error.message || 'Failed to create generated skill' });
   }
 };
 
@@ -516,10 +516,15 @@ const getEnrichedTopic = async (req, res) => {
     let aiExpansion = null;
 
     if (String(expand) === 'true') {
-      aiExpansion = await expandTopicContent(skillId, topicId, {
-        userLevel,
-        includePractice: String(includePractice) !== 'false'
-      });
+      try {
+        aiExpansion = await expandTopicContent(skillId, topicId, {
+          userLevel,
+          includePractice: String(includePractice) !== 'false'
+        });
+      } catch (expansionError) {
+        console.warn('⚠️ [Skill] expandTopicContent failed, returning resources only:', expansionError.message);
+        aiExpansion = null;
+      }
     }
     res.json({ success: true, data: { ...enrichedTopic, aiExpansion } });
   } catch (error) {
@@ -759,6 +764,168 @@ const getSkillAnalytics = async (req, res) => {
   }
 };
 
+/** POST /api/skills/:skillId/topics/:topicId/quiz
+ *  Generate a short multiple-choice quiz for a specific topic using LLM.
+ */
+const generateTopicQuiz = async (req, res) => {
+  try {
+    const { skillId, topicId } = req.params;
+    const requestedLevel = req.body?.level;
+
+    const skill = await Skill.findById(skillId);
+    if (!skill) {
+      return res.status(404).json({ success: false, message: 'Skill not found' });
+    }
+
+    // Locate topic across levels/modules/topics
+    const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+    let targetTopic = null;
+    let topicLevel = null;
+    let moduleId = null;
+
+    for (const level of levels) {
+      const levelName = level.level || level.name;
+
+      for (const topic of level.topics || []) {
+        const id = topic.id || topic._id?.toString();
+        if (id === topicId) {
+          targetTopic = topic;
+          topicLevel = levelName;
+          break;
+        }
+      }
+      if (targetTopic) break;
+
+      for (const mod of level.modules || []) {
+        for (const topic of mod.topics || []) {
+          const id = topic.id || topic._id?.toString();
+          if (id === topicId) {
+            targetTopic = topic;
+            topicLevel = levelName;
+            moduleId = mod.id || mod._id?.toString();
+            break;
+          }
+        }
+        if (targetTopic) break;
+      }
+      if (targetTopic) break;
+    }
+
+    if (!targetTopic) {
+      return res.status(404).json({ success: false, message: 'Topic not found' });
+    }
+
+    const effectiveLevel = requestedLevel || topicLevel || 'beginner';
+
+    const learningOutcomes = Array.isArray(targetTopic.learningOutcomes)
+      ? targetTopic.learningOutcomes
+      : [];
+    const subtopicTitles = Array.isArray(targetTopic.subtopics)
+      ? targetTopic.subtopics.map(s => s.title).filter(Boolean)
+      : [];
+
+    const systemPrompt = [
+      'You are an expert learning designer and assessment specialist.',
+      'Create a short, focused quiz to check understanding of a single topic.',
+      'Return ONLY strict JSON in this shape:',
+      '{',
+      '  "questions": [',
+      '    {',
+      '      "id": "q1",',
+      '      "question": "...",',
+      '      "options": ["A", "B", "C", "D"],',
+      '      "correctIndex": 1,',
+      '      "explanation": "Why this answer is correct in simple language"',
+      '    }',
+      '  ]',
+      '}',
+      'Use clear, concise language suitable for beginners to intermediates.',
+      'Prefer conceptual understanding over memorization.',
+    ].join(' ');
+
+    const userPromptLines = [
+      `Skill: "${skill.name}"`,
+      `Level: ${effectiveLevel}`,
+      `Topic title: "${targetTopic.title}"`,
+      `Topic description: ${targetTopic.description}`,
+    ];
+
+    if (learningOutcomes.length) {
+      userPromptLines.push('\nKey learning outcomes:');
+      learningOutcomes.forEach((o, idx) => userPromptLines.push(`${idx + 1}. ${o}`));
+    }
+    if (subtopicTitles.length) {
+      userPromptLines.push('\nSubtopics:');
+      subtopicTitles.forEach((t, idx) => userPromptLines.push(`${idx + 1}. ${t}`));
+    }
+
+    userPromptLines.push(
+      '\nGenerate 4–6 multiple-choice questions that cover the most important ideas.',
+      'Each question must have exactly 4 options and one correct answer.'
+    );
+
+    const userPrompt = userPromptLines.join('\n');
+
+    const raw = await callLLMWithFallback(userPrompt, {
+      systemPrompt,
+      temperature: 0.25,
+      maxTokens: 1200,
+      _label: 'TopicQuiz'
+    });
+
+    let parsed;
+    try {
+      parsed = parseJSONResponse(raw);
+    } catch (parseError) {
+      console.error('❌ [Skill] generateTopicQuiz parse failed:', parseError.message);
+      return res.status(502).json({ success: false, message: 'Quiz generation failed. Please try again.' });
+    }
+
+    const rawQuestions = Array.isArray(parsed?.questions)
+      ? parsed.questions
+      : Array.isArray(parsed)
+        ? parsed
+        : [];
+
+    const questions = rawQuestions
+      .map((q, index) => {
+        const options = Array.isArray(q.options) ? q.options.filter(Boolean).slice(0, 4) : [];
+        if (options.length < 2) return null;
+
+        let correctIndex = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
+        if (correctIndex < 0 || correctIndex >= options.length) correctIndex = 0;
+
+        return {
+          id: q.id || `q${index + 1}`,
+          question: q.question || `Question ${index + 1}`,
+          options,
+          correctIndex,
+          explanation: q.explanation || ''
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 6);
+
+    if (!questions.length) {
+      return res.status(502).json({ success: false, message: 'Quiz generation did not return valid questions.' });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        skillId,
+        topicId,
+        moduleId: moduleId || null,
+        level: effectiveLevel,
+        questions
+      }
+    });
+  } catch (error) {
+    console.error('❌ [Skill] generateTopicQuiz failed:', error);
+    res.status(500).json({ success: false, message: 'Unable to generate quiz right now. Please try again later.' });
+  }
+};
+
 // ═══════════════════════════════════════════════════════
 //  EXPORTS
 // ═══════════════════════════════════════════════════════
@@ -801,5 +968,6 @@ module.exports = {
   completeModule,
   getSkillOverviewEnhanced,
   updateLearningProgress,
-  getSkillAnalytics
+  getSkillAnalytics,
+  generateTopicQuiz
 };

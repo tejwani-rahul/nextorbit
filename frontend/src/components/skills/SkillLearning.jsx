@@ -55,11 +55,7 @@ const SkillLearning = () => {
     navigate(`/skills/${skillId}`);
   };
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-  };
-
-  const handleAISearch = async (e) => {
+  const handleSearchSubmit = async (e) => {
     e.preventDefault();
     const query = searchQuery.trim();
     if (!query) return;
@@ -76,11 +72,17 @@ const SkillLearning = () => {
       const result = response.data?.data;
       setAiResult(result);
 
-      if (result?.status === 'EXISTING' && result?.skill?._id) {
-        navigate(`/skills/${result.skill._id}`);
+      // Navigate directly to course overview when we have a concrete skill
+      const skillId = result?.skill?._id;
+      if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED')) {
+        navigate(`/skills/${skillId}`);
       }
     } catch (err) {
-      setAiError(err.message || 'AI skill analysis failed');
+      const message = err.response?.data?.message
+        || err.response?.data?.errors?.[0]?.message
+        || err.message
+        || 'Skill analysis failed. Please try again.';
+      setAiError(message);
     } finally {
       setAiLoading(false);
     }
@@ -120,6 +122,26 @@ const SkillLearning = () => {
       )
     : skills;
 
+  const getAiResultLevels = (skill) => {
+    if (!skill) return [];
+    const levels = Array.isArray(skill.levels) && skill.levels.length
+      ? skill.levels
+      : skill.roadmap || [];
+
+    return levels.map((lvl) => {
+      const label = lvl.title || lvl.level || lvl.name || 'Level';
+      const directTopics = Array.isArray(lvl.topics) ? lvl.topics.length : 0;
+      const moduleTopics = Array.isArray(lvl.modules)
+        ? lvl.modules.reduce((sum, mod) => sum + (Array.isArray(mod.topics) ? mod.topics.length : 0), 0)
+        : 0;
+
+      return {
+        label,
+        topics: directTopics + moduleTopics,
+      };
+    });
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Skill Learning" />
@@ -137,7 +159,7 @@ const SkillLearning = () => {
           </div>
 
           {/* Search Bar */}
-          <form onSubmit={handleAISearch} className="mb-8">
+          <form onSubmit={handleSearchSubmit} className="mb-8">
             <div className="relative">
               <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
@@ -160,14 +182,7 @@ const SkillLearning = () => {
                 disabled={aiLoading || !searchQuery.trim()}
                 className="px-5 py-2.5 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 transition"
               >
-                {aiLoading ? 'Analyzing...' : 'AI Analyze Skill'}
-              </button>
-              <button
-                type="button"
-                onClick={handleSearch}
-                className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-full hover:bg-gray-50 transition"
-              >
-                Local Filter Only
+                {aiLoading ? 'Searching...' : 'Search'}
               </button>
             </div>
           </form>
@@ -180,39 +195,70 @@ const SkillLearning = () => {
 
           {aiResult && (
             <div className="mb-6 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-3xl p-5 shadow-xl">
-              <p className="text-sm text-gray-500 mb-2">AI analysis status</p>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">{aiResult.status}</h3>
+              {aiResult.status === 'GENERATED' && aiResult.skill ? (
+                <div>
+                  <p className="text-sm text-gray-500 mb-1">AI-generated roadmap</p>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-3">
+                    {aiResult.skill.name || 'New course roadmap'}
+                  </h3>
 
-              {aiResult.status === 'AMBIGUOUS' && Array.isArray(aiResult.matches) && (
-                <div className="space-y-2">
-                  <p className="text-gray-600">Found similar skills. Choose one:</p>
-                  {aiResult.matches.slice(0, 5).map((match, index) => {
-                    const matchId = resolveMatchId(match);
-                    return (
-                      <button
-                        key={matchId || index}
-                        onClick={() => matchId && navigate(`/skills/${matchId}`)}
-                        className="w-full text-left px-4 py-2 rounded-xl border border-gray-200 hover:bg-slate-50"
+                  <div className="grid gap-3 md:grid-cols-3 mb-4">
+                    {getAiResultLevels(aiResult.skill).map((lvl, idx) => (
+                      <div
+                        key={`${lvl.label}-${idx}`}
+                        className="rounded-2xl border border-gray-200 bg-slate-50 px-4 py-3"
                       >
-                        {match?.name || match?.title || `Match ${index + 1}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                          {lvl.label}
+                        </p>
+                        <p className="text-sm text-gray-800">
+                          {lvl.topics} topics planned
+                        </p>
+                      </div>
+                    ))}
+                    {getAiResultLevels(aiResult.skill).length === 0 && (
+                      <p className="text-sm text-gray-500">
+                        A roadmap has been generated for this course.
+                      </p>
+                    )}
+                  </div>
 
-              {aiResult.status === 'GENERATED' && aiResult.skill && (
-                <div className="space-y-3">
-                  <p className="text-gray-700">
-                    New skill plan generated for <span className="font-semibold">{aiResult.skill.name || aiResult.skill.skillName || searchQuery}</span>.
+                  <p className="text-xs text-gray-500 mb-3">
+                    Open the roadmap to enroll in levels, load resources per topic, and attempt quizzes.
                   </p>
+
                   <button
+                    type="button"
                     onClick={handleCreateGeneratedSkill}
                     disabled={creatingSkill}
-                    className="px-5 py-2.5 bg-[#416BB3] text-white rounded-full hover:bg-[#35588f] disabled:opacity-60 transition"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 text-sm font-medium transition"
                   >
-                    {creatingSkill ? 'Creating...' : 'Create and Open Skill'}
+                    <BookOpen className="w-4 h-4" />
+                    <span>{creatingSkill ? 'Creating roadmap…' : 'Open roadmap'}</span>
                   </button>
+                </div>
+              ) : aiResult.status === 'AMBIGUOUS' && Array.isArray(aiResult.matches) ? (
+                <div>
+                  <p className="text-sm text-gray-500 mb-2">We found similar existing courses</p>
+                  <div className="space-y-2">
+                    {aiResult.matches.slice(0, 5).map((match, index) => {
+                      const matchId = resolveMatchId(match);
+                      return (
+                        <button
+                          key={matchId || index}
+                          onClick={() => matchId && navigate(`/skills/${matchId}`)}
+                          className="w-full text-left px-4 py-2 rounded-xl border border-gray-200 hover:bg-slate-50 text-sm"
+                        >
+                          {match?.name || match?.title || `Match ${index + 1}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-sm text-gray-500 mb-1">AI analysis</p>
+                  <h3 className="text-lg font-semibold text-gray-900">{aiResult.status}</h3>
                 </div>
               )}
             </div>

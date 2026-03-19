@@ -24,6 +24,12 @@ const certificateSchema = new mongoose.Schema(
       required: [true, 'Career path is required'],
       trim: true,
     },
+    level: {
+      type: String,
+      enum: ['beginner', 'intermediate', 'advanced'], // ✅ fixed
+      default: null,
+      index: true,
+    },
     skillId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Skill',
@@ -46,16 +52,23 @@ const certificateSchema = new mongoose.Schema(
   }
 );
 
-// Compound index for user and skill combination
-certificateSchema.index({ userId: 1, skillId: 1 }, { unique: true });
+// Compound index for user, skill, and level combination
+certificateSchema.index(
+  { userId: 1, skillId: 1, level: 1 },
+  { unique: true }
+);
 
-// Generate unique certificate ID before saving
-certificateSchema.pre('validate', function(next) {
+// Generate unique certificate ID before validation
+certificateSchema.pre('validate', function (next) {
   if (!this.certificateId) {
-    // Format: NO-YYYYMMDD-RANDOMHEX (NextOrbit Certificate ID)
+    // Format: NO-YYYYMMDD-RANDOMHEX
     const date = new Date();
     const dateStr = date.toISOString().slice(0, 10).replace(/-/g, '');
-    const randomHex = Math.random().toString(16).substring(2, 10).toUpperCase();
+    const randomHex = Math.random()
+      .toString(16)
+      .substring(2, 10)
+      .toUpperCase();
+
     this.certificateId = `NO-${dateStr}-${randomHex}`;
   }
   next();

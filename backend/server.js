@@ -50,7 +50,9 @@ app.use(
 );
 
 app.use(helmet());
-app.use(express.json({ limit: '10kb' }));
+// Increase JSON body size limit to support LLM-generated roadmaps
+// while still keeping a sane upper bound.
+app.use(express.json({ limit: '2mb' }));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));

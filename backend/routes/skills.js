@@ -37,7 +37,8 @@ const {
   completeModule,
   getSkillOverviewEnhanced,
   updateLearningProgress,
-  getSkillAnalytics
+  getSkillAnalytics,
+  generateTopicQuiz
 } = require('../controllers/skillController');
 
 // Public routes
@@ -80,6 +81,7 @@ router.post('/:id/modules/:moduleId/complete', authMiddleware, completeModule);
 // Topic-level routes
 router.get('/:skillId/topics/:topicId/enriched', authMiddleware, getEnrichedTopic);
 router.post('/:skillId/topics/:topicId/explain', authMiddleware, explainSkillTopic);
+router.post('/:skillId/topics/:topicId/quiz', authMiddleware, generateTopicQuiz);
 router.post('/:skillId/progress/update', authMiddleware, updateLearningProgress);
 
 module.exports = router;
