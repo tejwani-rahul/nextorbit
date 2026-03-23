@@ -172,6 +172,7 @@ exports.updateUserProfile = async (req, res) => {
     const hasFullName = fullName !== undefined;
     const hasEmail = email !== undefined;
     const hasProfilePhoto = profilePhoto !== undefined;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!hasFullName && !hasEmail && !hasProfilePhoto) {
       return res.status(400).json({
@@ -191,7 +192,25 @@ exports.updateUserProfile = async (req, res) => {
 
     // Update fields (these should match what's updated in Clerk)
     if (hasFullName) user.fullName = fullName;
-    if (hasEmail) user.email = email;
+    if (hasEmail) {
+      const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+
+      if (!trimmedEmail) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email cannot be empty.',
+        });
+      }
+
+      if (!emailPattern.test(trimmedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid email is required.',
+        });
+      }
+
+      user.email = trimmedEmail;
+    }
     if (hasProfilePhoto) user.profilePhoto = profilePhoto;
 
     await user.save();
