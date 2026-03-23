@@ -163,7 +163,13 @@ const ProfileSection = () => {
 
       // Get the updated image URL from Clerk
       await clerkUser.reload();
-      const newImageUrl = clerkUser.imageUrl || '';
+      const newImageUrl = clerkUser.imageUrl;
+
+      // Upload flow must produce a non-empty Clerk image URL.
+      // If it does not, treat it as a failed mutation and rollback.
+      if (!newImageUrl) {
+        throw new Error('Profile image upload did not finish correctly. Please try again.');
+      }
 
       // Update MongoDB with new image URL
       await dispatch(
