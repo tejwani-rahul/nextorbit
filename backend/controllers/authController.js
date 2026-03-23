@@ -169,8 +169,12 @@ exports.updateUserProfile = async (req, res) => {
     }
 
     const { fullName, email, profilePhoto } = req.body;
+    const hasFullName = fullName !== undefined;
+    const hasEmail = email !== undefined;
+    const hasProfilePhoto = profilePhoto !== undefined;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!fullName && !email && !profilePhoto) {
+    if (!hasFullName && !hasEmail && !hasProfilePhoto) {
       return res.status(400).json({
         success: false,
         message: 'At least one field (fullName, email, or profilePhoto) is required.',
@@ -187,9 +191,27 @@ exports.updateUserProfile = async (req, res) => {
     }
 
     // Update fields (these should match what's updated in Clerk)
-    if (fullName) user.fullName = fullName;
-    if (email) user.email = email;
-    if (profilePhoto) user.profilePhoto = profilePhoto;
+    if (hasFullName) user.fullName = fullName;
+    if (hasEmail) {
+      const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+
+      if (!trimmedEmail) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email cannot be empty.',
+        });
+      }
+
+      if (!emailPattern.test(trimmedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid email is required.',
+        });
+      }
+
+      user.email = trimmedEmail;
+    }
+    if (hasProfilePhoto) user.profilePhoto = profilePhoto;
 
     await user.save();
 
@@ -204,7 +226,7 @@ exports.updateUserProfile = async (req, res) => {
     console.error('[UPDATE PROFILE] Error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to get user.',
+      message: 'Failed to update profile.',
       error: error.message,
     });
   }
