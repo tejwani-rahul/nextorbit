@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const ChatMessage = require('../models/ChatMessage');
+const CareerCounselingMessage = require('../models/CareerCounselingMessage');
 const { v4: uuidv4 } = require('uuid');
 const { generateLLMResponse, getCurrentProvider } = require('../services/llmProvider');
 
@@ -60,7 +60,7 @@ exports.sendMessage = async (req, res) => {
       // failed request that never received the X-User-Message-Id header, the
       // invalid string would cause a Mongoose CastError. Falling through to
       // ChatMessage.create() is the correct recovery — it re-inserts the message.
-      userMessage = await ChatMessage.findOneAndUpdate(
+      userMessage = await CareerCounselingMessage.findOneAndUpdate(
         { _id: messageId, userId, chatId: currentChatId, role: 'user' },
         { $set: { updatedAt: new Date() } },
         { new: true }
@@ -73,7 +73,7 @@ exports.sendMessage = async (req, res) => {
       console.log(`🔄 [RETRY] Updated message ${messageId} timestamp`);
     } else {
       // NEW MESSAGE: Insert into database
-      userMessage = await ChatMessage.create({
+      userMessage = await CareerCounselingMessage.create({
         userId,
         chatId: currentChatId,
         role: 'user',
@@ -90,7 +90,7 @@ exports.sendMessage = async (req, res) => {
     const TARGET_CHAR_LIMIT = TARGET_TOKEN_LIMIT * CHARS_PER_TOKEN;
 
     // Fetch ALL history in reverse order (newest first)
-    const allHistory = await ChatMessage.find({ userId, chatId: currentChatId })
+    const allHistory = await CareerCounselingMessage.find({ userId, chatId: currentChatId })
       .sort({ timestamp: -1 })
       .lean();
 
@@ -155,7 +155,7 @@ ${message}
     res.end(); // Close the connection
 
     // Save the complete AI response to DB after stream finishes
-    await ChatMessage.create({
+    await CareerCounselingMessage.create({
       userId,
       chatId: currentChatId,
       role: 'AI',
@@ -183,7 +183,7 @@ exports.getChatHistory = async (req, res) => {
       return res.status(400).json({ error: 'Chat ID is required' });
     }
 
-    const messages = await ChatMessage.find({ userId, chatId })
+    const messages = await CareerCounselingMessage.find({ userId, chatId })
       .sort({ timestamp: 1 })
       .select('role message timestamp')
       .lean();
@@ -210,7 +210,7 @@ exports.getAllChats = async (req, res) => {
     const { limit = 10, skip = 0 } = req.query;
 
     // Get unique chat IDs with their latest message
-    const chats = await ChatMessage.aggregate([
+    const chats = await CareerCounselingMessage.aggregate([
       { $match: { userId } },
       { $sort: { timestamp: -1 } },
       {
@@ -279,7 +279,7 @@ exports.deleteChat = async (req, res) => {
       return res.status(400).json({ error: 'Chat ID is required' });
     }
 
-    const result = await ChatMessage.deleteMany({ userId, chatId });
+    const result = await CareerCounselingMessage.deleteMany({ userId, chatId });
 
     res.json({
       success: true,
@@ -301,7 +301,7 @@ exports.deleteAllChats = async (req, res) => {
   try {
     const userId = req.userId;
 
-    const result = await ChatMessage.deleteMany({ userId });
+    const result = await CareerCounselingMessage.deleteMany({ userId });
 
     res.json({
       success: true,
@@ -328,7 +328,7 @@ exports.simulateSendMessage = async (req, res) => {
     const currentChatId = chatId || uuidv4();
 
     // 1. Save User Message (So it appears in history)
-    const userMessage = await ChatMessage.create({
+    const userMessage = await CareerCounselingMessage.create({
       userId,
       chatId: currentChatId,
       role: 'user',
@@ -387,7 +387,7 @@ This is a simulated stream to test your frontend scrolling logic. It sends data 
     res.end();
 
     // 6. Save AI Message (So it persists on refresh)
-    await ChatMessage.create({
+    await CareerCounselingMessage.create({
       userId,
       chatId: currentChatId,
       role: 'AI',

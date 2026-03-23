@@ -25,7 +25,7 @@ export const sendMessage = createAsyncThunk(
         throw new Error('No authentication token available');
       }
       
-      const response = await fetch(`${API_BASE_URL}/chat/message`, {
+      const response = await fetch(`${API_BASE_URL}/career-counseling/message`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -73,7 +73,7 @@ export const getChatHistory = createAsyncThunk(
   'chat/getChatHistory',
   async (chatId, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.get(`/chat/history/${chatId}`);
+      const response = await axiosInstance.get(`/career-counseling/history/${chatId}`);
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || { error: 'Failed to fetch chat history' });
@@ -86,7 +86,7 @@ export const getAllChats = createAsyncThunk(
   'chat/getAllChats',
   async ({ limit = 50, skip = 0 } = {}, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.get(`/chat/chats?limit=${limit}&skip=${skip}`);
+      const response = await axiosInstance.get(`/career-counseling/chats?limit=${limit}&skip=${skip}`);
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || { error: 'Failed to fetch chats' });
@@ -99,7 +99,7 @@ export const createNewChat = createAsyncThunk(
   'chat/createNewChat',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.post('/chat/new');
+      const response = await axiosInstance.post('/career-counseling/new');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || { error: 'Failed to create new chat' });
@@ -112,7 +112,7 @@ export const deleteChat = createAsyncThunk(
   'chat/deleteChat',
   async (chatId, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.delete(`/chat/${chatId}`);
+      const response = await axiosInstance.delete(`/career-counseling/${chatId}`);
       return { ...response.data, chatId };
     } catch (error) {
       return rejectWithValue(error.response?.data || { error: 'Failed to delete chat' });
@@ -125,7 +125,7 @@ export const deleteAllChats = createAsyncThunk(
   'chat/deleteAllChats',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axiosInstance.delete('/chat/all/delete');
+      const response = await axiosInstance.delete('/career-counseling/all/delete');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || { error: 'Failed to delete all chats' });

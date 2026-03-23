@@ -96,7 +96,7 @@ const useChatStream = (options = {}) => {
       }
 
       // 4. Use axios to construct the URL and get base config
-      const url = `${axiosInstance.defaults.baseURL}/chat/message`;
+      const url = `${axiosInstance.defaults.baseURL}/career-counseling/message`;
       
       // 5. Use fetch for streaming (axios doesn't support streaming in browser)
       const response = await fetch(url, {

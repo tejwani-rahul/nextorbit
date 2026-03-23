@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const chatMessageSchema = new mongoose.Schema({
+const careerCounselingMessageSchema = new mongoose.Schema({
   userId: {
     type: String,
     required: true,
@@ -30,8 +30,8 @@ const chatMessageSchema = new mongoose.Schema({
 });
 
 // Compound index for efficient queries
-chatMessageSchema.index({ userId: 1, chatId: 1, timestamp: 1 });
+careerCounselingMessageSchema.index({ userId: 1, chatId: 1, timestamp: 1 });
 
-const ChatMessage = mongoose.model('ChatMessage', chatMessageSchema);
+const CareerCounselingMessage = mongoose.model('CareerCounselingMessage', careerCounselingMessageSchema);
 
-module.exports = ChatMessage;
+module.exports = CareerCounselingMessage;
