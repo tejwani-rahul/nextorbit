@@ -27,6 +27,54 @@ export const setClerkTokenGetter = (getTokenFn) => {
   tokenGetter = getTokenFn;
 };
 
+const toUserFriendlyApiErrorMessage = (error) => {
+  const responseData = error?.response?.data;
+  const backendMessage = responseData?.message;
+  const backendFirstError = Array.isArray(responseData?.errors)
+    ? responseData.errors[0]
+    : responseData?.errors?.[0];
+
+  if (backendMessage) {
+    return backendMessage;
+  }
+
+  if (backendFirstError) {
+    return typeof backendFirstError === 'string'
+      ? backendFirstError
+      : backendFirstError?.message || 'Request validation failed.';
+  }
+
+  const status = error?.response?.status;
+  const code = error?.code;
+  const rawMessage = (error?.message || '').toLowerCase();
+
+  if (code === 'ECONNABORTED') {
+    return 'Request timed out. Please try again.';
+  }
+
+  if (code === 'ERR_NETWORK' || rawMessage.includes('network')) {
+    return 'Server is unreachable right now. Please check your connection or try again shortly.';
+  }
+
+  if (!error?.response) {
+    return 'Unable to reach the server. Please try again.';
+  }
+
+  if (status >= 500) {
+    return 'Server error. Please try again in a moment.';
+  }
+
+  if (status === 404) {
+    return 'Requested resource was not found.';
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.';
+  }
+
+  return 'Something went wrong. Please try again.';
+};
+
 // Request interceptor to add Clerk token to all requests
 apiClient.interceptors.request.use(
   async (config) => {
@@ -58,10 +106,10 @@ apiClient.interceptors.response.use(
       // Clerk's <RedirectToSignIn> component handles redirect
     }
 
-    const normalizedError = new Error(
-      error.response?.data?.message || error.response?.data?.errors?.[0] || 'An unexpected error occurred.'
-    );
+    const normalizedError = new Error(toUserFriendlyApiErrorMessage(error));
     normalizedError.response = error.response;
+    normalizedError.code = error.code;
+    normalizedError.status = status;
     return Promise.reject(normalizedError);
   }
 );

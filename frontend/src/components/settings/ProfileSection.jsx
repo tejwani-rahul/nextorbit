@@ -10,6 +10,7 @@ import {
   clearAuthError,
 } from '../../store/slices/authSlice';
 import useAuth from '../../hooks/useAuth';
+import apiClient from '../../api/axios';
 
 const ProfileSection = () => {
   const dispatch = useDispatch();
@@ -67,12 +68,70 @@ const ProfileSection = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const getNameParts = (fullName = '') => {
+    const parts = fullName.trim().split(' ').filter(Boolean);
+    return {
+      firstName: parts[0] || '',
+      lastName: parts.slice(1).join(' ') || '',
+    };
+  };
+
+  const createFileFromImageUrl = async (imageUrl) => {
+    if (!imageUrl) return null;
+
+    const response = await fetch(imageUrl, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error('Failed to fetch current profile image snapshot');
+    }
+
+    const blob = await response.blob();
+    const contentType = blob.type || 'image/jpeg';
+    const extension = contentType.includes('png') ? 'png' : 'jpg';
+
+    return new File([blob], `profile-snapshot.${extension}`, { type: contentType });
+  };
+
+  const captureCurrentPhotoSnapshot = async () => {
+    if (!clerkUser) return { hadCustomImage: false, previousPhotoFile: null };
+
+    const hadCustomImage = Boolean(clerkUser.hasImage);
+    const currentPhotoUrl = clerkUser.imageUrl || '';
+
+    if (!hadCustomImage || !currentPhotoUrl) {
+      return { hadCustomImage, previousPhotoFile: null };
+    }
+
+    const previousPhotoFile = await createFileFromImageUrl(currentPhotoUrl);
+    return { hadCustomImage, previousPhotoFile };
+  };
+
+  const rollbackClerkPhoto = async ({ hadCustomImage, previousPhotoFile }) => {
+    if (!clerkUser) return;
+
+    if (hadCustomImage && previousPhotoFile) {
+      await clerkUser.setProfileImage({ file: previousPhotoFile });
+      await clerkUser.reload();
+      return;
+    }
+
+    await clerkUser.setProfileImage({ file: null });
+    await clerkUser.reload();
+  };
+
+  const ensureBackendAvailable = async () => {
+    await apiClient.get('/auth/me');
+  };
+
   // Auto-save profile photo on selection
   const handlePhotoChange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    let rollbackSnapshot = { hadCustomImage: false, previousPhotoFile: null };
+    let hasMutatedClerkImage = false;
 
     setPhotoFile(file);
+    setUpdateSuccess(false);
+    dispatch(clearAuthError());
     const reader = new FileReader();
     reader.onloadend = () => {
       setPhotoPreview(reader.result);
@@ -87,31 +146,111 @@ const ProfileSection = () => {
         throw new Error('User not loaded. Please refresh the page.');
       }
 
+      // Avoid mutating Clerk when backend is unavailable
+      await ensureBackendAvailable();
+
+      rollbackSnapshot = await captureCurrentPhotoSnapshot();
+      if (rollbackSnapshot.hadCustomImage && !rollbackSnapshot.previousPhotoFile) {
+        throw new Error('Could not prepare rollback snapshot. Please try again.');
+      }
+
       // Upload directly to Clerk using setProfileImage
       await clerkUser.setProfileImage({ file });
+      hasMutatedClerkImage = true;
 
       // Wait a moment for Clerk to process
       await new Promise(resolve => setTimeout(resolve, 1000));
 
       // Get the updated image URL from Clerk
       await clerkUser.reload();
-      const newImageUrl = clerkUser.imageUrl;
+      const newImageUrl = clerkUser.imageUrl || '';
 
       // Update MongoDB with new image URL
-      if (newImageUrl) {
-        await dispatch(
-          updateUserProfile({
-            profilePhoto: newImageUrl,
-          })
-        ).unwrap();
-      }
+      await dispatch(
+        updateUserProfile({
+          profilePhoto: newImageUrl,
+        })
+      ).unwrap();
+
+      setFormData((prev) => ({
+        ...prev,
+        profilePhoto: newImageUrl,
+      }));
 
       setUpdateSuccess(true);
       setPhotoPreview(null);
       setPhotoFile(null);
     } catch (error) {
       console.error('Photo upload failed:', error);
+      try {
+        if (hasMutatedClerkImage) {
+          await rollbackClerkPhoto(rollbackSnapshot);
+        }
+      } catch (rollbackError) {
+        console.error('Photo rollback failed:', rollbackError);
+      }
+      setPhotoPreview(null);
+      setPhotoFile(null);
       alert(error.message || 'Failed to upload photo. Please try again.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setUpdateSuccess(false);
+    dispatch(clearAuthError());
+    setPhotoUploading(true);
+    let rollbackSnapshot = { hadCustomImage: false, previousPhotoFile: null };
+    let hasMutatedClerkImage = false;
+
+    try {
+      // Guard: Ensure Clerk is loaded
+      if (!isLoaded || !clerkUser) {
+        throw new Error('User not loaded. Please refresh the page.');
+      }
+
+      // Avoid mutating Clerk when backend is unavailable
+      await ensureBackendAvailable();
+
+      rollbackSnapshot = await captureCurrentPhotoSnapshot();
+      if (rollbackSnapshot.hadCustomImage && !rollbackSnapshot.previousPhotoFile) {
+        throw new Error('Could not prepare rollback snapshot. Please try again.');
+      }
+
+      await clerkUser.setProfileImage({ file: null });
+      hasMutatedClerkImage = true;
+
+      // Wait a moment for Clerk to process
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Reload and persist Clerk default image URL in MongoDB
+      await clerkUser.reload();
+      const defaultImageUrl = clerkUser.imageUrl || '';
+
+      await dispatch(
+        updateUserProfile({
+          profilePhoto: defaultImageUrl,
+        })
+      ).unwrap();
+
+      setFormData((prev) => ({
+        ...prev,
+        profilePhoto: defaultImageUrl,
+      }));
+      setPhotoPreview(null);
+      setPhotoFile(null);
+      setUpdateSuccess(true);
+    } catch (error) {
+      console.error('Photo remove failed:', error);
+      try {
+        if (hasMutatedClerkImage) {
+          await rollbackClerkPhoto(rollbackSnapshot);
+        }
+      } catch (rollbackError) {
+        console.error('Photo rollback after remove failed:', rollbackError);
+      }
+      alert(error.message || 'Failed to remove photo. Please try again.');
     } finally {
       setPhotoUploading(false);
     }
@@ -120,6 +259,8 @@ const ProfileSection = () => {
   const handleNameSubmit = async (e) => {
     e.preventDefault();
     setUpdateSuccess(false);
+    let previousNameParts = null;
+    let hasMutatedClerkName = false;
 
     try {
       // Guard: Ensure Clerk is loaded
@@ -128,21 +269,21 @@ const ProfileSection = () => {
         return;
       }
 
+      // Avoid mutating Clerk when backend is unavailable
+      await ensureBackendAvailable();
+
       const nameParts = formData.name.trim().split(' ');
       const firstName = nameParts[0] || '';
       const lastName = nameParts.slice(1).join(' ') || '';
+      const clerkCurrentFullName = clerkUser.fullName || `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim();
+      previousNameParts = getNameParts(clerkCurrentFullName);
 
-      // Update Clerk profile
-      try {
-        await clerkUser.update({
-          firstName,
-          lastName,
-        });
-      } catch (clerkError) {
-        // If Clerk requires reverification, it will show its own modal
-        console.error('Clerk update error:', clerkError);
-        // Continue anyway to update MongoDB
-      }
+      // Update Clerk profile first
+      await clerkUser.update({
+        firstName,
+        lastName,
+      });
+      hasMutatedClerkName = true;
 
       // Update MongoDB and Redux
       await dispatch(
@@ -155,7 +296,17 @@ const ProfileSection = () => {
       setIsEditingName(false);
     } catch (error) {
       console.error('Name update failed:', error);
-      alert('Failed to update name. Please try again.');
+      try {
+        if (isLoaded && clerkUser && hasMutatedClerkName && previousNameParts) {
+          await clerkUser.update({
+            firstName: previousNameParts.firstName,
+            lastName: previousNameParts.lastName,
+          });
+        }
+      } catch (rollbackError) {
+        console.error('Name rollback failed:', rollbackError);
+      }
+      alert(error.message || 'Failed to update name. Please try again.');
     }
   };
 
@@ -384,14 +535,7 @@ const ProfileSection = () => {
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        if (currentPhoto) {
-                          setFormData({ ...formData, profilePhoto: '' });
-                          if (isLoaded && clerkUser) {
-                            clerkUser.update({ imageUrl: '' });
-                          }
-                        }
-                      }}
+                      onClick={handleRemovePhoto}
                       className="text-sm text-red-600 hover:text-red-700 font-medium block"
                       disabled={!currentPhoto || photoUploading}
                     >
