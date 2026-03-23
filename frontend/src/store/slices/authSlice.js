@@ -55,7 +55,7 @@ export const loadUserFromBackend = createAsyncThunk(
     } catch (error) {
       console.error('[AUTH] Failed to load user data:', error);
       return rejectWithValue(
-        error.response?.data?.message || 'Failed to load user data'
+        error.response?.data?.message || error.message || 'Failed to load user data'
       );
     }
   }
@@ -88,7 +88,7 @@ export const syncUserToMongoDB = createAsyncThunk(
     } catch (error) {
       console.error('[AUTH] Sync error:', error);
       return rejectWithValue(
-        error.response?.data?.message || 'Failed to sync user data'
+        error.response?.data?.message || error.message || 'Failed to sync user data'
       );
     }
   }
@@ -132,7 +132,7 @@ export const updateUserProfile = createAsyncThunk(
     } catch (error) {
       console.error('[AUTH] Profile update error:', error);
       return rejectWithValue(
-        error.response?.data?.message || 'Failed to update profile'
+        error.response?.data?.message || error.message || 'Failed to update profile'
       );
     }
   }
