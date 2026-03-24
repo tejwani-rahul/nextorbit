@@ -1,3 +1,8 @@
+const dns = require('dns');
+// Force IPv4 DNS resolution to bypass ISP/router SRV record blocks
+dns.setDefaultResultOrder('ipv4first');
+dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
+
 const http = require('http');
 const express = require('express');
 const helmet = require('helmet');
@@ -15,6 +20,9 @@ const enrollmentRoutes = require('./routes/enrollments');
 const chatRoutes = require('./routes/chat');
 const certificateRoutes = require('./routes/certificates');
 const careerRoadmapRoutes = require('./routes/careerRoadmap');
+const postRoutes = require('./routes/posts');
+const commentRoutes = require('./routes/comments');
+const uploadRoutes = require('./routes/upload');
 const errorHandler = require('./middleware/errorHandler');
 
 // Load environment variables FIRST
@@ -85,6 +93,9 @@ app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/roadmap', careerRoadmapRoutes);
+app.use('/api/posts', postRoutes);
+app.use('/api/comments', commentRoutes);
+app.use('/api/upload', uploadRoutes);
 
 
 // Error handling

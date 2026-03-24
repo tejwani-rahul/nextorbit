@@ -168,6 +168,7 @@ exports.getUserLearningProgress = async (req, res) => {
     
     enrollments.forEach(enrollment => {
       const skill = enrollment.skillId;
+      if (!skill || !enrollment.levels || !enrollment.progress) return;
       
       // Track enrollment status for specialization calculation
       const enrolledLevels = [];

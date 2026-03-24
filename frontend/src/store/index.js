@@ -11,6 +11,7 @@ import settingsReducer from './slices/settingsSlice';
 import chatReducer from './slices/chatSlice';
 import roadmapContentReducer from './slices/roadmapContentSlice';
 import careerRoadmapReducer from './slices/careerRoadmapSlice';
+import forumReducer from './slices/forumSlice';
 
 export const store = configureStore({
   reducer: {
@@ -26,6 +27,7 @@ export const store = configureStore({
     chat: chatReducer,
     roadmapContent: roadmapContentReducer,
     careerRoadmap: careerRoadmapReducer,
+    forum: forumReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
