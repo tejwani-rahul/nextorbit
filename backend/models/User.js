@@ -30,6 +30,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    bio: {
+      type: String,
+      default: '',
+      maxLength: 160,
+    },
     signInMethod: {
       type: String,
       enum: ['google', 'email_password', 'unknown'],

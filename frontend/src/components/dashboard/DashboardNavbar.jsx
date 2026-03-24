@@ -75,7 +75,7 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
       {/* Sidebar */}
       <aside
         className={`
-          fixed lg:sticky inset-y-0 lg:top-0 left-0 z-40
+          fixed inset-y-0 top-0 left-0 z-40
           bg-white/80 backdrop-blur-lg border-r border-slate-100 h-screen
           flex flex-col pt-10 pb-2 transition-all duration-300 ease-in-out overflow-y-auto
           ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}
@@ -169,6 +169,12 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
           <MyUserMenu isCollapsed={isCollapsed} />
         </div>
       </aside>
+
+      {/* Desktop spacer keeps layout intact while sidebar is fixed */}
+      <div
+        className={`hidden lg:block shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}
+        aria-hidden="true"
+      />
     </>
   );
 };
