@@ -27,6 +27,8 @@ import CareerRoadmapsList from './components/career/CareerRoadmapsList';
 import HomeFeed from './pages/forum/HomeFeed';
 import PostDetailPage from './pages/forum/PostDetailPage';
 import UserProfilePage from './pages/forum/UserProfilePage';
+import SearchPage from './pages/forum/SearchPage';
+import CommunityPage from './pages/forum/CommunityPage';
 
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
@@ -233,6 +235,22 @@ export default function App() {
           element={
             <ProtectedRoute>
               <UserProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/search"
+          element={
+            <ProtectedRoute>
+              <SearchPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/community/:slug"
+          element={
+            <ProtectedRoute>
+              <CommunityPage />
             </ProtectedRoute>
           }
         />

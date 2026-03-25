@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { fetchPosts, setFeedScrollPosition } from '../../store/slices/forumSlice';
+import { fetchCommunities, createCommunity, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
 import PostCard from '../../components/forum/PostCard';
 import CreatePostWidget from '../../components/forum/CreatePostWidget';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
@@ -177,45 +179,150 @@ export default function HomeFeed() {
             </div>
           </div>
 
-          {/* Right Sidebar Placeholder (Desktop Only) */}
-          <div className="hidden lg:block w-[312px] flex-shrink-0">
-            <div className="bg-white border border-slate-300 rounded-md shadow-sm overflow-hidden mb-4">
-              <div className="h-10 bg-indigo-600"></div>
-              <div className="p-3">
-                <h2 className="font-bold text-slate-800 pb-2 border-b border-slate-100 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs">🚀</span>
-                  n/Community
-                </h2>
-                <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  Welcome to the Community Feed! This is a place to share knowledge, ask questions, and connect with peers.
-                </p>
-                <div className="flex items-center gap-4 mt-4 pt-4 border-t border-slate-100">
-                  <div>
-                    <div className="font-bold text-slate-800 text-sm">42.5k</div>
-                    <div className="text-xs text-slate-500 font-medium">Members</div>
-                  </div>
-                  <div>
-                    <div className="font-bold text-slate-800 text-sm flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-green-500"></span> 12
-                    </div>
-                    <div className="text-xs text-slate-500 font-medium">Online</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-300 rounded-md shadow-sm p-3">
-              <h2 className="font-bold text-slate-800 text-sm uppercase tracking-wide mb-3">Community Rules</h2>
-              <ol className="text-sm text-slate-700 space-y-3 pl-4 list-decimal marker:font-medium">
-                <li>Be respectful to others</li>
-                <li>No spam or self-promotion</li>
-                <li>Keep content relevant</li>
-                <li>Search before posting</li>
-              </ol>
-            </div>
-          </div>
+          {/* Right Sidebar — Communities (Desktop Only) */}
+          <CommunitiesSidebar />
         </div>
       </main>
+    </div>
+  );
+}
+
+function CommunitiesSidebar() {
+  const dispatch = useDispatch();
+  const { communities, loading: commLoading } = useSelector((state) => state.community);
+  const [showCreate, setShowCreate] = React.useState(false);
+  const [newName, setNewName] = React.useState('');
+  const [newDesc, setNewDesc] = React.useState('');
+  const [creating, setCreating] = React.useState(false);
+
+  React.useEffect(() => {
+    dispatch(fetchCommunities({ page: 1, limit: 5 }));
+  }, [dispatch]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setCreating(true);
+    await dispatch(createCommunity({ name: newName, description: newDesc }));
+    setNewName('');
+    setNewDesc('');
+    setShowCreate(false);
+    setCreating(false);
+  };
+
+  const handleToggleFollow = (community) => {
+    const id = community.id || community._id;
+    if (community.isFollowing) {
+      dispatch(unfollowCommunity(id));
+    } else {
+      dispatch(followCommunity(id));
+    }
+  };
+
+  return (
+    <div className="hidden lg:block w-[312px] flex-shrink-0">
+      <div className="bg-white border border-slate-300 rounded-md shadow-sm overflow-hidden mb-4">
+        <div className="h-10 bg-indigo-600 flex items-center px-3">
+          <span className="text-white font-bold text-sm">Communities</span>
+        </div>
+        <div className="p-3">
+          {commLoading && communities.length === 0 ? (
+            <div className="flex justify-center py-4">
+              <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
+            </div>
+          ) : communities.length > 0 ? (
+            <div className="space-y-2">
+              {communities.map((c) => (
+                <div key={c.id || c._id} className="flex items-center gap-2">
+                  <Link
+                    to={`/forum/community/${c.slug || c.id || c._id}`}
+                    className="flex items-center gap-2 flex-1 min-w-0 hover:bg-slate-50 rounded-md p-1.5 transition-colors"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-xs font-bold flex-shrink-0">
+                      {c.avatar?.url ? (
+                        <img src={c.avatar.url} alt={c.name} className="w-8 h-8 rounded-full object-cover" />
+                      ) : (
+                        c.name?.charAt(0).toUpperCase()
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-800 truncate">n/{c.name}</p>
+                      <p className="text-xs text-slate-500">{c.memberCount || 0} members</p>
+                    </div>
+                  </Link>
+                  <button
+                    onClick={() => handleToggleFollow(c)}
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full transition-colors flex-shrink-0 ${
+                      c.isFollowing
+                        ? 'bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-600'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    }`}
+                  >
+                    {c.isFollowing ? 'Joined' : 'Join'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500 text-center py-3">No communities yet.</p>
+          )}
+
+          <button
+            onClick={() => setShowCreate(!showCreate)}
+            className="w-full mt-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-full transition-colors"
+          >
+            Create Community
+          </button>
+
+          {showCreate && (
+            <form onSubmit={handleCreate} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+              <input
+                type="text"
+                placeholder="Community name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                maxLength={100}
+                required
+              />
+              <textarea
+                placeholder="Description (optional)"
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none"
+                rows={2}
+                maxLength={500}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={creating || !newName.trim()}
+                  className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-md disabled:opacity-50 transition-colors"
+                >
+                  {creating ? 'Creating...' : 'Create'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowCreate(false); setNewName(''); setNewDesc(''); }}
+                  className="px-3 py-1.5 bg-slate-100 text-slate-600 text-sm font-semibold rounded-md hover:bg-slate-200 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-300 rounded-md shadow-sm p-3">
+        <h2 className="font-bold text-slate-800 text-sm uppercase tracking-wide mb-3">Community Rules</h2>
+        <ol className="text-sm text-slate-700 space-y-3 pl-4 list-decimal marker:font-medium">
+          <li>Be respectful to others</li>
+          <li>No spam or self-promotion</li>
+          <li>Keep content relevant</li>
+          <li>Search before posting</li>
+        </ol>
+      </div>
     </div>
   );
 }

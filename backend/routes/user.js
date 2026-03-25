@@ -6,6 +6,7 @@ const {
   getUserLearningProgress,
   updateUserPreferences,
   deleteUserAccount,
+  updateUsername,
 } = require('../controllers/userController');
 const { getUserEnrollments } = require('../controllers/skillController');
 
@@ -20,6 +21,7 @@ const router = express.Router();
 
 // Profile routes (use /auth/me for getting user)
 router.put('/preferences', authMiddleware, updateUserPreferences);
+router.put('/username', authMiddleware, updateUsername);
 
 // Progress routes
 router.get('/progress/:clerkUserId', authMiddleware, getUserSkillProgress); // OLD SYSTEM

@@ -1,7 +1,21 @@
 const Post = require('../models/Post');
 const User = require('../models/User');
 const Comment = require('../models/Comment');
+const Community = require('../models/Community');
+const CommunityFollower = require('../models/CommunityFollower');
+const Notification = require('../models/Notification');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
+
+// Shared populate options for community context on posts
+const communityPopulate = { path: 'communityId', select: 'name slug avatar memberCount' };
+const authorPopulate = { path: 'author', select: 'fullName username profilePhoto clerkUserId' };
+const repostPopulate = {
+  path: 'repostOriginal',
+  populate: [
+    { path: 'author', select: 'fullName username profilePhoto clerkUserId' },
+    { path: 'communityId', select: 'name slug avatar memberCount' },
+  ],
+};
 
 const getPosts = async (req, res) => {
   try {
@@ -10,23 +24,35 @@ const getPosts = async (req, res) => {
 
     let sortOptions = { createdAt: -1 };
     if (sort === 'top') {
-      sortOptions = { upvotesCount: -1, createdAt: -1 }; // assuming upvotesCount is a virtual or we populate, but for now createdAt works
+      sortOptions = { upvotesCount: -1, createdAt: -1 };
     }
 
-    const posts = await Post.find()
-      .populate('author', 'fullName profilePhoto clerkUserId')
-      .populate({
-        path: 'repostOriginal',
-        populate: {
-          path: 'author',
-          select: 'fullName profilePhoto clerkUserId'
-        }
-      })
+    // Build filter: include posts from communities the user follows
+    let filter = {};
+    if (req.auth?.userId) {
+      const user = await User.findOne({ clerkUserId: req.auth.userId });
+      if (user) {
+        const followed = await CommunityFollower.find({ userId: user._id }).select('communityId');
+        const followedIds = followed.map(f => f.communityId);
+        // Posts with no community OR posts from followed communities
+        filter = {
+          $or: [
+            { communityId: null },
+            { communityId: { $in: followedIds } },
+          ],
+        };
+      }
+    }
+
+    const posts = await Post.find(filter)
+      .populate(authorPopulate)
+      .populate(repostPopulate)
+      .populate(communityPopulate)
       .sort(sortOptions)
       .skip(Number(skip))
       .limit(Number(limit));
 
-    // Self-heal comment counts to ensure replies are accounted for
+    // Self-heal comment counts
     for (const p of posts) {
       const actualCount = await Comment.countDocuments({ post: p._id });
       if (p.commentCount !== actualCount) {
@@ -35,7 +61,7 @@ const getPosts = async (req, res) => {
       }
     }
 
-    const total = await Post.countDocuments();
+    const total = await Post.countDocuments(filter);
 
     res.status(200).json({
       success: true,
@@ -55,14 +81,9 @@ const getPosts = async (req, res) => {
 const getPostById = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id)
-      .populate('author', 'fullName profilePhoto clerkUserId')
-      .populate({
-        path: 'repostOriginal',
-        populate: {
-          path: 'author',
-          select: 'fullName profilePhoto clerkUserId'
-        }
-      });
+      .populate(authorPopulate)
+      .populate(repostPopulate)
+      .populate(communityPopulate);
 
     if (!post) {
       return res.status(404).json({ success: false, message: 'Post not found' });
@@ -96,7 +117,17 @@ const createPost = async (req, res) => {
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    const { content, imageUrl, imagePublicId, images } = req.body;
+    const { content, imageUrl, imagePublicId, images, communityId } = req.body;
+
+    // Validate community if provided
+    let validCommunityId = null;
+    if (communityId) {
+      const community = await Community.findById(communityId);
+      if (!community) {
+        return res.status(404).json({ success: false, message: 'Community not found' });
+      }
+      validCommunityId = community._id;
+    }
 
     const post = await Post.create({
       author: user._id,
@@ -106,9 +137,12 @@ const createPost = async (req, res) => {
         publicId: imagePublicId || '',
       },
       images: images || [],
+      communityId: validCommunityId,
     });
 
-    const populatedPost = await post.populate('author', 'fullName profilePhoto clerkUserId');
+    const populatedPost = await Post.findById(post._id)
+      .populate(authorPopulate)
+      .populate(communityPopulate);
 
     res.status(201).json({ success: true, data: populatedPost });
   } catch (error) {
@@ -138,14 +172,9 @@ const createRepost = async (req, res) => {
     });
 
     const populatedPost = await Post.findById(post._id)
-      .populate('author', 'fullName profilePhoto clerkUserId')
-      .populate({
-        path: 'repostOriginal',
-        populate: {
-          path: 'author',
-          select: 'fullName profilePhoto clerkUserId'
-        }
-      });
+      .populate(authorPopulate)
+      .populate(repostPopulate)
+      .populate(communityPopulate);
 
     res.status(201).json({ success: true, data: populatedPost });
   } catch (error) {
@@ -165,8 +194,17 @@ const deletePost = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Post not found' });
     }
 
-    // Verify ownership
-    if (post.author.toString() !== user._id.toString()) {
+    // Verify ownership: author OR community admin
+    const isAuthor = post.author.toString() === user._id.toString();
+    let isCommunityAdmin = false;
+    if (!isAuthor && post.communityId) {
+      const community = await Community.findById(post.communityId);
+      if (community && community.creatorId.toString() === user._id.toString()) {
+        isCommunityAdmin = true;
+      }
+    }
+
+    if (!isAuthor && !isCommunityAdmin) {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
@@ -248,6 +286,17 @@ const toggleLikePost = async (req, res) => {
 
     await post.save();
 
+    // Fire-and-forget LIKE notification (only on new upvotes, not self-likes)
+    if (!isUpvoted && action !== 'downvote' && post.author.toString() !== user._id.toString()) {
+      Notification.create({
+        recipientId: post.author,
+        senderId: user._id,
+        type: 'LIKE',
+        postId: post._id,
+        message: `${user.fullName || 'Someone'} upvoted your post`,
+      }).catch(err => console.error('[NOTIFICATION] LIKE error:', err));
+    }
+
     res.status(200).json({ success: true, data: { upvotes: post.upvotes, downvotes: post.downvotes || [] } });
   } catch (error) {
     console.error('Error toggling like:', error);
@@ -263,14 +312,9 @@ const searchPosts = async (req, res) => {
     }
 
     const posts = await Post.find({ $text: { $search: query } })
-      .populate('author', 'fullName profilePhoto clerkUserId')
-      .populate({
-        path: 'repostOriginal',
-        populate: {
-          path: 'author',
-          select: 'fullName profilePhoto clerkUserId'
-        }
-      });
+      .populate(authorPopulate)
+      .populate(repostPopulate)
+      .populate(communityPopulate);
 
     res.status(200).json({ success: true, data: posts });
   } catch (error) {
@@ -307,14 +351,9 @@ const getUserPosts = async (req, res) => {
      const skip = (page - 1) * limit;
 
      const posts = await Post.find(query)
-       .populate('author', 'fullName profilePhoto clerkUserId')
-       .populate({
-         path: 'repostOriginal',
-         populate: {
-           path: 'author',
-           select: 'fullName profilePhoto clerkUserId'
-         }
-       })
+       .populate(authorPopulate)
+       .populate(repostPopulate)
+       .populate(communityPopulate)
        .sort(sortOptions)
        .skip(Number(skip))
        .limit(Number(limit));
@@ -344,6 +383,49 @@ const getUserPosts = async (req, res) => {
   }
 };
 
+// Community-specific feed
+const getCommunityPosts = async (req, res) => {
+  try {
+    const { communityId } = req.params;
+    const { page = 1, limit = 10, sort = 'latest' } = req.query;
+    const skip = (page - 1) * limit;
+
+    const community = await Community.findById(communityId);
+    if (!community) {
+      return res.status(404).json({ success: false, message: 'Community not found' });
+    }
+
+    let sortOptions = { createdAt: -1 };
+    if (sort === 'top') {
+      sortOptions = { views: -1, createdAt: -1 };
+    }
+
+    const filter = { communityId };
+    const posts = await Post.find(filter)
+      .populate(authorPopulate)
+      .populate(repostPopulate)
+      .populate(communityPopulate)
+      .sort(sortOptions)
+      .skip(Number(skip))
+      .limit(Number(limit));
+
+    const total = await Post.countDocuments(filter);
+
+    res.status(200).json({
+      success: true,
+      data: posts,
+      pagination: {
+        total,
+        page: Number(page),
+        pages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching community posts:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
 module.exports = {
   getPosts,
   getPostById,
@@ -353,4 +435,5 @@ module.exports = {
   toggleLikePost,
   searchPosts,
   getUserPosts,
+  getCommunityPosts,
 };

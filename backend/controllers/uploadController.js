@@ -28,6 +28,27 @@ const uploadImage = async (req, res) => {
   }
 };
 
+const uploadCommunityAvatar = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    const result = await uploadImageToCloudinary(req.file.buffer, 'forum/community-logos');
+    return res.status(200).json({
+      success: true,
+      data: {
+        url: result.url,
+        publicId: result.publicId,
+      },
+    });
+  } catch (error) {
+    console.error('Error uploading community avatar:', error);
+    res.status(500).json({ success: false, message: 'Community avatar upload failed' });
+  }
+};
+
 module.exports = {
   uploadImage,
+  uploadCommunityAvatar,
 };

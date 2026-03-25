@@ -8,6 +8,73 @@ const User = require('../models/User');
  * This controller manages only app-specific data.
  */
 
+// @desc    Update username
+// @route   PUT /api/user/username
+// @access  Private
+exports.updateUsername = async (req, res) => {
+  try {
+    const { username } = req.body;
+    const { id: clerkUserId } = req.clerkUser;
+
+    if (!username || typeof username !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Username is required.',
+      });
+    }
+
+    const sanitized = username.trim().toLowerCase();
+
+    // Validate format
+    if (!/^[a-z0-9_]{3,30}$/.test(sanitized)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3-30 characters and contain only lowercase letters, numbers, and underscores.',
+      });
+    }
+
+    const user = await User.findOne({ clerkUserId });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    // Check if username is already taken by another user
+    const existing = await User.findOne({ username: sanitized, _id: { $ne: user._id } });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'This username is already taken. Please choose a different one.',
+      });
+    }
+
+    user.username = sanitized;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      data: { user: user.toJSON() },
+      message: 'Username updated successfully.',
+    });
+  } catch (error) {
+    // Handle race condition: E11000 duplicate key
+    if (error.code === 11000 && error.keyPattern?.username) {
+      return res.status(409).json({
+        success: false,
+        message: 'This username is already taken. Please choose a different one.',
+      });
+    }
+    console.error('[UPDATE USERNAME] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update username.',
+    });
+  }
+};
+
+
 // @desc    Update user preferences
 // @route   PUT /api/user/preferences
 // @access  Private
