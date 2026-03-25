@@ -65,10 +65,10 @@ export default function GlobalHeader() {
   const hasResults = preview && (preview.posts?.length > 0 || preview.users?.length > 0 || preview.communities?.length > 0);
 
   return (
-    <div className="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-6 py-3 flex items-center justify-between">
+    <div className="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-[56px] lg:top-0 z-30 px-3 sm:px-6 py-3 flex items-center justify-between mt-[56px] lg:mt-0">
       
       {/* Search Bar */}
-      <div ref={dropdownRef} className="flex-1 max-w-md relative mr-4">
+      <div ref={dropdownRef} className="flex-1 max-w-md relative mr-2 sm:mr-4">
         <form onSubmit={handleSearch}>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10" />
           <input 

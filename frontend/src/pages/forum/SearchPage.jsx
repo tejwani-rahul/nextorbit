@@ -118,7 +118,7 @@ export default function SearchPage() {
           )}
 
           {/* Tabs */}
-          <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 shadow-sm mb-6">
+          <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 shadow-sm mb-6 overflow-x-auto hide-scrollbar sm:flex-wrap whitespace-nowrap">
             {TABS.map(tab => (
               <button
                 key={tab.key}
