@@ -1,4 +1,4 @@
-const Enrollment = require('../models/Enrollment');
+﻿const Enrollment = require('../models/Enrollment');
 const User = require('../models/User');
 
 /**
@@ -439,6 +439,114 @@ exports.deleteUserAccount = async (req, res) => {
       success: false,
       message: 'Failed to delete account',
     });
+  }
+};
+
+exports.getUserProfile = async (req, res) => {
+  try {
+    const { idOrUsername } = req.params;
+    let user = await User.findOne({ clerkUserId: idOrUsername });
+    if (!user) {
+      user = await User.findOne({ username: idOrUsername });
+    }
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const Post = require('../models/Post');
+    const Comment = require('../models/Comment');
+    const Community = require('../models/Community');
+
+    /**
+     * OPTIMIZED: Parallel aggregations to get all metrics efficiently
+     * Using Promise.all to execute queries in parallel
+     */
+    const [postMetrics, commentMetrics, communityMetrics] = await Promise.all([
+      // Count posts and sum upvotes from posts
+      Post.aggregate([
+        { $match: { author: user._id } },
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            upvotes: [
+              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
+              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            ]
+          }
+        }
+      ]),
+      // Count comments and sum upvotes from comments
+      Comment.aggregate([
+        { $match: { author: user._id } },
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            upvotes: [
+              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
+              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            ]
+          }
+        }
+      ]),
+      // Get top 3 communities by activity
+      Post.aggregate([
+        { $match: { author: user._id, communityId: { $ne: null } } },
+        { $group: { _id: '$communityId', postCount: { $sum: 1 } } },
+        { $sort: { postCount: -1 } },
+        { $limit: 3 },
+        {
+          $lookup: {
+            from: 'communities',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'communityData'
+          }
+        },
+        { $unwind: '$communityData' },
+        {
+          $project: {
+            _id: '$_id',
+            name: '$communityData.name',
+            avatar: '$communityData.avatar',
+            slug: '$communityData.slug',
+            postCount: 1
+          }
+        }
+      ])
+    ]);
+
+    // Extract metrics from results
+    const totalPosts = postMetrics[0].count[0]?.total || 0;
+    const postsUpvotes = postMetrics[0].upvotes[0]?.total || 0;
+
+    const totalComments = commentMetrics[0].count[0]?.total || 0;
+    const commentsUpvotes = commentMetrics[0].upvotes[0]?.total || 0;
+
+    const totalUpvotesReceived = postsUpvotes + commentsUpvotes;
+    const topCommunities = communityMetrics || [];
+
+    // Return user profile with contribution metrics
+    res.status(200).json({
+      success: true,
+      data: {
+        ...user.toJSON(),
+        contributionMetrics: {
+          totalPosts,
+          totalComments,
+          totalUpvotesReceived
+        },
+        topCommunities: topCommunities.map(c => ({
+          _id: c._id,
+          name: c.name,
+          avatar: c.avatar?.url || '',
+          slug: c.slug,
+          postCount: c.postCount
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('[GET USER PROFILE] Error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 

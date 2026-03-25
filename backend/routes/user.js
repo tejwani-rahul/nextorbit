@@ -7,6 +7,7 @@ const {
   updateUserPreferences,
   deleteUserAccount,
   updateUsername,
+  getUserProfile,
 } = require('../controllers/userController');
 const { getUserEnrollments } = require('../controllers/skillController');
 
@@ -18,6 +19,9 @@ const router = express.Router();
  * Note: Password changes, email verification handled by Clerk directly.
  * These routes are for app-specific data only.
  */
+
+// Public profile routes (no auth required to view other users' profiles)
+router.get('/:idOrUsername', getUserProfile);
 
 // Profile routes (use /auth/me for getting user)
 router.put('/preferences', authMiddleware, updateUserPreferences);

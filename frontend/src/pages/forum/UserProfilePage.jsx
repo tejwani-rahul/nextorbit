@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../../api/axios';
 import PostCard from '../../components/forum/PostCard';
@@ -10,8 +10,14 @@ import { Loader2, User as UserIcon, Pencil, Check, X } from 'lucide-react';
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
   const [searchParams, setSearchParams] = useSearchParams();
+  
+  // Separate state for profile user data and posts
+  const [profileUser, setProfileUser] = useState(null);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [sort, setSort] = useState('latest');
   const [timeframe, setTimeframe] = useState('all');
   const [pagination, setPagination] = useState({ page: 1, pages: 1 });
@@ -37,48 +43,86 @@ export default function UserProfilePage() {
     }
   }, [searchParams, setSearchParams]);
 
-  useEffect(() => {
-    fetchUserPosts(currentPage);
-  }, [userId, sort, timeframe, currentPage]);
-
-  useEffect(() => {
-    // Only scroll after the target page has loaded successfully
-    if (!loading && shouldScrollToTopRef.current && pagination?.page === currentPage) {
-      feedTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      shouldScrollToTopRef.current = false;
+  /**
+   * Fetch user profile from dedicated endpoint
+   * This decouples user data from posts
+   */
+  const fetchUserProfile = async () => {
+    try {
+      setProfileLoading(true);
+      const res = await api.get(`/user/${userId}`);
+      if (res.data.success && res.data.data) {
+        setProfileUser(res.data.data);
+        setLoadError(null);
+      } else {
+        throw new Error('Failed to load user profile');
+      }
+    } catch (error) {
+      console.error('Failed to load user profile:', error);
+      setLoadError(error.response?.data?.message || 'Failed to load user profile');
+      setProfileUser(null);
+    } finally {
+      setProfileLoading(false);
     }
-  }, [loading, pagination?.page, currentPage]);
+  };
 
+  /**
+   * Fetch user posts with pagination and sorting
+   */
   const fetchUserPosts = async (pageNum = 1) => {
     try {
-      setLoading(true);
-
+      setPostsLoading(true);
       const res = await api.get(`/posts/user/${userId}?page=${pageNum}&sort=${sort}&timeframe=${timeframe}`);
       setPosts(res.data.data);
       setPagination(res.data.pagination);
     } catch (error) {
       console.error('Failed to load user posts', error);
+      setPosts([]);
     } finally {
-      setLoading(false);
+      setPostsLoading(false);
     }
   };
 
-  const handleSaveUsername = async () => {
-    if (!newUsername.trim()) return;
-    setUsernameError('');
-    setSavingUsername(true);
-    try {
-      await api.put('/user/username', { username: newUsername.trim() });
-      setEditingUsername(false);
-      // Refresh posts so the author data reflects the new username
-      fetchUserPosts(currentPage);
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to update username';
-      setUsernameError(msg);
-    } finally {
-      setSavingUsername(false);
+  /**
+   * On component mount, fetch both user profile and posts in parallel
+   */
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        // Fetch user profile and posts in parallel
+        await Promise.all([
+          fetchUserProfile(),
+          fetchUserPosts(currentPage),
+        ]);
+      } catch (error) {
+        console.error('Error during parallel fetch:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (userId) {
+      fetchData();
     }
-  };
+  }, [userId]);
+
+  /**
+   * When page or sort/timeframe changes, refetch posts only
+   */
+  useEffect(() => {
+    if (userId && currentPage) {
+      fetchUserPosts(currentPage);
+    }
+  }, [userId, sort, timeframe, currentPage]);
+
+  useEffect(() => {
+    // Only scroll after the target page has loaded successfully
+    if (!postsLoading && shouldScrollToTopRef.current && pagination?.page === currentPage) {
+      feedTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      shouldScrollToTopRef.current = false;
+    }
+  }, [postsLoading, pagination?.page, currentPage]);
 
   const goToPage = (page) => {
     if (page < 1 || page > (pagination?.pages || 1)) return;
@@ -122,7 +166,25 @@ export default function UserProfilePage() {
 
   const pageItems = getPageItems(currentPage, pagination?.pages || 1);
 
-  const user = posts.length > 0 ? (posts[0].author?.clerkUserId === userId ? posts[0].author : posts[0].repostOriginal?.author) : null;
+  /**
+   * Handle username save - update profile and refresh data
+   */
+  const handleSaveUsername = async () => {
+    if (!newUsername.trim()) return;
+    setUsernameError('');
+    setSavingUsername(true);
+    try {
+      await api.put('/user/username', { username: newUsername.trim() });
+      setEditingUsername(false);
+      // Refresh user profile with new username
+      await fetchUserProfile();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to update username';
+      setUsernameError(msg);
+    } finally {
+      setSavingUsername(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
@@ -141,11 +203,15 @@ export default function UserProfilePage() {
           <div className="px-6 pb-6 relative">
             {/* Avatar & Action Button */}
             <div className="flex justify-between items-end -mt-12 sm:-mt-16 mb-4">
-              <img 
-                src={user?.profilePhoto || `https://ui-avatars.com/api/?name=${user?.fullName || 'User'}`} 
-                alt="Avatar"
-                className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-white bg-white shadow-md object-cover relative z-10"
-              />
+              {profileLoading ? (
+                <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-white bg-slate-100 shadow-md animate-pulse" />
+              ) : (
+                <img 
+                  src={profileUser?.profilePhoto || `https://ui-avatars.com/api/?name=${profileUser?.fullName || 'User'}`} 
+                  alt="Avatar"
+                  className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-white bg-white shadow-md object-cover relative z-10"
+                />
+              )}
               {!isOwnProfile && (
                 <button className="px-4 py-1.5 sm:px-6 sm:py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-full text-sm transition-colors">
                   Follow
@@ -156,7 +222,11 @@ export default function UserProfilePage() {
             {/* User Info */}
             <div>
               <h1 className="text-2xl font-bold text-slate-900 leading-tight">
-                {user?.fullName || 'User Profile'}
+                {profileLoading ? (
+                  <div className="h-8 bg-slate-200 rounded animate-pulse w-32" />
+                ) : (
+                  profileUser?.fullName || 'User Profile'
+                )}
               </h1>
               
               {/* Username with inline edit */}
@@ -192,11 +262,11 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     <p className="text-slate-500 font-medium text-sm">
-                      u/{user?.username || user?.fullName?.replace(/\s+/g, '').toLowerCase() || 'username'}
+                      u/{profileUser?.username || profileUser?.fullName?.replace(/\s+/g, '').toLowerCase() || 'username'}
                     </p>
                     {isOwnProfile && (
                       <button
-                        onClick={() => { setEditingUsername(true); setNewUsername(user?.username || ''); }}
+                        onClick={() => { setEditingUsername(true); setNewUsername(profileUser?.username || ''); }}
                         className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
                         title="Edit username"
                       >
@@ -211,25 +281,50 @@ export default function UserProfilePage() {
               )}
             </div>
 
-            {/* Bio & Stats */}
+            {/* Bio & Contribution Metrics */}
             <p className="mt-4 text-slate-700 text-sm max-w-2xl">
-              {user?.bio || 'Exploring the tech world. Passionate about coding, design, and building the future. Member of the community.'}
+              {profileLoading ? (
+                <div className="h-4 bg-slate-200 rounded animate-pulse w-full" />
+              ) : (
+                profileUser?.bio || 'Exploring the tech world. Passionate about coding, design, and building the future. Member of the community.'
+              )}
             </p>
             
-            <div className="flex items-center gap-6 mt-4 text-sm text-slate-600">
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-900">{pagination?.totalDocs || posts.length}</span> 
-                <span>Posts</span>
+            {/* Contribution Metrics - Professional Inline Stats */}
+            <div className="flex items-center gap-6 mt-4">
+              <div className="flex items-center gap-2 text-slate-700">
+                <span className="font-bold text-slate-900">
+                  {profileLoading ? <Loader2 className="w-4 h-4 animate-spin inline" /> : profileUser?.contributionMetrics?.totalPosts || 0}
+                </span>
+                <span className="text-sm">Posts</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-900">42</span> 
-                <span>Comments</span>
+
+              <div className="flex items-center gap-2 text-slate-700">
+                <span className="font-bold text-slate-900">
+                  {profileLoading ? <Loader2 className="w-4 h-4 animate-spin inline" /> : profileUser?.contributionMetrics?.totalComments || 0}
+                </span>
+                <span className="text-sm">Comments</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-900">1.2k</span> 
-                <span>Karma</span>
+
+              <div className="flex items-center gap-2 text-slate-700">
+                <span className="font-bold text-slate-900">
+                  {profileLoading ? <Loader2 className="w-4 h-4 animate-spin inline" /> : profileUser?.contributionMetrics?.totalUpvotesReceived || 0}
+                </span>
+                <span className="text-sm">Upvotes</span>
               </div>
             </div>
+
+            {/* Most Active In - Communities Section */}
+            {!profileLoading && profileUser?.topCommunities && profileUser.topCommunities.length > 0 && (
+              <div className="mt-6 pt-6 border-t border-slate-200">
+                <h3 className="text-sm font-semibold text-slate-900 mb-3">Active Communities</h3>
+                <div className="flex flex-wrap gap-2">
+                  {profileUser.topCommunities.map((community) => (
+                    <CommunityPill key={community._id} community={community} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -270,7 +365,7 @@ export default function UserProfilePage() {
 
         <div ref={feedTopRef} />
 
-        {loading ? (
+        {postsLoading ? (
            <div className="flex justify-center py-12">
              <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
            </div>
@@ -316,7 +411,7 @@ export default function UserProfilePage() {
               </button>
             </div>
 
-            {!loading && (pagination?.pages || 1) > 1 && (
+            {!postsLoading && (pagination?.pages || 1) > 1 && (
               <div className="text-center text-xs text-slate-500 -mt-2 pb-2">
                 Page {currentPage} of {pagination.pages}
               </div>
@@ -324,16 +419,55 @@ export default function UserProfilePage() {
           </div>
         ) : (
           <div className="bg-white rounded-xl p-12 text-center border border-slate-200 shadow-sm">
-            <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400 border border-slate-100">
+            <div className="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-4 text-indigo-400 border border-indigo-100">
                <UserIcon className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-2">No Posts Found</h3>
-            <p className="text-slate-500 text-sm">Either no posts exist, or none match the selected filters.</p>
+            <h3 className="text-lg font-bold text-slate-800 mb-2">
+              {profileUser?.fullName || 'This user'} hasn't posted yet
+            </h3>
+            <p className="text-slate-500 text-sm">
+              Check back later to see {isOwnProfile ? 'your' : 'their'} posts!
+            </p>
           </div>
         )}
 
       </div>
       </main>
     </div>
+  );
+}
+
+/**
+ * CommunityPill Component - Displays a community card with icon and name
+ * Shows activity count and links to community
+ */
+function CommunityPill({ community }) {
+  const navigate = useNavigate();
+
+  return (
+    <button
+      onClick={() => navigate(`/forum/community/${community.slug}`)}
+      className="flex items-center gap-2 px-4 py-2 bg-gradient-to-br from-slate-50 to-slate-100 hover:from-indigo-50 hover:to-indigo-100 border border-slate-200 hover:border-indigo-300 rounded-full transition-all duration-200 group"
+    >
+      {community.avatar ? (
+        <img 
+          src={community.avatar} 
+          alt={community.name}
+          className="w-6 h-6 rounded-full object-cover"
+        />
+      ) : (
+        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold">
+          {community.name?.[0]?.toUpperCase()}
+        </div>
+      )}
+      <span className="font-medium text-slate-700 group-hover:text-indigo-700 transition-colors">
+        {community.name}
+      </span>
+      {community.postCount && (
+        <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 group-hover:bg-indigo-200 text-slate-600 group-hover:text-indigo-700 transition-colors font-medium">
+          {community.postCount}
+        </span>
+      )}
+    </button>
   );
 }
