@@ -51,6 +51,11 @@ const postSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    communityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Community',
+      default: null,
+    },
   },
   { timestamps: true }
 );

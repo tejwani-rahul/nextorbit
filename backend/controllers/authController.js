@@ -1,6 +1,32 @@
 const User = require('../models/User');
 
 /**
+ * Generate a unique username from fullName.
+ * On E11000 duplicate key, retries with random suffix (up to 5 attempts).
+ */
+async function generateUsername(fullName) {
+  const base = (fullName || 'user')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 20) || 'user';
+
+  // First try: just the base
+  const existing = await User.findOne({ username: base });
+  if (!existing) return base;
+
+  // If base is taken, append random digits and try
+  for (let i = 0; i < 5; i++) {
+    const suffix = Math.floor(1000 + Math.random() * 9000); // 4-digit
+    const candidate = `${base}${suffix}`;
+    const taken = await User.findOne({ username: candidate });
+    if (!taken) return candidate;
+  }
+
+  // Fallback: use timestamp
+  return `${base}${Date.now()}`;
+}
+
+/**
  * Sync Clerk User to MongoDB
  * 
  * Called after Clerk authentication completes.
@@ -57,17 +83,50 @@ exports.syncUser = async (req, res) => {
       
       console.log(`[SYNC] Updated user: ${email} (${signInMethod})`);
     } else {
-      // Create new user
-      user = await User.create({
-        clerkUserId,
-        fullName: fullName || email.split('@')[0],
-        email,
-        profilePhoto: profilePhoto || '',
-        signInMethod: signInMethod || 'unknown',
-      });
-      
-      console.log(`[SYNC] Created user: ${email} (${signInMethod})`);
+      // Create new user with auto-generated username
+      const username = await generateUsername(fullName || email.split('@')[0]);
+
+      // Try to create; retry on E11000 duplicate key for username
+      let created = false;
+      let attempts = 0;
+      let lastError = null;
+
+      while (!created && attempts < 5) {
+        try {
+          const candidateUsername = attempts === 0 
+            ? username 
+            : `${username}${Math.floor(1000 + Math.random() * 9000)}`;
+          
+          user = await User.create({
+            clerkUserId,
+            fullName: fullName || email.split('@')[0],
+            email,
+            username: candidateUsername,
+            profilePhoto: profilePhoto || '',
+            signInMethod: signInMethod || 'unknown',
+          });
+          created = true;
+          console.log(`[SYNC] Created user: ${email} (${signInMethod}) username: ${candidateUsername}`);
+        } catch (err) {
+          if (err.code === 11000 && err.keyPattern?.username) {
+            attempts++;
+            lastError = err;
+            console.log(`[SYNC] Username collision, retrying (attempt ${attempts})`);
+          } else {
+            throw err; // Non-duplicate error, re-throw
+          }
+        }
+      }
+
+      if (!created) {
+        console.error('[SYNC] Failed to generate unique username after 5 attempts', lastError);
+        return res.status(500).json({
+          success: false,
+          message: 'Failed to generate a unique username. Please try again.',
+        });
+      }
     }
+
 
     // Prevent browser caching to avoid 304 responses on signup/signin
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');

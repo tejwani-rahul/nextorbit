@@ -7,7 +7,7 @@ import RepostModal from './RepostModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import ImageLightbox from '../ui/ImageLightbox';
 
-export default function PostCard({ post, isRepostVariant = false }) {
+export default function PostCard({ post, isRepostVariant = false, communityCreatorId = null }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const currentUser = useSelector((state) => state.auth.user);
@@ -59,6 +59,15 @@ export default function PostCard({ post, isRepostVariant = false }) {
       currentUser.id === post.author.clerkUserId
     )
   );
+
+  const isCommunityAdmin = Boolean(
+    communityCreatorId && currentUser && (
+      currentUser.clerkUserId === communityCreatorId ||
+      currentUser.id === communityCreatorId
+    )
+  );
+
+  const canDelete = isAuthor || isCommunityAdmin;
 
   const handleUpvote = (e) => {
     e.stopPropagation();
@@ -189,23 +198,50 @@ export default function PostCard({ post, isRepostVariant = false }) {
 
           <div className="flex-1 p-2 sm:p-3 overflow-hidden">
             <div className="flex justify-between items-start mb-2">
-              <Link
-                to={`/forum/user/${post.author?.clerkUserId}`}
-                className="flex items-center gap-1.5 text-xs text-slate-500 z-10"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <img
-                  src={post.author?.profilePhoto || `https://ui-avatars.com/api/?name=${post.author?.fullName}`}
-                  alt="Avatar"
-                  className="w-5 h-5 rounded-full object-cover"
-                />
-                <span className="font-semibold text-slate-800 hover:underline">
-                  n/${post.author?.fullName?.replace(/\s+/g, '') || 'user'}
-                </span>
-                <span className="text-slate-400">• Posted by u/{post.author?.fullName?.replace(/\s+/g, '') || 'user'}</span>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500 z-10 flex-wrap">
+                {/* Community context */}
+                {post.communityId && (
+                  <>
+                    <Link
+                      to={`/forum/community/${post.communityId.slug || post.communityId.id || post.communityId._id || post.communityId}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-1 hover:underline"
+                    >
+                      <div className="w-5 h-5 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-[10px] font-bold flex-shrink-0">
+                        {post.communityId.avatar?.url ? (
+                          <img src={post.communityId.avatar.url} alt="" className="w-5 h-5 rounded-full object-cover" />
+                        ) : (
+                          post.communityId.name?.charAt(0).toUpperCase() || 'C'
+                        )}
+                      </div>
+                      <span className="font-bold text-slate-800">n/{post.communityId.name || 'community'}</span>
+                    </Link>
+                    <span className="text-slate-300">•</span>
+                  </>
+                )}
+                <Link
+                  to={`/forum/user/${post.author?.clerkUserId}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 hover:underline"
+                >
+                  <img
+                    src={post.author?.profilePhoto || `https://ui-avatars.com/api/?name=${post.author?.fullName}`}
+                    alt="Avatar"
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
+                  {!post.communityId ? (
+                    <span className="font-semibold text-slate-800">
+                      u/{post.author?.username || post.author?.fullName?.replace(/\s+/g, '') || 'user'}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">
+                      Posted by u/{post.author?.username || post.author?.fullName?.replace(/\s+/g, '').toLowerCase() || 'user'}
+                    </span>
+                  )}
+                </Link>
                 <span className="text-slate-400">{formatDate(post.createdAt)}</span>
                 {isRepost && <span className="ml-1 text-slate-500 flex items-center gap-1 bg-slate-100 px-1.5 rounded"><Repeat2 className="w-3 h-3"/> Reposted</span>}
-              </Link>
+              </div>
               
               <div className="relative" ref={dropdownRef}>
               <button 
@@ -220,13 +256,13 @@ export default function PostCard({ post, isRepostVariant = false }) {
                   className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1 overflow-hidden" 
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {isAuthor ? (
+                  {canDelete ? (
                     <button 
                       onClick={(e) => { e.stopPropagation(); setShowDropdown(false); setIsDeleteModalOpen(true); }}
                       className="w-full px-4 py-2 text-left text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors font-medium"
                     >
                       <Trash2 className="w-4 h-4" />
-                      Delete Post
+                      {isAuthor ? 'Delete Post' : 'Remove (Admin)'}
                     </button>
                   ) : (
                     <button 
@@ -285,14 +321,30 @@ export default function PostCard({ post, isRepostVariant = false }) {
                   className="border border-slate-300 rounded-md p-3 bg-white mt-2 hover:border-slate-400 transition-colors cursor-pointer"
                   onClick={(e) => handleOriginalClick(e, post.repostOriginal._id || post.repostOriginal.id)}
                 >
-                  <div className="flex items-center gap-1.5 mb-2 text-xs text-slate-500">
+                <div className="flex items-center gap-1.5 mb-2 text-xs text-slate-500">
+                    {/* Community context on repost original */}
+                    {post.repostOriginal.communityId && (
+                      <>
+                        <Link
+                          to={`/forum/community/${post.repostOriginal.communityId.slug || post.repostOriginal.communityId.id || post.repostOriginal.communityId._id || post.repostOriginal.communityId}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1 hover:underline"
+                        >
+                          <div className="w-4 h-4 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-[8px] font-bold flex-shrink-0">
+                            {post.repostOriginal.communityId.name?.charAt(0).toUpperCase() || 'C'}
+                          </div>
+                          <span className="font-bold text-slate-700">n/{post.repostOriginal.communityId.name || 'community'}</span>
+                        </Link>
+                        <span className="text-slate-300">•</span>
+                      </>
+                    )}
                     <img
                       src={post.repostOriginal.author?.profilePhoto || `https://ui-avatars.com/api/?name=${post.repostOriginal.author?.fullName}`}
                       alt={post.repostOriginal.author?.fullName}
                       className="w-5 h-5 rounded-full"
                     />
                     <span className="font-semibold text-slate-800 hover:underline">
-                      n/${post.repostOriginal.author?.fullName?.replace(/\s+/g, '') || 'user'}
+                      u/{post.repostOriginal.author?.username || post.repostOriginal.author?.fullName?.replace(/\s+/g, '') || 'user'}
                     </span>
                     <span>• {formatDate(post.repostOriginal.createdAt)}</span>
                   </div>

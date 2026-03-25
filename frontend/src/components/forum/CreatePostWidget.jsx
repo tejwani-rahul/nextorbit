@@ -1,16 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { createPost, uploadImage } from '../../store/slices/forumSlice';
-import { Image, Send, X, Loader2 } from 'lucide-react';
+import { Image, Send, X, Loader2, ChevronDown } from 'lucide-react';
 
-export default function CreatePostWidget({ onSuccess, onCancel }) {
+export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityId = null, lockedCommunityName = null }) {
   const dispatch = useDispatch();
   const currentUser = useSelector((state) => state.auth.user);
+  const { communities } = useSelector((state) => state.community);
   const [content, setContent] = useState('');
   const [images, setImages] = useState([]);
   const [previewUrls, setPreviewUrls] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [selectedCommunityId, setSelectedCommunityId] = useState(lockedCommunityId || '');
   const isSubmittingRef = useRef(false);
 
   const MAX_CHARS = 2000;
@@ -18,6 +20,9 @@ export default function CreatePostWidget({ onSuccess, onCancel }) {
   const charsRemaining = MAX_CHARS - charCount;
   const isOverLimit = charCount > MAX_CHARS;
   const isNearLimit = charsRemaining <= 20 && !isOverLimit;
+
+  // Only show communities the user follows
+  const followedCommunities = communities.filter(c => c.isFollowing);
 
   const handleImageChange = (e) => {
     const files = Array.from(e.target.files);
@@ -55,16 +60,23 @@ export default function CreatePostWidget({ onSuccess, onCancel }) {
         uploadedImages = await dispatch(uploadImage(images)).unwrap();
       }
 
-      await dispatch(
-        createPost({
-          content,
-          images: uploadedImages,
-        })
-      ).unwrap();
+      const postData = {
+        content,
+        images: uploadedImages,
+      };
+
+      // Attach communityId if selected
+      const communityId = lockedCommunityId || selectedCommunityId;
+      if (communityId) {
+        postData.communityId = communityId;
+      }
+
+      await dispatch(createPost(postData)).unwrap();
 
       setContent('');
       setImages([]);
       setPreviewUrls([]);
+      setSelectedCommunityId(lockedCommunityId || '');
       
       if (onSuccess) {
         onSuccess();
@@ -83,9 +95,39 @@ export default function CreatePostWidget({ onSuccess, onCancel }) {
     }
   };
 
+  const selectedCommunity = followedCommunities.find(c => (c.id || c._id) === selectedCommunityId);
+
   return (
     <div className="bg-white rounded-md shadow-sm border border-slate-300 p-4 mb-4">
       <form onSubmit={handleSubmit}>
+        {/* Community Selector */}
+        <div className="mb-3 pl-12">
+          {lockedCommunityId ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-full text-sm font-semibold text-indigo-700">
+              <div className="w-4 h-4 rounded-full bg-indigo-200 flex items-center justify-center text-[10px] font-bold text-indigo-700">
+                {lockedCommunityName?.charAt(0).toUpperCase() || 'C'}
+              </div>
+              n/{lockedCommunityName || 'Community'}
+            </div>
+          ) : followedCommunities.length > 0 ? (
+            <div className="relative inline-block">
+              <select
+                value={selectedCommunityId}
+                onChange={(e) => setSelectedCommunityId(e.target.value)}
+                className="appearance-none bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5 pr-8 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 cursor-pointer hover:bg-slate-100 transition-colors"
+              >
+                <option value="">Post to your profile</option>
+                {followedCommunities.map(c => (
+                  <option key={c.id || c._id} value={c.id || c._id}>
+                    n/{c.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          ) : null}
+        </div>
+
         <div className="flex gap-3">
           <img
             src={currentUser?.profilePhoto || `https://ui-avatars.com/api/?name=${currentUser?.fullName || 'User'}`}
@@ -94,7 +136,7 @@ export default function CreatePostWidget({ onSuccess, onCancel }) {
           />
           <div className="flex-1">
             <textarea
-              placeholder="Create a post..."
+              placeholder={selectedCommunityId || lockedCommunityId ? `Post to n/${selectedCommunity?.name || lockedCommunityName || 'community'}...` : 'Create a post...'}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="w-full bg-white border border-slate-200 rounded-md p-3 min-h-[120px] resize-none focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-slate-800 text-sm"

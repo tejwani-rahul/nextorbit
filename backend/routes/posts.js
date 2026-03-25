@@ -10,11 +10,13 @@ const {
   toggleLikePost,
   searchPosts,
   getUserPosts,
+  getCommunityPosts,
 } = require('../controllers/postController');
 
 // Search is placed before /:id to prevent "search" being treated as an id
 router.get('/search', searchPosts);
 router.get('/user/:clerkId', getUserPosts);
+router.get('/community/:communityId', getCommunityPosts);
 
 router.get('/', getPosts);
 router.get('/:id', getPostById);

@@ -1,6 +1,7 @@
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
 
 const getPostComments = async (req, res) => {
   try {
@@ -72,6 +73,17 @@ const createComment = async (req, res) => {
     await post.save();
 
     const populatedComment = await comment.populate('author', 'fullName profilePhoto clerkUserId');
+
+    // Fire-and-forget REPLY notification (don't notify yourself)
+    if (post.author.toString() !== user._id.toString()) {
+      Notification.create({
+        recipientId: post.author,
+        senderId: user._id,
+        type: 'REPLY',
+        postId: post._id,
+        message: `${user.fullName || 'Someone'} commented on your post`,
+      }).catch(err => console.error('[NOTIFICATION] REPLY error:', err));
+    }
 
     res.status(201).json({ success: true, data: populatedComment });
   } catch (error) {

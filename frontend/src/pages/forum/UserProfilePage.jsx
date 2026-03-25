@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import api from '../../api/axios';
 import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
-import { Loader2, User as UserIcon } from 'lucide-react';
+import { Loader2, User as UserIcon, Pencil, Check, X } from 'lucide-react';
 
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
@@ -16,6 +17,14 @@ export default function UserProfilePage() {
   const [pagination, setPagination] = useState({ page: 1, pages: 1 });
   const feedTopRef = useRef(null);
   const shouldScrollToTopRef = useRef(false);
+
+  // Username editing state
+  const currentUser = useSelector((state) => state.auth.user);
+  const isOwnProfile = currentUser?.clerkUserId === userId;
+  const [editingUsername, setEditingUsername] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [usernameError, setUsernameError] = useState('');
+  const [savingUsername, setSavingUsername] = useState(false);
 
   const pageFromQuery = Number(searchParams.get('page') || '1');
   const currentPage = Number.isFinite(pageFromQuery) && pageFromQuery > 0 ? Math.floor(pageFromQuery) : 1;
@@ -51,6 +60,23 @@ export default function UserProfilePage() {
       console.error('Failed to load user posts', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveUsername = async () => {
+    if (!newUsername.trim()) return;
+    setUsernameError('');
+    setSavingUsername(true);
+    try {
+      await api.put('/user/username', { username: newUsername.trim() });
+      setEditingUsername(false);
+      // Refresh posts so the author data reflects the new username
+      fetchUserPosts(currentPage);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to update username';
+      setUsernameError(msg);
+    } finally {
+      setSavingUsername(false);
     }
   };
 
@@ -120,9 +146,11 @@ export default function UserProfilePage() {
                 alt="Avatar"
                 className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-white bg-white shadow-md object-cover relative z-10"
               />
-              <button className="px-4 py-1.5 sm:px-6 sm:py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-full text-sm transition-colors">
-                Follow
-              </button>
+              {!isOwnProfile && (
+                <button className="px-4 py-1.5 sm:px-6 sm:py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-full text-sm transition-colors">
+                  Follow
+                </button>
+              )}
             </div>
             
             {/* User Info */}
@@ -130,14 +158,62 @@ export default function UserProfilePage() {
               <h1 className="text-2xl font-bold text-slate-900 leading-tight">
                 {user?.fullName || 'User Profile'}
               </h1>
-              <p className="text-slate-500 font-medium text-sm">
-                u/{user?.fullName?.replace(/\s+/g, '') || 'username'}
-              </p>
+              
+              {/* Username with inline edit */}
+              <div className="flex items-center gap-2 mt-1">
+                {editingUsername ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 font-medium text-sm">u/</span>
+                    <input
+                      type="text"
+                      value={newUsername}
+                      onChange={(e) => { setNewUsername(e.target.value); setUsernameError(''); }}
+                      className="border border-slate-300 rounded-md px-2 py-1 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 w-40"
+                      placeholder="username"
+                      autoFocus
+                      maxLength={30}
+                    />
+                    <button
+                      onClick={handleSaveUsername}
+                      disabled={savingUsername || !newUsername.trim()}
+                      className="p-1 text-emerald-600 hover:bg-emerald-50 rounded transition-colors disabled:opacity-50"
+                      title="Save"
+                    >
+                      {savingUsername ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    </button>
+                    <button
+                      onClick={() => { setEditingUsername(false); setUsernameError(''); }}
+                      className="p-1 text-slate-400 hover:bg-slate-100 rounded transition-colors"
+                      title="Cancel"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-slate-500 font-medium text-sm">
+                      u/{user?.username || user?.fullName?.replace(/\s+/g, '').toLowerCase() || 'username'}
+                    </p>
+                    {isOwnProfile && (
+                      <button
+                        onClick={() => { setEditingUsername(true); setNewUsername(user?.username || ''); }}
+                        className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                        title="Edit username"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {usernameError && (
+                <p className="text-red-500 text-xs mt-1 font-medium">{usernameError}</p>
+              )}
             </div>
 
-            {/* Mock Bio & Stats */}
+            {/* Bio & Stats */}
             <p className="mt-4 text-slate-700 text-sm max-w-2xl">
-              Exploring the tech world. Passionate about coding, design, and building the future. Member of the community.
+              {user?.bio || 'Exploring the tech world. Passionate about coding, design, and building the future. Member of the community.'}
             </p>
             
             <div className="flex items-center gap-6 mt-4 text-sm text-slate-600">
