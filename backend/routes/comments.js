@@ -3,21 +3,19 @@ const router = express.Router({ mergeParams: true });
 const { requireAuth } = require('@clerk/express');
 const {
   getPostComments,
-  getCommentReplies,
   createComment,
-  toggleLikeComment,
+  voteComment,
   deleteComment,
 } = require('../controllers/commentController');
 
-// GET /api/comments/:postId
-// GET /api/comments/:postId/replies/:commentId
+// Public — flat paginated list
 router.get('/:postId', getPostComments);
-router.get('/:postId/replies/:commentId', getCommentReplies);
 
+// Authenticated
 router.use(requireAuth());
 
 router.post('/:postId', createComment);
-router.post('/:id/like', toggleLikeComment);
+router.post('/:id/vote', voteComment);
 router.delete('/:id', deleteComment);
 
 module.exports = router;

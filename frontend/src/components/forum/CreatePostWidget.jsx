@@ -165,7 +165,7 @@ export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityI
           </div>
         </div>
 
-        <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 pl-12">
+        <div className="flex items-center flex-wrap gap-2 justify-between mt-3 pt-3 border-t border-slate-100 pl-2 sm:pl-12">
           <div>
             <input
               type="file"

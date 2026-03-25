@@ -18,18 +18,30 @@ const commentSchema = new mongoose.Schema(
       trim: true,
       maxlength: [1000, 'Comment cannot exceed 1000 characters'],
     },
-    parentComment: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Comment',
-      default: null,
-    },
-    likes: [
+    mentions: [
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
       },
     ],
-    replyCount: {
+    parentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Comment',
+      default: null,
+    },
+    upvotes: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    downvotes: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    score: {
       type: Number,
       default: 0,
     },
@@ -37,7 +49,7 @@ const commentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-commentSchema.method('toJSON', function() {
+commentSchema.method('toJSON', function () {
   const obj = this.toObject();
   obj.id = obj._id;
   delete obj._id;

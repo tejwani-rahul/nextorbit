@@ -23,19 +23,23 @@ export default function HomeFeed() {
   useEffect(() => {
     if (posts.length === 0) {
       dispatch(fetchPosts({ page: 1, sort: 'latest' }));
-    } else {
-      // Restore scroll position securely without delay visual jumps where possible
-      if (scrollContainerRef.current) {
-        scrollContainerRef.current.scrollTop = feedScrollPosition;
-      }
+    }
+
+    // Restore scroll once on mount for back-navigation UX.
+    if (feedScrollPosition > 0) {
       window.scrollTo(0, feedScrollPosition);
     }
-    
+
     // Save scroll on unmount
     return () => {
       dispatch(setFeedScrollPosition(currentScrollPos.current));
     };
-  }, [dispatch, posts.length]); // Intentionally omitting feedScrollPosition so it doesn't re-trigger
+  }, [dispatch]);
+
+  useEffect(() => {
+    // Keep local scroll ref in sync when store value changes externally.
+    currentScrollPos.current = feedScrollPosition;
+  }, [feedScrollPosition]);
 
   const handleScroll = (e) => {
     // Only track position locally to avoid Redux dispatch spam
@@ -121,18 +125,18 @@ export default function HomeFeed() {
             )}
 
             {/* Simulated Sorting Bar */}
-            <div className="bg-white border border-slate-300 rounded-md p-2 flex gap-2 mb-4 shadow-sm items-center">
-               <button className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-indigo-600 font-bold text-sm rounded-full">
+            <div className="bg-white border border-slate-300 rounded-md p-2 flex gap-2 mb-4 shadow-sm items-center overflow-x-auto hide-scrollbar sm:overflow-visible">
+               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-indigo-600 font-bold text-sm rounded-full">
                  Hot
                </button>
-               <button className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
+               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
                  New
                </button>
-               <button className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
+               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
                  Top
                </button>
-               <div className="flex-1"></div>
-               <button className="flex items-center gap-1.5 px-3 py-1 bg-white border border-slate-200 shadow-sm text-slate-500 rounded-full text-xs font-semibold hover:bg-slate-50">
+               <div className="flex-1 min-w-[1rem] sm:min-w-0"></div>
+               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 bg-white border border-slate-200 shadow-sm text-slate-500 rounded-full text-xs font-semibold hover:bg-slate-50">
                  View Cards
                </button>
             </div>
@@ -220,7 +224,7 @@ function CommunitiesSidebar() {
   };
 
   return (
-    <div className="hidden lg:block w-[312px] flex-shrink-0">
+    <div className="w-full lg:w-[312px] flex-shrink-0 order-first lg:order-last mb-4 lg:mb-0">
       <div className="bg-white border border-slate-300 rounded-md shadow-sm overflow-hidden mb-4">
         <div className="h-10 bg-indigo-600 flex items-center px-3">
           <span className="text-white font-bold text-sm">Communities</span>
@@ -314,7 +318,7 @@ function CommunitiesSidebar() {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-300 rounded-md shadow-sm p-3">
+      <div className="hidden lg:block bg-white border border-slate-300 rounded-md shadow-sm p-3">
         <h2 className="font-bold text-slate-800 text-sm uppercase tracking-wide mb-3">Community Rules</h2>
         <ol className="text-sm text-slate-700 space-y-3 pl-4 list-decimal marker:font-medium">
           <li>Be respectful to others</li>

@@ -15,12 +15,17 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['REPLY', 'LIKE', 'MOD_ACTION'],
+      enum: ['REPLY', 'LIKE', 'MOD_ACTION', 'MENTION'],
       required: true,
     },
     postId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Post',
+      default: null,
+    },
+    commentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Comment',
       default: null,
     },
     message: {
