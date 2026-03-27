@@ -2,9 +2,18 @@ const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const { getClerkUserIdFromRequest } = require('../middleware/authMiddleware');
 
 // Backend regex (Node.js supports lookbehinds — safe here)
 const MENTION_REGEX = /(?<![\w.])@([a-zA-Z0-9_]+)/g;
+
+const getAuthenticatedClerkId = async (req) => {
+  if (req.clerkUser?.id) {
+    return req.clerkUser.id;
+  }
+
+  return getClerkUserIdFromRequest(req);
+};
 
 /**
  * GET /api/comments/:postId
@@ -41,7 +50,11 @@ const getPostComments = async (req, res) => {
  */
 const createComment = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
+    if (!clerkId) {
+      return res.status(401).json({ success: false, message: 'Not authenticated. Please sign in.' });
+    }
+
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -121,7 +134,11 @@ const createComment = async (req, res) => {
 
 const voteComment = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
+    if (!clerkId) {
+      return res.status(401).json({ success: false, message: 'Not authenticated. Please sign in.' });
+    }
+
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -154,7 +171,11 @@ const voteComment = async (req, res) => {
 
 const deleteComment = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
+    if (!clerkId) {
+      return res.status(401).json({ success: false, message: 'Not authenticated. Please sign in.' });
+    }
+
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 

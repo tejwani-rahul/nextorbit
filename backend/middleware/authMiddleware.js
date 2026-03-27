@@ -6,9 +6,13 @@ const decodeJwtPayload = (token) => {
   const payloadPart = token.split('.')[1];
   if (!payloadPart) return null;
 
-  const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
-  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+  try {
+    const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+    return JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
 };
 
 const getClerkUserIdFromRequest = async (req) => {
@@ -52,12 +56,19 @@ const authMiddleware = async (req, res, next) => {
     // Find corresponding MongoDB user by Clerk ID
     const dbUser = await User.findOne({ clerkUserId });
 
+    if (!dbUser) {
+      return res.status(404).json({
+        success: false,
+        message: 'Account not synced. Please complete account sync before accessing this resource.',
+      });
+    }
+
     // Attach request shapes expected by existing controllers
     req.clerkUser = { id: clerkUserId };
     // Keep shape compatible with controllers reading req.auth.userId
     req.auth = { userId: clerkUserId };
-    req.user = dbUser; // May be null if not synced yet
-    req.userId = dbUser?._id?.toString(); // Use MongoDB user ID for consistency
+    req.user = dbUser;
+    req.userId = dbUser._id.toString(); // Use MongoDB user ID for consistency
 
     return next();
   } catch (error) {
@@ -70,7 +81,5 @@ const authMiddleware = async (req, res, next) => {
 };
 
 module.exports = authMiddleware;
- //         message: 'Authentication required. Please sign in.',
-
-//       });
+module.exports.getClerkUserIdFromRequest = getClerkUserIdFromRequest;
 

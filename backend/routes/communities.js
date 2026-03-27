@@ -11,7 +11,7 @@ const {
   unfollowCommunity,
 } = require('../controllers/communityController');
 
-// Public routes (authMiddleware optional — controller checks req.user for follow state)
+// Authenticated routes (authMiddleware required — controller checks req.user for follow state)
 router.get('/', authMiddleware, getCommunities);
 router.get('/:slug', authMiddleware, getCommunityBySlug);
 

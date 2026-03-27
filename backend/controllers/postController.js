@@ -5,6 +5,7 @@ const Community = require('../models/Community');
 const CommunityFollower = require('../models/CommunityFollower');
 const Notification = require('../models/Notification');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
+const { getClerkUserIdFromRequest } = require('../middleware/authMiddleware');
 
 // Shared populate options for community context on posts
 const communityPopulate = { path: 'communityId', select: 'name slug avatar memberCount' };
@@ -17,20 +18,48 @@ const repostPopulate = {
   ],
 };
 
+const getAuthenticatedClerkId = async (req) => {
+  if (req.clerkUser?.id) {
+    return req.clerkUser.id;
+  }
+
+  return getClerkUserIdFromRequest(req);
+};
+
+const dedupeObjectIdArray = (ids = []) => {
+  const seen = new Set();
+  return ids.filter((id) => {
+    const key = id.toString();
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+};
+
+const hasObjectId = (ids = [], targetId) => {
+  if (!targetId) return false;
+  return ids.some((id) => id.toString() === targetId.toString());
+};
+
 const getPosts = async (req, res) => {
   try {
     const { page = 1, limit = 10, sort = 'latest' } = req.query;
-    const skip = (page - 1) * limit;
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const skip = (pageNumber - 1) * limitNumber;
 
     let sortOptions = { createdAt: -1 };
     if (sort === 'top') {
-      sortOptions = { upvotesCount: -1, createdAt: -1 };
+      sortOptions = null;
     }
 
     // Build filter: include posts from communities the user follows
     let filter = {};
-    if (req.auth?.userId) {
-      const user = await User.findOne({ clerkUserId: req.auth.userId });
+    const clerkUserId = await getAuthenticatedClerkId(req);
+    if (clerkUserId) {
+      const user = await User.findOne({ clerkUserId });
       if (user) {
         const followed = await CommunityFollower.find({ userId: user._id }).select('communityId');
         const followedIds = followed.map(f => f.communityId);
@@ -44,21 +73,47 @@ const getPosts = async (req, res) => {
       }
     }
 
-    const posts = await Post.find(filter)
-      .populate(authorPopulate)
-      .populate(repostPopulate)
-      .populate(communityPopulate)
-      .sort(sortOptions)
-      .skip(Number(skip))
-      .limit(Number(limit));
+    let posts = [];
+    if (sort === 'top') {
+      const topPostIds = await Post.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            upvotesCount: { $size: { $ifNull: ['$upvotes', []] } },
+            downvotesCount: { $size: { $ifNull: ['$downvotes', []] } },
+          },
+        },
+        {
+          $addFields: {
+            voteScore: { $subtract: ['$upvotesCount', '$downvotesCount'] },
+          },
+        },
+        { $sort: { voteScore: -1, upvotesCount: -1, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limitNumber },
+        { $project: { _id: 1 } },
+      ]);
 
-    // Self-heal comment counts
-    for (const p of posts) {
-      const actualCount = await Comment.countDocuments({ post: p._id });
-      if (p.commentCount !== actualCount) {
-        p.commentCount = actualCount;
-        await p.save();
+      const orderedIds = topPostIds.map((postDoc) => postDoc._id);
+      if (orderedIds.length > 0) {
+        const fetchedPosts = await Post.find({ _id: { $in: orderedIds } })
+          .populate(authorPopulate)
+          .populate(repostPopulate)
+          .populate(communityPopulate);
+
+        const postMap = new Map(fetchedPosts.map((postDoc) => [postDoc._id.toString(), postDoc]));
+        posts = orderedIds
+          .map((postId) => postMap.get(postId.toString()))
+          .filter(Boolean);
       }
+    } else {
+      posts = await Post.find(filter)
+        .populate(authorPopulate)
+        .populate(repostPopulate)
+        .populate(communityPopulate)
+        .sort(sortOptions)
+        .skip(skip)
+        .limit(limitNumber);
     }
 
     const total = await Post.countDocuments(filter);
@@ -68,8 +123,8 @@ const getPosts = async (req, res) => {
       data: posts,
       pagination: {
         total,
-        page: Number(page),
-        pages: Math.ceil(total / limit),
+        page: pageNumber,
+        pages: Math.ceil(total / limitNumber),
       },
     });
   } catch (error) {
@@ -113,7 +168,7 @@ const getPostById = async (req, res) => {
 
 const createPost = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -153,7 +208,7 @@ const createPost = async (req, res) => {
 
 const createRepost = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -185,7 +240,7 @@ const createRepost = async (req, res) => {
 
 const deletePost = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -234,7 +289,7 @@ const deletePost = async (req, res) => {
 
 const toggleLikePost = async (req, res) => {
   try {
-    const clerkId = req.auth.userId;
+    const clerkId = await getAuthenticatedClerkId(req);
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -245,8 +300,11 @@ const toggleLikePost = async (req, res) => {
 
     const { action } = req.body || {}; // Allow an action payload
 
-    const isUpvoted = post.upvotes.includes(user._id);
-    const isDownvoted = post.downvotes?.includes(user._id);
+    post.upvotes = dedupeObjectIdArray(post.upvotes || []);
+    post.downvotes = dedupeObjectIdArray(post.downvotes || []);
+
+    const isUpvoted = hasObjectId(post.upvotes, user._id);
+    const isDownvoted = hasObjectId(post.downvotes || [], user._id);
 
     if (action === 'downvote') {
       if (isDownvoted) {
@@ -274,15 +332,8 @@ const toggleLikePost = async (req, res) => {
       }
     }
 
-    // Protection to ensure total score >= 0
-    let tempScore = post.upvotes.length - (post.downvotes ? post.downvotes.length : 0);
-    if (tempScore < 0) {
-       // If downvoting pushed it below zero, we nullify this downvote to keep score at 0
-       if (action === 'downvote' && !isDownvoted) {
-           post.downvotes = post.downvotes.filter((id) => id.toString() !== user._id.toString());
-       }
-    }
-
+    post.upvotes = dedupeObjectIdArray(post.upvotes || []);
+    post.downvotes = dedupeObjectIdArray(post.downvotes || []);
 
     await post.save();
 
@@ -357,14 +408,6 @@ const getUserPosts = async (req, res) => {
        .sort(sortOptions)
        .skip(Number(skip))
        .limit(Number(limit));
-
-     for (const p of posts) {
-       const actualCount = await Comment.countDocuments({ post: p._id });
-       if (p.commentCount !== actualCount) {
-          p.commentCount = actualCount;
-          await p.save();
-       }
-     }
 
      const total = await Post.countDocuments(query);
 

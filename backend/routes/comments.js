@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true });
-const { requireAuth } = require('@clerk/express');
+const authMiddleware = require('../middleware/authMiddleware');
 const {
   getPostComments,
   createComment,
@@ -12,7 +12,7 @@ const {
 router.get('/:postId', getPostComments);
 
 // Authenticated
-router.use(requireAuth());
+router.use(authMiddleware);
 
 router.post('/:postId', createComment);
 router.post('/:id/vote', voteComment);

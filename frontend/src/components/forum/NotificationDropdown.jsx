@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, MessageSquare, ThumbsUp, Shield, Check, Loader2 } from 'lucide-react';
+import { Bell, MessageSquare, ThumbsUp, Shield, AtSign, Check, Loader2 } from 'lucide-react';
 import api from '../../api/axios';
 
 const typeConfig = {
   REPLY: { icon: MessageSquare, color: 'text-blue-500', bg: 'bg-blue-50' },
   LIKE: { icon: ThumbsUp, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+  MENTION: { icon: AtSign, color: 'text-indigo-500', bg: 'bg-indigo-50' },
   MOD_ACTION: { icon: Shield, color: 'text-amber-500', bg: 'bg-amber-50' },
 };
 
@@ -157,6 +158,16 @@ export default function NotificationDropdown() {
                 const sender = notif.senderId;
                 const senderName = sender?.fullName || sender?.username || 'Someone';
                 const senderPhoto = sender?.profilePhoto;
+                const actionText =
+                  notif.type === 'REPLY'
+                    ? 'commented on your post'
+                    : notif.type === 'LIKE'
+                    ? 'upvoted your post'
+                    : notif.type === 'MENTION'
+                    ? 'mentioned you in a comment'
+                    : notif.type === 'MOD_ACTION'
+                    ? (notif.message || 'took a moderation action')
+                    : (notif.message || 'sent you a notification');
 
                 return (
                   <button
@@ -181,10 +192,7 @@ export default function NotificationDropdown() {
                     {/* Content */}
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-slate-800 leading-snug">
-                        <span className="font-semibold">{senderName}</span>{' '}
-                        {notif.type === 'REPLY' && 'commented on your post'}
-                        {notif.type === 'LIKE' && 'upvoted your post'}
-                        {notif.type === 'MOD_ACTION' && (notif.message || 'took a moderation action')}
+                        <span className="font-semibold">{senderName}</span>{' '}{actionText}
                       </p>
                       <span className="text-xs text-slate-400 mt-0.5 block">{timeAgo(notif.createdAt)}</span>
                     </div>
