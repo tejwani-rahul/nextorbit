@@ -1,4 +1,4 @@
-const Enrollment = require('../models/Enrollment');
+﻿const Enrollment = require('../models/Enrollment');
 const User = require('../models/User');
 
 /**
@@ -7,6 +7,73 @@ const User = require('../models/User');
  * Note: All auth operations (password, email, profile) are handled by Clerk.
  * This controller manages only app-specific data.
  */
+
+// @desc    Update username
+// @route   PUT /api/user/username
+// @access  Private
+exports.updateUsername = async (req, res) => {
+  try {
+    const { username } = req.body;
+    const { id: clerkUserId } = req.clerkUser;
+
+    if (!username || typeof username !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Username is required.',
+      });
+    }
+
+    const sanitized = username.trim().toLowerCase();
+
+    // Validate format
+    if (!/^[a-z0-9_]{3,30}$/.test(sanitized)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3-30 characters and contain only lowercase letters, numbers, and underscores.',
+      });
+    }
+
+    const user = await User.findOne({ clerkUserId });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    // Check if username is already taken by another user
+    const existing = await User.findOne({ username: sanitized, _id: { $ne: user._id } });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'This username is already taken. Please choose a different one.',
+      });
+    }
+
+    user.username = sanitized;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      data: { user: user.toJSON() },
+      message: 'Username updated successfully.',
+    });
+  } catch (error) {
+    // Handle race condition: E11000 duplicate key
+    if (error.code === 11000 && error.keyPattern?.username) {
+      return res.status(409).json({
+        success: false,
+        message: 'This username is already taken. Please choose a different one.',
+      });
+    }
+    console.error('[UPDATE USERNAME] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update username.',
+    });
+  }
+};
+
 
 // @desc    Update user preferences
 // @route   PUT /api/user/preferences
@@ -168,6 +235,7 @@ exports.getUserLearningProgress = async (req, res) => {
     
     enrollments.forEach(enrollment => {
       const skill = enrollment.skillId;
+      if (!skill || !enrollment.levels || !enrollment.progress) return;
       
       // Track enrollment status for specialization calculation
       const enrolledLevels = [];
@@ -371,6 +439,114 @@ exports.deleteUserAccount = async (req, res) => {
       success: false,
       message: 'Failed to delete account',
     });
+  }
+};
+
+exports.getUserProfile = async (req, res) => {
+  try {
+    const { idOrUsername } = req.params;
+    let user = await User.findOne({ clerkUserId: idOrUsername });
+    if (!user) {
+      user = await User.findOne({ username: idOrUsername });
+    }
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const Post = require('../models/Post');
+    const Comment = require('../models/Comment');
+    const Community = require('../models/Community');
+
+    /**
+     * OPTIMIZED: Parallel aggregations to get all metrics efficiently
+     * Using Promise.all to execute queries in parallel
+     */
+    const [postMetrics, commentMetrics, communityMetrics] = await Promise.all([
+      // Count posts and sum upvotes from posts
+      Post.aggregate([
+        { $match: { author: user._id } },
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            upvotes: [
+              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
+              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            ]
+          }
+        }
+      ]),
+      // Count comments and sum upvotes from comments
+      Comment.aggregate([
+        { $match: { author: user._id } },
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            upvotes: [
+              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
+              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            ]
+          }
+        }
+      ]),
+      // Get top 3 communities by activity
+      Post.aggregate([
+        { $match: { author: user._id, communityId: { $ne: null } } },
+        { $group: { _id: '$communityId', postCount: { $sum: 1 } } },
+        { $sort: { postCount: -1 } },
+        { $limit: 3 },
+        {
+          $lookup: {
+            from: 'communities',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'communityData'
+          }
+        },
+        { $unwind: '$communityData' },
+        {
+          $project: {
+            _id: '$_id',
+            name: '$communityData.name',
+            avatar: '$communityData.avatar',
+            slug: '$communityData.slug',
+            postCount: 1
+          }
+        }
+      ])
+    ]);
+
+    // Extract metrics from results
+    const totalPosts = postMetrics[0].count[0]?.total || 0;
+    const postsUpvotes = postMetrics[0].upvotes[0]?.total || 0;
+
+    const totalComments = commentMetrics[0].count[0]?.total || 0;
+    const commentsUpvotes = commentMetrics[0].upvotes[0]?.total || 0;
+
+    const totalUpvotesReceived = postsUpvotes + commentsUpvotes;
+    const topCommunities = communityMetrics || [];
+
+    // Return user profile with contribution metrics
+    res.status(200).json({
+      success: true,
+      data: {
+        ...user.toJSON(),
+        contributionMetrics: {
+          totalPosts,
+          totalComments,
+          totalUpvotesReceived
+        },
+        topCommunities: topCommunities.map(c => ({
+          _id: c._id,
+          name: c.name,
+          avatar: c.avatar?.url || '',
+          slug: c.slug,
+          postCount: c.postCount
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('[GET USER PROFILE] Error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 
