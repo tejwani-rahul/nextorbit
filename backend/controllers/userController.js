@@ -468,9 +468,16 @@ exports.getUserProfile = async (req, res) => {
         {
           $facet: {
             count: [{ $count: 'total' }],
-            upvotes: [
-              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
-              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            votes: [
+              { $project: { 
+                  score: { 
+                    $subtract: [
+                      { $size: { $ifNull: ['$upvotes', []] } },
+                      { $size: { $ifNull: ['$downvotes', []] } }
+                    ]
+                  } 
+              } },
+              { $group: { _id: null, total: { $sum: '$score' } } }
             ]
           }
         }
@@ -481,9 +488,16 @@ exports.getUserProfile = async (req, res) => {
         {
           $facet: {
             count: [{ $count: 'total' }],
-            upvotes: [
-              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
-              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            votes: [
+              { $project: { 
+                  score: { 
+                    $subtract: [
+                      { $size: { $ifNull: ['$upvotes', []] } },
+                      { $size: { $ifNull: ['$downvotes', []] } }
+                    ]
+                  } 
+              } },
+              { $group: { _id: null, total: { $sum: '$score' } } }
             ]
           }
         }
@@ -517,12 +531,13 @@ exports.getUserProfile = async (req, res) => {
 
     // Extract metrics from results
     const totalPosts = postMetrics[0].count[0]?.total || 0;
-    const postsUpvotes = postMetrics[0].upvotes[0]?.total || 0;
+    const postsScore = postMetrics[0].votes[0]?.total || 0;
 
     const totalComments = commentMetrics[0].count[0]?.total || 0;
-    const commentsUpvotes = commentMetrics[0].upvotes[0]?.total || 0;
+    const commentsScore = commentMetrics[0].votes[0]?.total || 0;
 
-    const totalUpvotesReceived = postsUpvotes + commentsUpvotes;
+    // Minimum vote score of 0
+    const totalVotesReceived = Math.max(0, postsScore + commentsScore);
     const topCommunities = communityMetrics || [];
 
     // Return user profile with contribution metrics
@@ -533,7 +548,7 @@ exports.getUserProfile = async (req, res) => {
         contributionMetrics: {
           totalPosts,
           totalComments,
-          totalUpvotesReceived
+          totalVotesReceived
         },
         topCommunities: topCommunities.map(c => ({
           _id: c._id,

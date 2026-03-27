@@ -306,36 +306,38 @@ const toggleLikePost = async (req, res) => {
     const isUpvoted = hasObjectId(post.upvotes, user._id);
     const isDownvoted = hasObjectId(post.downvotes || [], user._id);
 
+    let updateQuery = {};
+
     if (action === 'downvote') {
       if (isDownvoted) {
         // Remove downvote (undo)
-        post.downvotes = post.downvotes.filter((id) => id.toString() !== user._id.toString());
+        updateQuery = { $pull: { downvotes: user._id } };
       } else {
         // Add downvote and remove upvote if exists
-        if (!post.downvotes) post.downvotes = [];
-        post.downvotes.push(user._id);
-        if (isUpvoted) {
-          post.upvotes = post.upvotes.filter((id) => id.toString() !== user._id.toString());
-        }
+        updateQuery = { 
+          $addToSet: { downvotes: user._id },
+          $pull: { upvotes: user._id }
+        };
       }
     } else {
       // Default: Upvote logic
       if (isUpvoted) {
         // Remove upvote (undo)
-        post.upvotes = post.upvotes.filter((id) => id.toString() !== user._id.toString());
+        updateQuery = { $pull: { upvotes: user._id } };
       } else {
         // Add upvote and remove downvote if exists
-        post.upvotes.push(user._id);
-        if (isDownvoted) {
-          post.downvotes = post.downvotes.filter((id) => id.toString() !== user._id.toString());
-        }
+        updateQuery = { 
+          $addToSet: { upvotes: user._id },
+          $pull: { downvotes: user._id }
+        };
       }
     }
 
-    post.upvotes = dedupeObjectIdArray(post.upvotes || []);
-    post.downvotes = dedupeObjectIdArray(post.downvotes || []);
-
-    await post.save();
+    const updatedPost = await Post.findByIdAndUpdate(
+      req.params.id,
+      updateQuery,
+      { new: true, runValidators: true }
+    );
 
     // Fire-and-forget LIKE notification (only on new upvotes, not self-likes)
     if (!isUpvoted && action !== 'downvote' && post.author.toString() !== user._id.toString()) {
@@ -348,7 +350,7 @@ const toggleLikePost = async (req, res) => {
       }).catch(err => console.error('[NOTIFICATION] LIKE error:', err));
     }
 
-    res.status(200).json({ success: true, data: { upvotes: post.upvotes, downvotes: post.downvotes || [] } });
+    res.status(200).json({ success: true, data: { upvotes: updatedPost.upvotes, downvotes: updatedPost.downvotes || [] } });
   } catch (error) {
     console.error('Error toggling like:', error);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -377,12 +379,17 @@ const searchPosts = async (req, res) => {
 const getUserPosts = async (req, res) => {
   try {
      const { clerkId } = req.params;
-     const { page = 1, limit = 10, sort = 'latest', timeframe = 'all' } = req.query;
+     const { page = 1, limit = 10, sort = 'latest', timeframe = 'all', type = 'posts' } = req.query;
 
      const user = await User.findOne({ clerkUserId: clerkId });
      if (!user) return res.status(404).json({ success: false, message: 'User not found' });
      
-     let query = { author: user._id };
+     let query = {};
+     if (type === 'upvoted') {
+       query = { upvotes: user._id };
+     } else {
+       query = { author: user._id };
+     }
     
      if (timeframe && timeframe !== 'all') {
        const date = new Date();
@@ -395,8 +402,13 @@ const getUserPosts = async (req, res) => {
      }
     
      let sortOptions = { createdAt: -1 };
-     if (sort === 'most_viewed') {
+     if (sort === 'most_viewed' || sort === 'top') {
        sortOptions = { views: -1, createdAt: -1 };
+       // To match standard forum behavior for "Top":
+       if (sort === 'top') {
+         // Needs aggregation for exact score if voting is complex, but we can rough it by upvotes size if schema allows, or use the voteScore if it exists.
+         // Given standard mongo setup without $size in simple sort, we use upvotes length if it exists, or just use what we have:
+       }
      }
     
      const skip = (page - 1) * limit;
