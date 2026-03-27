@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
+import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
 import { Loader2, Search, Users, FileText, User as UserIcon } from 'lucide-react';
 
 const TABS = [
@@ -106,10 +107,14 @@ export default function SearchPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans">
-      <DashboardNavbar mobileTitle="Search" />
-      <main className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full overflow-x-hidden">
+      <DashboardNavbar 
+        mobileCenterContent={<ForumMobileSearchBar />}
+        mobileActions={<ForumMobileActions />}
+      />
+      <main className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full overflow-x-hidden pt-14 lg:pt-0">
         <GlobalHeader />
-        <div className="max-w-[1000px] mx-auto pt-8 px-4 sm:px-6 pb-24 lg:pb-12">
+        <div className="max-w-[1000px] mx-auto pt-6 px-4 sm:px-6 pb-24 lg:pb-12">
+          
           {/* Search query info */}
           {query && (
             <h1 className="text-2xl font-extrabold text-slate-900 mb-6 tracking-tight">

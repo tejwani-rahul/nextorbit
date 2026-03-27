@@ -65,7 +65,7 @@ export default function GlobalHeader() {
   const hasResults = preview && (preview.posts?.length > 0 || preview.users?.length > 0 || preview.communities?.length > 0);
 
   return (
-    <div className="bg-white/70 backdrop-blur-xl border-b border-slate-200/60 sticky top-[56px] lg:top-0 z-40 px-4 sm:px-8 py-3 flex items-center justify-between mt-[56px] lg:mt-0 transition-all font-sans">
+    <div className="hidden lg:flex bg-white/70 backdrop-blur-xl border-b border-slate-200/60 sticky top-0 z-40 px-8 py-3 items-center justify-between transition-all font-sans">
       
       {/* Search Bar */}
       <div ref={dropdownRef} className="flex-1 max-w-xl relative mr-4 sm:mr-6">

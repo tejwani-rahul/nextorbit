@@ -5,7 +5,8 @@ import api from '../../api/axios';
 import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
-import { Loader2, User as UserIcon, Pencil, Check, X, CalendarDays, MapPin, MessagesSquare, Award, ThumbsUp, Activity } from 'lucide-react';
+import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
+import { Loader2, User as UserIcon, Pencil, Check, X, CalendarDays, MapPin, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
 
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
@@ -22,6 +23,8 @@ export default function UserProfilePage() {
   const [sort, setSort] = useState('latest');
   const [timeframe, setTimeframe] = useState('all');
   const [pagination, setPagination] = useState({ page: 1, pages: 1 });
+  const [showCommunitiesModal, setShowCommunitiesModal] = useState(false);
+  const [commPage, setCommPage] = useState(1);
   const feedTopRef = useRef(null);
   const shouldScrollToTopRef = useRef(false);
 
@@ -177,6 +180,11 @@ export default function UserProfilePage() {
 
   const pageItems = getPageItems(currentPage, pagination?.pages || 1);
 
+  // Community pagination
+  const COMM_PER_PAGE = 5;
+  const currentComms = profileUser?.topCommunities?.slice((commPage - 1) * COMM_PER_PAGE, commPage * COMM_PER_PAGE) || [];
+  const commTotalPages = Math.ceil((profileUser?.topCommunities?.length || 0) / COMM_PER_PAGE);
+
   /**
    * Handle username save - update profile and refresh data
    */
@@ -213,8 +221,11 @@ export default function UserProfilePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans">
-      <DashboardNavbar mobileTitle="User Profile" />
-      <main className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full overflow-y-auto">
+      <DashboardNavbar 
+        mobileCenterContent={<ForumMobileSearchBar />}
+        mobileActions={<ForumMobileActions />}
+      />
+      <main className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full overflow-y-auto pt-14 lg:pt-0">
         <GlobalHeader />
         
         <div className="max-w-6xl mx-auto pt-6 px-4 sm:px-6 pb-20 lg:pb-8">
@@ -384,33 +395,56 @@ export default function UserProfilePage() {
                       <div className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-wider">Posts</div>
                     </div>
 
-                    {/* Comments */}
-                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center hover:bg-slate-100 transition-colors flex flex-col justify-center items-center">
-                      <svg className="w-4 h-4 text-slate-400 mb-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>
-                      <div className="text-lg font-bold text-slate-900 leading-none">
-                        {profileLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : profileUser?.contributionMetrics?.totalComments || 0}
-                      </div>
-                      <div className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-wider">Comments</div>
-                    </div>
+                    {/* Communities */}
+                    <button 
+                      onClick={() => {
+                        if (profileUser?.topCommunities?.length > 0) {
+                          setShowCommunitiesModal(true);
+                          setCommPage(1);
+                        }
+                      }}
+                      className={`bg-slate-50 p-2 sm:p-3 rounded-2xl border border-slate-100 text-center transition-colors flex flex-col justify-center items-center ${profileUser?.topCommunities?.length > 0 ? 'hover:bg-slate-100 cursor-pointer group' : 'cursor-default'}`}
+                    >
+                      {profileLoading ? (
+                        <div className="h-6 flex items-center justify-center mb-1.5">
+                          <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
+                        </div>
+                      ) : profileUser?.topCommunities?.length > 0 ? (
+                        <div className="flex items-center justify-center -space-x-2 mb-1.5 h-6">
+                          {profileUser.topCommunities.slice(0, 2).map((community, idx) => (
+                            <div key={community._id || idx} className="w-6 h-6 rounded-full border-2 border-white bg-slate-200 overflow-hidden flex items-center justify-center z-10 shrink-0 shadow-sm relative">
+                              {community.avatar ? (
+                                <img src={community.avatar} alt="Comm" className="w-full h-full object-cover" />
+                              ) : (
+                                <span className="text-[10px] font-bold text-slate-500 bg-gradient-to-br from-indigo-100 to-purple-100 w-full h-full flex items-center justify-center">
+                                  {community.name?.charAt(0).toUpperCase()}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          {profileUser.topCommunities.length > 2 && (
+                            <div className="w-6 h-6 rounded-full border-2 border-white bg-slate-100 text-[10px] font-bold text-slate-500 flex items-center justify-center z-10 shrink-0">
+                              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                            </div>
+                          )}
+                          {profileUser.topCommunities.length <= 2 && (
+                            <div className="w-6 h-6 rounded-full border-2 border-white bg-slate-50 text-[10px] bg-slate-100 text-slate-400 flex items-center justify-center z-10 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="h-6 flex items-center justify-center mb-1.5">
+                          <span className="text-lg font-bold text-slate-900 leading-none">0</span>
+                        </div>
+                      )}
+                      
+                      <div className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-wider">Communities</div>
+                    </button>
 
                   </div>
                 </div>
               </div>
-
-              {/* Active Communities */}
-              {!profileLoading && profileUser?.topCommunities && profileUser.topCommunities.length > 0 && (
-                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
-                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-pink-500" /> 
-                    Top Communities
-                  </h3>
-                  <div className="flex flex-col gap-3">
-                    {profileUser.topCommunities.map((community) => (
-                      <CommunityCard key={community._id} community={community} />
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Right Main Feed */}
@@ -552,6 +586,61 @@ export default function UserProfilePage() {
           </div>
         </div>
       </main>
+
+      {/* Communities Modal */}
+      {showCommunitiesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                <Activity className="w-5 h-5 text-indigo-500" />
+                Active Communities
+              </h3>
+              <button 
+                onClick={() => setShowCommunitiesModal(false)}
+                className="p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-4 max-h-[60vh] overflow-y-auto space-y-2">
+              {currentComms.map((community) => (
+                <CommunityCard key={community._id} community={community} />
+              ))}
+              
+              {currentComms.length === 0 && (
+                <div className="py-8 text-center text-slate-500 text-sm">
+                  No communities found.
+                </div>
+              )}
+            </div>
+            
+            {/* Pagination */}
+            {commTotalPages > 1 && (
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                <button
+                  onClick={() => setCommPage(p => Math.max(1, p - 1))}
+                  disabled={commPage === 1}
+                  className="p-2 rounded-xl text-slate-500 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-40 disabled:hover:bg-transparent transition-colors flex items-center justify-center"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <span className="text-sm font-semibold text-slate-600">
+                  {commPage} / {commTotalPages}
+                </span>
+                <button
+                  onClick={() => setCommPage(p => Math.min(commTotalPages, p + 1))}
+                  disabled={commPage === commTotalPages}
+                  className="p-2 rounded-xl text-slate-500 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-40 disabled:hover:bg-transparent transition-colors flex items-center justify-center"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -584,7 +673,7 @@ function CommunityCard({ community }) {
         </h4>
         <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
           <Activity className="w-3 h-3 text-emerald-500" />
-          <span className="font-medium text-slate-600">{community.postCount || 0}</span> posts
+          <span className="font-medium text-slate-600">Joined</span>
         </div>
       </div>
       <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-indigo-100 group-hover:text-indigo-600 transition-colors">

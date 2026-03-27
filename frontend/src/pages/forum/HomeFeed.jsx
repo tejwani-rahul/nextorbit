@@ -5,14 +5,22 @@ import { fetchPosts, setFeedScrollPosition } from '../../store/slices/forumSlice
 import { fetchCommunities, createCommunity, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
 import PostCard from '../../components/forum/PostCard';
 import CreatePostWidget from '../../components/forum/CreatePostWidget';
+import CreateCommunityModal from '../../components/forum/CreateCommunityModal';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
-import { Loader2, MessagesSquare, Image as ImageIcon, Link as LinkIcon } from 'lucide-react';
+import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
+import { Loader2, MessagesSquare, Image as ImageIcon, Link as LinkIcon, Plus, LayoutGrid, Flame, Sparkles, TrendingUp, LayoutList, Filter, ChevronRight, ChevronLeft, ArrowUp } from 'lucide-react';
 
 export default function HomeFeed() {
   const dispatch = useDispatch();
   const { posts, loading, pagination, feedScrollPosition } = useSelector((state) => state.forum);
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [showCreateCommunityModal, setShowCreateCommunityModal] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  
+  const [activeSort, setActiveSort] = useState('latest');
+
   const scrollContainerRef = useRef(null);
   const loadMoreSentinelRef = useRef(null);
   const currentScrollPos = useRef(feedScrollPosition);
@@ -21,13 +29,18 @@ export default function HomeFeed() {
   const isLoadingMore = loading && posts.length > 0;
 
   useEffect(() => {
-    if (posts.length === 0) {
-      dispatch(fetchPosts({ page: 1, sort: 'latest' }));
-    }
+    // Fetch specifically handles type and sort now
+    dispatch(fetchPosts({ page: 1, sort: activeSort }));
+  }, [dispatch, activeSort]);
 
+  useEffect(() => {
     // Restore scroll once on mount for back-navigation UX.
     if (feedScrollPosition > 0) {
-      window.scrollTo(0, feedScrollPosition);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTo(0, feedScrollPosition);
+      } else {
+        window.scrollTo(0, feedScrollPosition);
+      }
     }
 
     // Save scroll on unmount
@@ -42,8 +55,22 @@ export default function HomeFeed() {
   }, [feedScrollPosition]);
 
   const handleScroll = (e) => {
-    // Only track position locally to avoid Redux dispatch spam
-    currentScrollPos.current = e.target.scrollTop || window.scrollY || document.documentElement.scrollTop;
+    let scrollPos = 0;
+    if (e && e.target && typeof e.target.scrollTop === 'number') {
+      scrollPos = e.target.scrollTop;
+    } else {
+      scrollPos = window.scrollY || document.documentElement.scrollTop;
+    }
+    currentScrollPos.current = scrollPos;
+    setShowScrollTop(scrollPos > 400);
+  };
+
+  const scrollToTop = () => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
@@ -61,7 +88,7 @@ export default function HomeFeed() {
       (entries) => {
         const firstEntry = entries[0];
         if (firstEntry.isIntersecting && !loading && hasMorePosts) {
-          dispatch(fetchPosts({ page: pagination.page + 1, sort: 'latest' }));
+          dispatch(fetchPosts({ page: pagination.page + 1, sort: activeSort }));
         }
       },
       {
@@ -77,15 +104,27 @@ export default function HomeFeed() {
     return () => {
       observer.disconnect();
     };
-  }, [dispatch, hasMorePosts, loading, pagination.page]);
+  }, [dispatch, hasMorePosts, loading, pagination.page, activeSort]);
+
+  useEffect(() => {
+    const handleOpenCreateModal = () => setShowCreateCommunityModal(true);
+    window.addEventListener('openCreateCommunityModal', handleOpenCreateModal);
+    
+    return () => {
+      window.removeEventListener('openCreateCommunityModal', handleOpenCreateModal);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#DAE0E6] flex flex-col lg:flex-row overflow-x-hidden w-full">
-      <DashboardNavbar mobileTitle="Community Forum" />
+      <DashboardNavbar 
+        mobileCenterContent={<ForumMobileSearchBar />}
+        mobileActions={<ForumMobileActions />}
+      />
       <main 
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full"
+        className="flex-1 h-screen relative scroll-smooth overflow-y-auto selection:bg-indigo-100 selection:text-indigo-900 w-full pt-14 lg:pt-0"
       >
         <GlobalHeader />
         <div className="max-w-7xl mx-auto pt-6 px-4 sm:px-6 pb-24 lg:pb-12 flex flex-col lg:flex-row gap-6">
@@ -125,20 +164,55 @@ export default function HomeFeed() {
             )}
 
             {/* Simulated Sorting Bar */}
-            <div className="bg-white border border-slate-300 rounded-md p-2 flex gap-2 mb-4 shadow-sm items-center overflow-x-auto hide-scrollbar sm:overflow-visible">
-               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-indigo-600 font-bold text-sm rounded-full">
-                 Hot
-               </button>
-               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
-                 New
-               </button>
-               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-100 text-slate-500 font-bold text-sm rounded-full transition-colors">
-                 Top
-               </button>
-               <div className="flex-1 min-w-[1rem] sm:min-w-0"></div>
-               <button className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 bg-white border border-slate-200 shadow-sm text-slate-500 rounded-full text-xs font-semibold hover:bg-slate-50">
-                 View Cards
-               </button>
+            <div className="flex gap-2 mb-4 items-center overflow-x-auto hide-scrollbar sm:overflow-visible">
+              <button 
+                onClick={() => setShowFilters(!showFilters)}
+                className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 font-semibold text-sm rounded-full border shadow-sm transition-colors ${showFilters ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 hover:bg-slate-50'}`}
+              >
+                <Filter className="w-4 h-4" />
+                Filter
+                {showFilters ? <ChevronLeft className="w-4 h-4 ml-1" /> : <ChevronRight className="w-4 h-4 ml-1" />}
+              </button>
+
+              {/* Expandable Filter Options */}
+              <div 
+                className={`flex items-center gap-2 overflow-hidden transition-all duration-300 ease-in-out ${
+                  showFilters ? 'max-w-[500px] opacity-100 translate-x-0' : 'max-w-0 opacity-0 -translate-x-4'
+                }`}
+              >
+                <button 
+                  onClick={() => setActiveSort('latest')}
+                  className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white font-semibold text-sm rounded-full border shadow-sm transition-colors ${activeSort === 'latest' ? 'text-indigo-600 border-indigo-100 bg-indigo-50' : 'text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  <Sparkles className={`w-4 h-4 ${activeSort === 'latest' ? 'text-indigo-500' : 'text-slate-400'}`} />
+                  New
+                </button>
+                <button 
+                  onClick={() => setActiveSort('top')}
+                  className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white font-semibold text-sm rounded-full border shadow-sm transition-colors ${activeSort === 'top' ? 'text-indigo-600 border-indigo-100 bg-indigo-50' : 'text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  <TrendingUp className={`w-4 h-4 ${activeSort === 'top' ? 'text-indigo-500' : 'text-slate-400'}`} />
+                  Top
+                </button>
+                <button 
+                  onClick={() => setActiveSort('hot')}
+                  className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 bg-white font-semibold text-sm rounded-full border shadow-sm transition-colors ${activeSort === 'hot' ? 'text-indigo-600 border-indigo-100 bg-indigo-50' : 'text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  <Flame className={`w-4 h-4 ${activeSort === 'hot' ? 'text-indigo-500' : 'text-slate-400'}`} />
+                  Hot
+                </button>
+              </div>
+
+              <div className="flex-1 min-w-[1rem] sm:min-w-0"></div>
+
+              <div className="hidden sm:flex items-center bg-white border border-slate-200 rounded-full shadow-sm p-0.5">
+                <button className="flex-shrink-0 flex items-center justify-center w-8 h-8 bg-slate-100 text-indigo-600 rounded-full">
+                  <LayoutList className="w-4 h-4" />
+                </button>
+                <button className="flex-shrink-0 flex items-center justify-center w-8 h-8 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-full transition-colors">
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="space-y-0.5 sm:space-y-3">
@@ -147,9 +221,11 @@ export default function HomeFeed() {
               ))}
 
               {isInitialLoading && (
-                <div className="flex justify-center py-8">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                </div>
+                <>
+                  <PostSkeleton />
+                  <PostSkeleton />
+                  <PostSkeleton />
+                </>
               )}
 
               {!loading && posts.length === 0 && (
@@ -184,9 +260,34 @@ export default function HomeFeed() {
           </div>
 
           {/* Right Sidebar — Communities (Desktop Only) */}
-          <CommunitiesSidebar />
+          <div className="hidden lg:block w-[312px] flex-shrink-0">
+            <CommunitiesSidebar />
+          </div>
         </div>
       </main>
+
+      {/* Create Community Modal */}
+      {showCreateCommunityModal && (
+        <CreateCommunityModal
+          isOpen={showCreateCommunityModal}
+          onClose={() => setShowCreateCommunityModal(false)}
+        />
+      )}
+
+      {/* Floating Scroll to Top */}
+      <div 
+        className={`fixed bottom-6 right-6 lg:bottom-10 lg:right-10 transition-all duration-300 z-40 ${
+          showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'
+        }`}
+      >
+        <button
+          onClick={scrollToTop}
+          className="p-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-xl hover:shadow-indigo-500/30 transition-all group"
+          aria-label="Scroll to top"
+        >
+          <ArrowUp className="w-6 h-6 group-hover:-translate-y-1 transition-transform" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -194,25 +295,10 @@ export default function HomeFeed() {
 function CommunitiesSidebar() {
   const dispatch = useDispatch();
   const { communities, loading: commLoading } = useSelector((state) => state.community);
-  const [showCreate, setShowCreate] = React.useState(false);
-  const [newName, setNewName] = React.useState('');
-  const [newDesc, setNewDesc] = React.useState('');
-  const [creating, setCreating] = React.useState(false);
 
   React.useEffect(() => {
     dispatch(fetchCommunities({ page: 1, limit: 5 }));
   }, [dispatch]);
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    setCreating(true);
-    await dispatch(createCommunity({ name: newName, description: newDesc }));
-    setNewName('');
-    setNewDesc('');
-    setShowCreate(false);
-    setCreating(false);
-  };
 
   const handleToggleFollow = (community) => {
     const id = community.id || community._id;
@@ -272,49 +358,11 @@ function CommunitiesSidebar() {
           )}
 
           <button
-            onClick={() => setShowCreate(!showCreate)}
+            onClick={() => window.dispatchEvent(new CustomEvent('openCreateCommunityModal'))}
             className="w-full mt-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-full transition-colors"
           >
             Create Community
           </button>
-
-          {showCreate && (
-            <form onSubmit={handleCreate} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-              <input
-                type="text"
-                placeholder="Community name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                maxLength={100}
-                required
-              />
-              <textarea
-                placeholder="Description (optional)"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none"
-                rows={2}
-                maxLength={500}
-              />
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={creating || !newName.trim()}
-                  className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-md disabled:opacity-50 transition-colors"
-                >
-                  {creating ? 'Creating...' : 'Create'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowCreate(false); setNewName(''); setNewDesc(''); }}
-                  className="px-3 py-1.5 bg-slate-100 text-slate-600 text-sm font-semibold rounded-md hover:bg-slate-200 transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       </div>
 
@@ -326,6 +374,35 @@ function CommunitiesSidebar() {
           <li>Keep content relevant</li>
           <li>Search before posting</li>
         </ol>
+      </div>
+    </div>
+  );
+}
+
+function PostSkeleton() {
+  return (
+    <div className="bg-white rounded-md border border-slate-200 p-4 mb-3 sm:mb-4 animate-pulse">
+      {/* Top Meta Area */}
+      <div className="flex items-center gap-2 mb-3">
+        <div className="w-8 h-8 rounded-full bg-slate-200"></div>
+        <div className="flex flex-col gap-1.5 flex-1">
+          <div className="h-3 bg-slate-200 rounded w-1/4"></div>
+          <div className="h-2 bg-slate-100 rounded w-1/5"></div>
+        </div>
+      </div>
+      
+      {/* Title & Body */}
+      <div className="mt-2 space-y-2">
+        <div className="h-5 bg-slate-200 rounded w-3/4 mb-3"></div>
+        <div className="h-3 bg-slate-100 rounded w-full"></div>
+        <div className="h-3 bg-slate-100 rounded w-full"></div>
+        <div className="h-3 bg-slate-100 rounded w-5/6"></div>
+      </div>
+      
+      {/* Footer / Actions */}
+      <div className="flex gap-4 mt-6">
+        <div className="h-8 bg-slate-100 rounded w-20"></div>
+        <div className="h-8 bg-slate-100 rounded w-24"></div>
       </div>
     </div>
   );

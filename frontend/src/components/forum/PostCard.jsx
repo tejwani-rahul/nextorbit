@@ -243,12 +243,11 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
     return (
       <>
         <div
-          className="bg-white rounded-md border border-slate-200 mb-3 hover:border-slate-400 transition-colors cursor-pointer group/card flex"
+          className="bg-white rounded-md border border-slate-200 hover:border-slate-400 transition-[border-color,box-shadow,transform] duration-200 cursor-pointer group/card flex w-full h-full hover:shadow-md"
           onClick={handleCardClick}
         >
-          {/* Reddit-style side voting bar (visible on sm+ screens, handled inline for generic though we put it in footer for true modern reddit) 
-              Actually, for a pure Reddit clone look, we'll use a thin left bar on desktop. */}
-          <div className="hidden sm:flex flex-col items-center w-12 py-2 bg-slate-50 border-r border-slate-100 rounded-l-md shrink-0">
+          {/* Reddit-style side voting bar */}
+          <div className="hidden sm:flex flex-col items-center w-12 py-3 bg-slate-50 border-r border-slate-100 rounded-l-md shrink-0">
              <button
                 onClick={handleUpvote}
                 className={`p-1 rounded hover:bg-slate-200 transition-colors z-10 ${isUpvoted ? 'text-orange-600' : 'text-slate-400 hover:text-orange-500'}`}
@@ -266,7 +265,7 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
               </button>
           </div>
 
-          <div className="flex-1 p-2 sm:p-3 overflow-hidden">
+          <div className="flex-1 p-2 sm:p-3 overflow-hidden flex flex-col">
             <div className="flex justify-between items-start mb-2">
               <div className="flex items-center gap-1.5 text-xs text-slate-500 z-10 flex-wrap">
                 {/* Community context */}

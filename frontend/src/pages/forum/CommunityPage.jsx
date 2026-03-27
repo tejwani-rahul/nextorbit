@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchCommunityBySlug, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
 import api from '../../api/axios';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
+import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
 import PostCard from '../../components/forum/PostCard';
 import CreatePostWidget from '../../components/forum/CreatePostWidget';
-import EditCommunityModal from '../../components/forum/EditCommunityModal';
+import CreateCommunityModal from '../../components/forum/CreateCommunityModal';
 import { Loader2, Users, Shield, Settings } from 'lucide-react';
 
 export default function CommunityPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const dispatch = useDispatch();
   const { currentCommunity: community, loading } = useSelector((state) => state.community);
   const currentUser = useSelector((state) => state.auth.user);
@@ -22,6 +24,7 @@ export default function CommunityPage() {
   const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showUnjoinConfirm, setShowUnjoinConfirm] = useState(false);
 
   useEffect(() => {
     if (slug) dispatch(fetchCommunityBySlug(slug));
@@ -50,10 +53,17 @@ export default function CommunityPage() {
     if (!community) return;
     const communityId = community.id || community._id;
     if (community.isFollowing) {
-      dispatch(unfollowCommunity(communityId));
+      setShowUnjoinConfirm(true);
     } else {
       dispatch(followCommunity(communityId));
     }
+  };
+
+  const confirmUnjoin = () => {
+    if (!community) return;
+    const communityId = community.id || community._id;
+    dispatch(unfollowCommunity(communityId));
+    setShowUnjoinConfirm(false);
   };
 
   const isCreator = currentUser && community?.creatorId?.clerkUserId === currentUser.clerkUserId;
@@ -61,8 +71,11 @@ export default function CommunityPage() {
 return (
     <>
       <div className="min-h-screen bg-[#F0F2F5] flex flex-col lg:flex-row font-sans">
-        <DashboardNavbar mobileTitle="Community" />
-        <main className="flex-1 h-screen relative scroll-smooth w-full overflow-x-hidden pt-12 md:pt-0">
+        <DashboardNavbar 
+          mobileCenterContent={<ForumMobileSearchBar />}
+          mobileActions={<ForumMobileActions />}
+        />
+        <main className="flex-1 h-screen relative scroll-smooth w-full overflow-x-hidden pt-14 lg:pt-0">
           <GlobalHeader />
 
           {loading && !community ? (
@@ -126,7 +139,7 @@ return (
                                 : 'bg-blue-600 text-white hover:bg-blue-700 border border-blue-700'
                             }`}
                           >
-                            {community.isFollowing ? 'Joined' : 'Join'}
+                            {community.isFollowing ? 'Leave' : 'Join'}
                           </button>
                         </div>
                       </div>
@@ -302,14 +315,46 @@ return (
       </div>
 
       {showEditModal && community && (
-        <EditCommunityModal
+        <CreateCommunityModal
           isOpen={showEditModal}
           onClose={() => setShowEditModal(false)}
           community={community}
-          onUpdated={() => {
-            dispatch(fetchCommunityBySlug(slug));
+          onUpdated={(newSlug) => {
+            if (newSlug && newSlug !== slug) {
+              navigate(`/forum/n/${newSlug}`);
+            } else {
+              dispatch(fetchCommunityBySlug(slug));
+            }
           }}
         />
+      )}
+
+      {/* Unjoin Confirmation Modal */}
+      {showUnjoinConfirm && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-6">
+              <h2 className="text-xl font-bold text-slate-800 mb-2">Leave Community?</h2>
+              <p className="text-slate-600 mb-6 font-medium">
+                Are you sure you want to leave {community?.name}? You will no longer see updates from this community in your feed.
+              </p>
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={() => setShowUnjoinConfirm(false)}
+                  className="px-4 py-2 text-slate-600 font-bold hover:bg-slate-100 rounded-lg transition-colors border border-transparent"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmUnjoin}
+                  className="px-4 py-2 bg-rose-600 text-white font-bold hover:bg-rose-700 rounded-lg transition-colors"
+                >
+                  Leave
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

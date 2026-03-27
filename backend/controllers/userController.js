@@ -456,6 +456,7 @@ exports.getUserProfile = async (req, res) => {
     const Post = require('../models/Post');
     const Comment = require('../models/Comment');
     const Community = require('../models/Community');
+    const CommunityFollower = require('../models/CommunityFollower');
 
     /**
      * OPTIMIZED: Parallel aggregations to get all metrics efficiently
@@ -502,30 +503,40 @@ exports.getUserProfile = async (req, res) => {
           }
         }
       ]),
-      // Get top 3 communities by activity
-      Post.aggregate([
-        { $match: { author: user._id, communityId: { $ne: null } } },
-        { $group: { _id: '$communityId', postCount: { $sum: 1 } } },
-        { $sort: { postCount: -1 } },
-        { $limit: 3 },
+      // Get followed communities (not just by post activity)
+      CommunityFollower.aggregate([
+        { $match: { userId: user._id } },
+        { $limit: 100 },
         {
           $lookup: {
             from: 'communities',
-            localField: '_id',
+            localField: 'communityId',
             foreignField: '_id',
             as: 'communityData'
           }
         },
         { $unwind: '$communityData' },
         {
+          $lookup: {
+            from: 'posts',
+            let: { commId: '$communityId', authorId: user._id },
+            pipeline: [
+              { $match: { $expr: { $and: [{ $eq: ['$communityId', '$$commId'] }, { $eq: ['$author', '$$authorId'] }] } } },
+              { $count: 'postCount' }
+            ],
+            as: 'postStats'
+          }
+        },
+        {
           $project: {
-            _id: '$_id',
+            _id: '$communityId',
             name: '$communityData.name',
             avatar: '$communityData.avatar',
             slug: '$communityData.slug',
-            postCount: 1
+            postCount: { $ifNull: [{ $arrayElemAt: ['$postStats.postCount', 0] }, 0] }
           }
-        }
+        },
+        { $sort: { postCount: -1 } }
       ])
     ]);
 
