@@ -55,7 +55,6 @@ const getPosts = async (req, res) => {
       sortOptions = null;
     }
 
-    // Build filter: include posts from communities the user follows
     let filter = {};
     const clerkUserId = await getAuthenticatedClerkId(req);
     if (clerkUserId) {
@@ -63,7 +62,6 @@ const getPosts = async (req, res) => {
       if (user) {
         const followed = await CommunityFollower.find({ userId: user._id }).select('communityId');
         const followedIds = followed.map(f => f.communityId);
-        // Posts with no community OR posts from followed communities
         filter = {
           $or: [
             { communityId: null },
