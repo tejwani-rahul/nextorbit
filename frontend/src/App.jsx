@@ -24,6 +24,12 @@ import PublicCertificateView from './components/certificates/PublicCertificateVi
 import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
 import CareerRoadmapsList from './components/career/CareerRoadmapsList';
 
+import HomeFeed from './pages/forum/HomeFeed';
+import PostDetailPage from './pages/forum/PostDetailPage';
+import UserProfilePage from './pages/forum/UserProfilePage';
+import SearchPage from './pages/forum/SearchPage';
+import CommunityPage from './pages/forum/CommunityPage';
+
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -205,6 +211,46 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Settings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum"
+          element={
+            <ProtectedRoute>
+              <HomeFeed />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/post/:id"
+          element={
+            <ProtectedRoute>
+              <PostDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/user/:userId"
+          element={
+            <ProtectedRoute>
+              <UserProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/search"
+          element={
+            <ProtectedRoute>
+              <SearchPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/community/:slug"
+          element={
+            <ProtectedRoute>
+              <CommunityPage />
             </ProtectedRoute>
           }
         />
