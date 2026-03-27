@@ -282,13 +282,13 @@ export default function UserProfilePage() {
             </div>
 
             {/* Bio & Contribution Metrics */}
-            <p className="mt-4 text-slate-700 text-sm max-w-2xl">
+            <div className="mt-4 text-slate-700 text-sm max-w-2xl">
               {profileLoading ? (
                 <div className="h-4 bg-slate-200 rounded animate-pulse w-full" />
               ) : (
                 profileUser?.bio || 'Exploring the tech world. Passionate about coding, design, and building the future. Member of the community.'
               )}
-            </p>
+            </div>
             
             {/* Contribution Metrics - Professional Inline Stats */}
             <div className="flex items-center gap-6 mt-4">

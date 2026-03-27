@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MessageSquare, Share, Repeat2, MoreHorizontal, Trash2, TrendingUp, ArrowBigUp, ArrowBigDown } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
-import { likePost, repostPost, deletePost } from '../../store/slices/forumSlice';
+import { likePost, deletePost } from '../../store/slices/forumSlice';
 import RepostModal from './RepostModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import ImageLightbox from '../ui/ImageLightbox';

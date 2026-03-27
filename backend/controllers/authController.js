@@ -22,8 +22,9 @@ async function generateUsername(fullName) {
     if (!taken) return candidate;
   }
 
-  // Fallback: use timestamp
-  return `${base}${Date.now()}`;
+  // Fallback: use base36 timestamp, capped to username max length
+  const timestamp = Date.now().toString(36);
+  return (base + timestamp).slice(0, 30);
 }
 
 /**

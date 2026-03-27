@@ -213,6 +213,10 @@ exports.deleteCommunity = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the community creator can delete it' });
     }
 
+    if (community.avatar?.publicId) {
+      await deleteImageFromCloudinary(community.avatar.publicId);
+    }
+
     // Remove all followers
     await CommunityFollower.deleteMany({ communityId: community._id });
     await Community.deleteOne({ _id: community._id });

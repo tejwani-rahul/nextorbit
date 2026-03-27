@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { Send, ChevronDown, ChevronUp, ArrowUp, ArrowDown } from 'lucide-react';
+import { Send, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { incrementCommentCount, updateCommentCount } from '../../store/slices/forumSlice';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import api from '../../api/axios';
@@ -318,12 +318,24 @@ export default function CommentSection({ postId }) {
   const handleDelete = async (commentId) => {
     try {
       await api.delete(`/comments/${commentId}`);
+
+      const commentsToRemove = comments.filter((c) => {
+        const cId = c._id || c.id;
+        const parentId = typeof c.parentId === 'object' && c.parentId !== null
+          ? c.parentId._id || c.parentId.id
+          : c.parentId;
+        return cId === commentId || parentId === commentId;
+      }).length;
+
       // Remove the comment AND any children if it was a root comment
       setComments((prev) => prev.filter((c) => {
         const cId = c._id || c.id;
-        return cId !== commentId && c.parentId !== commentId;
+        const parentId = typeof c.parentId === 'object' && c.parentId !== null
+          ? c.parentId._id || c.parentId.id
+          : c.parentId;
+        return cId !== commentId && parentId !== commentId;
       }));
-      dispatch(updateCommentCount({ postId, delta: -1 }));
+      dispatch(updateCommentCount({ postId, delta: -Math.max(1, commentsToRemove) }));
     } catch (error) {
       console.error('Failed to delete comment', error);
     }
