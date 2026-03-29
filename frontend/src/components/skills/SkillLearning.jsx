@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
+import apiClient from '../../api/axios';
 import {
   fetchSkills,
   selectSkills,
@@ -20,6 +21,10 @@ const SkillLearning = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiResult, setAiResult] = useState(null);
+  const [creatingSkill, setCreatingSkill] = useState(false);
 
   const { clerkUser, dataLoaded } = useAuth();
   const skills = useSelector(selectSkills);
@@ -50,19 +55,92 @@ const SkillLearning = () => {
     navigate(`/skills/${skillId}`);
   };
 
-  const handleSearch = (e) => {
+  const handleSearchSubmit = async (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      // Filter skills by search query
-      dispatch(fetchSkills());
+    const query = searchQuery.trim();
+    if (!query) return;
+
+    setAiLoading(true);
+    setAiError('');
+
+    try {
+      const response = await apiClient.post('/skills/analyze', {
+        skillName: query,
+        similarityThreshold: 0.8,
+      });
+
+      const result = response.data?.data;
+      setAiResult(result);
+
+      // Navigate directly to course overview when we have a concrete skill
+      const skillId = result?.skill?._id;
+      if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED')) {
+        navigate(`/skills/${skillId}`);
+      }
+    } catch (err) {
+      const message = err.response?.data?.message
+        || err.response?.data?.errors?.[0]?.message
+        || err.message
+        || 'Skill analysis failed. Please try again.';
+      setAiError(message);
+    } finally {
+      setAiLoading(false);
     }
   };
+
+  const handleCreateGeneratedSkill = async () => {
+    if (!aiResult?.skill || aiResult.status !== 'GENERATED') return;
+
+    setCreatingSkill(true);
+    setAiError('');
+
+    try {
+      const response = await apiClient.post('/skills/create-generated', {
+        skillData: aiResult.skill,
+        generationMetadata: {
+          source: 'frontend_ai_search',
+        },
+      });
+
+      const createdSkill = response.data?.data;
+      if (createdSkill?._id) {
+        dispatch(fetchSkills({ trending: true }));
+        navigate(`/skills/${createdSkill._id}`);
+      }
+    } catch (err) {
+      setAiError(err.message || 'Failed to create generated skill');
+    } finally {
+      setCreatingSkill(false);
+    }
+  };
+
+  const resolveMatchId = (match) => match?._id || match?.id || match?.skillId;
 
   const filteredSkills = searchQuery.trim()
     ? skills.filter((skill) =>
         skill.name.toLowerCase().includes(searchQuery.toLowerCase())
       )
     : skills;
+
+  const getAiResultLevels = (skill) => {
+    if (!skill) return [];
+    const levels = Array.isArray(skill.levels) && skill.levels.length
+      ? skill.levels
+      : skill.roadmap || [];
+
+    return levels.map((lvl) => {
+      const label = lvl.title || lvl.level || lvl.name || 'Level';
+      const directTopics = Array.isArray(lvl.topics) ? lvl.topics.length : 0;
+      const moduleTopics = Array.isArray(lvl.modules)
+        ? lvl.modules.reduce((sum, mod) => sum + (Array.isArray(mod.topics) ? mod.topics.length : 0), 0)
+        : 0;
+
+      return {
+        label,
+        topics: directTopics + moduleTopics,
+      };
+    });
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
@@ -81,23 +159,115 @@ const SkillLearning = () => {
           </div>
 
           {/* Search Bar */}
-          <form onSubmit={handleSearch} className="mb-8">
+          <form onSubmit={handleSearchSubmit} className="mb-8">
             <div className="relative">
               <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setAiError('');
+                  if (!e.target.value.trim()) {
+                    setAiResult(null);
+                  }
+                }}
                 placeholder="Search for courses (Python, Java, Data Science...)"
-                className="w-full pl-14 pr-5 py-4 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-gray-300 transition-all shadow-xl"
+                className="w-full pl-14 pr-5 py-4 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-gray-300 transition-all shadow-xl"
               />
             </div>
+            <div className="mt-3 flex gap-3">
+              <button
+                type="submit"
+                disabled={aiLoading || !searchQuery.trim()}
+                className="px-5 py-2.5 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 transition"
+              >
+                {aiLoading ? 'Searching...' : 'Search'}
+              </button>
+            </div>
           </form>
+
+          {aiError && (
+            <div className="mb-6 bg-white/80 backdrop-blur-xl border border-red-200 rounded-3xl p-4 text-red-700 shadow-xl">
+              {aiError}
+            </div>
+          )}
+
+          {aiResult && (
+            <div className="mb-6 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-3xl p-5 shadow-xl">
+              {aiResult.status === 'GENERATED' && aiResult.skill ? (
+                <div>
+                  <p className="text-sm text-gray-500 mb-1">AI-generated roadmap</p>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-3">
+                    {aiResult.skill.name || 'New course roadmap'}
+                  </h3>
+
+                  <div className="grid gap-3 md:grid-cols-3 mb-4">
+                    {getAiResultLevels(aiResult.skill).map((lvl, idx) => (
+                      <div
+                        key={`${lvl.label}-${idx}`}
+                        className="rounded-2xl border border-gray-200 bg-slate-50 px-4 py-3"
+                      >
+                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                          {lvl.label}
+                        </p>
+                        <p className="text-sm text-gray-800">
+                          {lvl.topics} topics planned
+                        </p>
+                      </div>
+                    ))}
+                    {getAiResultLevels(aiResult.skill).length === 0 && (
+                      <p className="text-sm text-gray-500">
+                        A roadmap has been generated for this course.
+                      </p>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-gray-500 mb-3">
+                    Open the roadmap to enroll in levels, load resources per topic, and attempt quizzes.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleCreateGeneratedSkill}
+                    disabled={creatingSkill}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 text-sm font-medium transition"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>{creatingSkill ? 'Creating roadmap…' : 'Open roadmap'}</span>
+                  </button>
+                </div>
+              ) : aiResult.status === 'AMBIGUOUS' && Array.isArray(aiResult.matches) ? (
+                <div>
+                  <p className="text-sm text-gray-500 mb-2">We found similar existing courses</p>
+                  <div className="space-y-2">
+                    {aiResult.matches.slice(0, 5).map((match, index) => {
+                      const matchId = resolveMatchId(match);
+                      return (
+                        <button
+                          key={matchId || index}
+                          onClick={() => matchId && navigate(`/skills/${matchId}`)}
+                          className="w-full text-left px-4 py-2 rounded-xl border border-gray-200 hover:bg-slate-50 text-sm"
+                        >
+                          {match?.name || match?.title || `Match ${index + 1}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-sm text-gray-500 mb-1">AI analysis</p>
+                  <h3 className="text-lg font-semibold text-gray-900">{aiResult.status}</h3>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Trending Courses Section */}
           <div className="mb-8">
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-[16px] bg-white/80 backdrop-blur-xl border border-gray-200 shadow-xl flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-white/80 backdrop-blur-xl border border-gray-200 shadow-xl flex items-center justify-center">
                 <TrendingUp className="w-5 h-5 text-gray-700" />
               </div>
               <h2 className="text-2xl font-bold text-gray-900">Trending Courses</h2>
@@ -111,13 +281,13 @@ const SkillLearning = () => {
             )}
 
             {error && (
-              <div className="bg-white/80 backdrop-blur-xl border border-red-200 rounded-[32px] p-6 text-center shadow-xl">
+              <div className="bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl p-6 text-center shadow-xl">
                 <p className="text-red-600">{error}</p>
               </div>
             )}
 
             {!loading && !error && filteredSkills.length === 0 && (
-              <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-[32px] p-12 text-center shadow-xl">
+              <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl p-12 text-center shadow-xl">
                 <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
                 <p className="text-gray-500">No courses found</p>
               </div>
@@ -132,19 +302,19 @@ const SkillLearning = () => {
                     <div
                       key={skill._id}
                       onClick={() => handleCourseClick(skill._id)}
-                      className={`group backdrop-blur-xl border rounded-[32px] p-6 hover:shadow-xl transition-all cursor-pointer ${
+                      className={`group backdrop-blur-xl border rounded-4xl p-6 hover:shadow-xl transition-all cursor-pointer ${
                         completed 
-                          ? 'bg-gradient-to-br from-blue-50 to-purple-50 border-purple-300 border-2' 
+                          ? 'bg-linear-to-br from-blue-50 to-purple-50 border-purple-300 border-2' 
                           : 'bg-white/80 border-gray-200'
                       }`}
                     >
                       <div className="flex items-start justify-between mb-4">
-                        <div className="w-14 h-14 rounded-[20px] bg-gradient-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-3xl shadow-sm">
+                        <div className="w-14 h-14 rounded-3xl bg-linear-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-3xl shadow-sm">
                           {skill.icon}
                         </div>
                         <div className="flex items-center gap-2">
                           {completed && (
-                            <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 text-white text-xs font-semibold shadow-lg">
+                            <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-linear-to-r from-blue-500 to-purple-600 text-white text-xs font-semibold shadow-lg">
                               <Award className="w-3.5 h-3.5" />
                               <span>Completed</span>
                             </div>

@@ -17,44 +17,35 @@ const SkillEnrollment = require('../models/SkillEnrollment');
  */
 const calculateOverallProgress = (enrollment) => {
   const allTopics = [
-    ...enrollment.progress.beginner,
-    ...enrollment.progress.intermediate,
-    ...enrollment.progress.advanced
+    ...(enrollment.progress?.beginner || []),
+    ...(enrollment.progress?.intermediate || []),
+    ...(enrollment.progress?.advanced || [])
   ];
-  
-  if (allTopics.length === 0) return 0;
-  
+
+  if (!allTopics.length) return 0;
+
   const completedCount = allTopics.filter(t => t.completed).length;
   return Math.round((completedCount / allTopics.length) * 100);
 };
 
 /**
- * Check if all levels are completed
+ * Calculate progress for a specific level
  */
-const isFullyCompleted = (enrollment) => {
-  const levels = enrollment.levels;
-  
-  // Check if all three levels are enrolled and completed
-  const allLevelsEnrolled = levels.beginner.enrolled && 
-                            levels.intermediate.enrolled && 
-                            levels.advanced.enrolled;
-  
-  const allLevelsCompleted = levels.beginner.completed && 
-                             levels.intermediate.completed && 
-                             levels.advanced.completed;
-  
-  // Also verify progress is 100%
-  const progressComplete = calculateOverallProgress(enrollment) === 100;
-  
-  return allLevelsEnrolled && allLevelsCompleted && progressComplete;
+const calculateLevelProgress = (enrollment, level) => {
+  const topics = enrollment.progress?.[level] || [];
+  if (!topics.length) return 0;
+  const completedCount = topics.filter(t => t.completed).length;
+  return Math.round((completedCount / topics.length) * 100);
 };
 
-// @desc    Generate certificate PDF for a completed skill
-// @route   GET /api/certificates/generate/:skillId
+// @desc    Generate certificate PDF for a completed skill or specific level
+// @route   GET /api/certificates/generate/:skillId?level=beginner|intermediate|advanced
 // @access  Private
 exports.generateCertificate = async (req, res) => {
   try {
     const { skillId } = req.params;
+    const levelParam = (req.query.level || '').toString().toLowerCase();
+    const isLevelScope = ['beginner', 'intermediate', 'advanced'].includes(levelParam);
     const { id: clerkUserId } = req.clerkUser;
     
     // Find MongoDB user
@@ -88,32 +79,59 @@ exports.generateCertificate = async (req, res) => {
       });
     }
     
-    // Verify 100% completion
-    const progressPercentage = calculateOverallProgress(enrollment);
-    
-    if (progressPercentage < 100) {
-      return res.status(400).json({
-        success: false,
-        message: `Certificate cannot be issued. You have completed ${progressPercentage}% of the roadmap. Please complete 100% to receive your certificate.`,
-        progress: progressPercentage,
-      });
+    // Verify completion (overall or per-level)
+    let progressPercentage;
+
+    if (isLevelScope) {
+      progressPercentage = calculateLevelProgress(enrollment, levelParam);
+
+      if (progressPercentage < 100 || !enrollment.levels?.[levelParam]?.completed) {
+        const prettyLevel = levelParam.charAt(0).toUpperCase() + levelParam.slice(1);
+        return res.status(400).json({
+          success: false,
+          message: `Certificate cannot be issued. You have completed ${progressPercentage || 0}% of the ${prettyLevel} level. Please complete this level to receive your certificate.`,
+          progress: progressPercentage || 0,
+          level: levelParam,
+        });
+      }
+    } else {
+      progressPercentage = calculateOverallProgress(enrollment);
+
+      if (progressPercentage < 100) {
+        return res.status(400).json({
+          success: false,
+          message: `Certificate cannot be issued. You have completed ${progressPercentage}% of the roadmap. Please complete 100% to receive your certificate.`,
+          progress: progressPercentage,
+        });
+      }
     }
-    
+
     // Check if certificate already exists
-    let certificate = await Certificate.findOne({
+    const lookup = {
       userId: user._id,
       skillId: skill._id,
-    });
+    };
+    if (isLevelScope) {
+      lookup.level = levelParam;
+    }
+
+    let certificate = await Certificate.findOne(lookup);
     
     // If not exists, create new certificate record
     if (!certificate) {
-      certificate = await Certificate.create({
+      const payload = {
         userId: user._id,
         userName: user.fullName,
         careerPath: skill.name,
         skillId: skill._id,
         completionDate: new Date(),
-      });
+      };
+
+      if (isLevelScope) {
+        payload.level = levelParam;
+      }
+
+      certificate = await Certificate.create(payload);
     }
     
     // Generate PDF
@@ -273,10 +291,18 @@ exports.generateCertificate = async (req, res) => {
        .text(user.fullName, 0, nameBoxY + 12, { align: 'center', width: pageWidth });
     
     // ===== ACHIEVEMENT STATEMENT =====
+    const prettyLevel = isLevelScope
+      ? levelParam.charAt(0).toUpperCase() + levelParam.slice(1)
+      : null;
+
+    const achievementLine = isLevelScope
+      ? `for successfully completing the ${prettyLevel} level of`
+      : 'for successfully completing the comprehensive career roadmap in';
+
     doc.fontSize(13)
        .fillColor('#374151')
        .font('Helvetica')
-       .text('for successfully completing the comprehensive career roadmap in', 0, 320, { align: 'center', width: pageWidth });
+       .text(achievementLine, 0, 320, { align: 'center', width: pageWidth });
     
     // ===== CAREER PATH NAME =====
     doc.fontSize(26)
@@ -349,11 +375,15 @@ exports.generateCertificate = async (req, res) => {
     doc.circle(centerX + 100, iconsY, 8).fill('#B8860B');
     
     // Footer text
+    const footerText = isLevelScope
+      ? `This certificate verifies successful completion of the ${prettyLevel} level for this roadmap.`
+      : 'This certificate verifies successful completion of all Beginner, Intermediate, and Advanced levels.';
+
     doc.fontSize(9)
        .fillColor('#6b7280')
        .font('Helvetica')
        .text(
-         'This certificate verifies successful completion of all Beginner, Intermediate, and Advanced levels.',
+         footerText,
          60, pageHeight - 65,
          { align: 'center', width: pageWidth - 120 }
        );
@@ -379,12 +409,14 @@ exports.generateCertificate = async (req, res) => {
   }
 };
 
-// @desc    Check certificate eligibility for a skill
-// @route   GET /api/certificates/check/:skillId
+// @desc    Check certificate eligibility for a skill or specific level
+// @route   GET /api/certificates/check/:skillId?level=beginner|intermediate|advanced
 // @access  Private
 exports.checkCertificateEligibility = async (req, res) => {
   try {
     const { skillId } = req.params;
+    const levelParam = (req.query.level || '').toString().toLowerCase();
+    const isLevelScope = ['beginner', 'intermediate', 'advanced'].includes(levelParam);
     const { id: clerkUserId } = req.clerkUser;
     
     // Find MongoDB user
@@ -411,14 +443,27 @@ exports.checkCertificateEligibility = async (req, res) => {
       });
     }
     
-    const progressPercentage = calculateOverallProgress(enrollment);
-    const eligible = progressPercentage === 100;
-    
+    let progressPercentage;
+    let eligible;
+
+    if (isLevelScope) {
+      progressPercentage = calculateLevelProgress(enrollment, levelParam);
+      eligible = progressPercentage === 100 && enrollment.levels?.[levelParam]?.completed;
+    } else {
+      progressPercentage = calculateOverallProgress(enrollment);
+      eligible = progressPercentage === 100;
+    }
+
     // Check if certificate already issued
-    const existingCertificate = await Certificate.findOne({
+    const lookup = {
       userId: user._id,
       skillId,
-    });
+    };
+    if (isLevelScope) {
+      lookup.level = levelParam;
+    }
+
+    const existingCertificate = await Certificate.findOne(lookup);
     
     return res.status(200).json({
       success: true,
@@ -427,8 +472,8 @@ exports.checkCertificateEligibility = async (req, res) => {
       alreadyIssued: !!existingCertificate,
       certificateId: existingCertificate?.certificateId || null,
       message: eligible 
-        ? 'You are eligible to download your certificate!' 
-        : `Complete ${100 - progressPercentage}% more to unlock your certificate.`,
+        ? 'You are eligible to download your certificate!'
+        : `Complete ${Math.max(0, 100 - (progressPercentage || 0))}% more to unlock your certificate.`,
     });
     
   } catch (error) {

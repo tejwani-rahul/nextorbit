@@ -56,7 +56,9 @@ app.use(
 );
 
 app.use(helmet());
-app.use(express.json({ limit: '10kb' }));
+// Increase JSON body size limit to support LLM-generated roadmaps
+// while still keeping a sane upper bound.
+app.use(express.json({ limit: '2mb' }));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
@@ -112,7 +114,7 @@ app.use((err, req, res, next) => {
 
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 const listener = server.listen(PORT, () => {
   // eslint-disable-next-line no-console
   console.log(`Server running on port ${PORT}`);
