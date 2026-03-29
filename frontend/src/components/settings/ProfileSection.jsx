@@ -1,35 +1,43 @@
 import { useState, useEffect, useRef } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { useUser, useClerk } from '@clerk/clerk-react';
-import { Camera, Mail, Check, X, Loader2, AlertCircle, User as UserIcon, Lock } from 'lucide-react';
+import { useDispatch } from 'react-redux';
+import { useUser } from '@clerk/clerk-react';
+import { Check, X, Loader2, AlertCircle, Lock, Pencil, Camera, Upload, Trash2 } from 'lucide-react';
 import {
   updateUserProfile,
-  selectUser,
-  selectAuthLoading,
-  selectAuthError,
   clearAuthError,
 } from '../../store/slices/authSlice';
 import useAuth from '../../hooks/useAuth';
 import apiClient from '../../api/axios';
 
+const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
+
 const ProfileSection = () => {
   const dispatch = useDispatch();
   const { user: clerkUser, isLoaded } = useUser();
-  const { session } = useClerk();
-  const { user, loading: authLoading } = useAuth();
-  const error = useSelector(selectAuthError);
+  const { user } = useAuth();
 
   const [formData, setFormData] = useState({
     name: '',
+    username: '',
+    bio: '',
     email: '',
     profilePhoto: '',
   });
-  const [isEditingName, setIsEditingName] = useState(false);
+  const [editingField, setEditingField] = useState(null);
+  const [draftValues, setDraftValues] = useState({
+    name: '',
+    username: '',
+    bio: '',
+  });
+  const [fieldStatus, setFieldStatus] = useState({
+    name: { loading: false, error: '' },
+    username: { loading: false, error: '' },
+    bio: { loading: false, error: '' },
+  });
   const [photoPreview, setPhotoPreview] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [updateSuccess, setUpdateSuccess] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
-  const loading = authLoading || photoUploading;
 
   // Email change state
   const [isAddingEmail, setIsAddingEmail] = useState(false);
@@ -44,10 +52,20 @@ const ProfileSection = () => {
 
   useEffect(() => {
     if (isLoaded && (user || clerkUser)) {
+      const hydratedName = user?.fullName || clerkUser?.fullName || '';
+      const hydratedUsername = user?.username || '';
+      const hydratedBio = user?.bio || '';
       setFormData({
-        name: user?.fullName || clerkUser?.fullName || '',
+        name: hydratedName,
+        username: hydratedUsername,
+        bio: hydratedBio,
         email: user?.email || clerkUser?.primaryEmailAddress?.emailAddress || '',
         profilePhoto: user?.profilePhoto || clerkUser?.imageUrl || '',
+      });
+      setDraftValues({
+        name: hydratedName,
+        username: hydratedUsername,
+        bio: hydratedBio,
       });
     }
   }, [user, clerkUser, isLoaded]);
@@ -57,16 +75,6 @@ const ProfileSection = () => {
       setTimeout(() => setUpdateSuccess(false), 3000);
     }
   }, [updateSuccess]);
-
-  useEffect(() => {
-    if (error) {
-      setTimeout(() => dispatch(clearAuthError()), 5000);
-    }
-  }, [error, dispatch]);
-
-  const handleInputChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
 
   const getNameParts = (fullName = '') => {
     const parts = fullName.trim().split(' ').filter(Boolean);
@@ -262,67 +270,137 @@ const ProfileSection = () => {
     }
   };
 
-  const handleNameSubmit = async (e) => {
-    e.preventDefault();
+  const updateFieldStatus = (field, patch) => {
+    setFieldStatus((prev) => ({
+      ...prev,
+      [field]: {
+        ...prev[field],
+        ...patch,
+      },
+    }));
+  };
+
+  const startEditingField = (field) => {
+    setEditingField(field);
+    setDraftValues((prev) => ({
+      ...prev,
+      [field]: formData[field] || '',
+    }));
+    updateFieldStatus(field, { error: '' });
+  };
+
+  const cancelEditingField = (field) => {
+    setDraftValues((prev) => ({
+      ...prev,
+      [field]: formData[field] || '',
+    }));
+    updateFieldStatus(field, { error: '', loading: false });
+    if (editingField === field) {
+      setEditingField(null);
+    }
+    dispatch(clearAuthError());
+  };
+
+  const saveField = async (field) => {
+    if (fieldStatus[field]?.loading) return;
+
     setUpdateSuccess(false);
-    let previousNameParts = null;
-    let hasMutatedClerkName = false;
+    updateFieldStatus(field, { loading: true, error: '' });
+    dispatch(clearAuthError());
 
     try {
-      // Guard: Ensure Clerk is loaded
-      if (!isLoaded || !clerkUser) {
-        console.error('Clerk not loaded or user not found');
-        return;
-      }
-
-      // Avoid mutating Clerk when backend is unavailable
       await ensureBackendAvailable();
 
-      const nameParts = formData.name.trim().split(' ');
-      const firstName = nameParts[0] || '';
-      const lastName = nameParts.slice(1).join(' ') || '';
-      const clerkCurrentFullName = clerkUser.fullName || `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim();
-      previousNameParts = getNameParts(clerkCurrentFullName);
-
-      // Update Clerk profile first
-      await clerkUser.update({
-        firstName,
-        lastName,
-      });
-      hasMutatedClerkName = true;
-
-      // Update MongoDB and Redux
-      await dispatch(
-        updateUserProfile({
-          fullName: formData.name,
-        })
-      ).unwrap();
-
-      setUpdateSuccess(true);
-      setIsEditingName(false);
-    } catch (error) {
-      console.error('Name update failed:', error);
-      try {
-        if (isLoaded && clerkUser && hasMutatedClerkName && previousNameParts) {
-          await clerkUser.update({
-            firstName: previousNameParts.firstName,
-            lastName: previousNameParts.lastName,
-          });
+      if (field === 'name') {
+        const sanitizedName = (draftValues.name || '').trim();
+        if (!sanitizedName) {
+          throw new Error('Name cannot be empty.');
         }
-      } catch (rollbackError) {
-        console.error('Name rollback failed:', rollbackError);
+
+        if (!isLoaded || !clerkUser) {
+          throw new Error('User not loaded. Please refresh the page.');
+        }
+
+        const nameParts = sanitizedName.split(' ');
+        const firstName = nameParts[0] || '';
+        const lastName = nameParts.slice(1).join(' ') || '';
+        const clerkCurrentFullName = clerkUser.fullName || `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim();
+        const previousNameParts = getNameParts(clerkCurrentFullName);
+        let hasMutatedClerkName = false;
+
+        try {
+          await clerkUser.update({ firstName, lastName });
+          hasMutatedClerkName = true;
+
+          await dispatch(updateUserProfile({ fullName: sanitizedName })).unwrap();
+        } catch (error) {
+          if (hasMutatedClerkName) {
+            try {
+              await clerkUser.update({
+                firstName: previousNameParts.firstName,
+                lastName: previousNameParts.lastName,
+              });
+            } catch (rollbackError) {
+              console.error('Name rollback failed:', rollbackError);
+            }
+          }
+          throw error;
+        }
+
+        setFormData((prev) => ({ ...prev, name: sanitizedName }));
+        setDraftValues((prev) => ({ ...prev, name: sanitizedName }));
       }
-      alert(error.message || 'Failed to update name. Please try again.');
+
+      if (field === 'username') {
+        const sanitizedUsername = (draftValues.username || '').trim().toLowerCase();
+        if (!USERNAME_PATTERN.test(sanitizedUsername)) {
+          throw new Error('Username must be 3-30 characters and contain only lowercase letters, numbers, and underscores.');
+        }
+
+        await dispatch(updateUserProfile({ username: sanitizedUsername })).unwrap();
+        setFormData((prev) => ({ ...prev, username: sanitizedUsername }));
+        setDraftValues((prev) => ({ ...prev, username: sanitizedUsername }));
+      }
+
+      if (field === 'bio') {
+        const sanitizedBio = (draftValues.bio || '').trim();
+        if (sanitizedBio.length > 160) {
+          throw new Error('Bio must be 160 characters or less.');
+        }
+
+        await dispatch(updateUserProfile({ bio: sanitizedBio })).unwrap();
+        setFormData((prev) => ({ ...prev, bio: sanitizedBio }));
+        setDraftValues((prev) => ({ ...prev, bio: sanitizedBio }));
+      }
+
+      setEditingField(null);
+      setUpdateSuccess(true);
+    } catch (error) {
+      const backendMessage = error?.response?.data?.message;
+      const statusCode = error?.response?.status;
+      let localMessage = backendMessage || error?.message || 'Failed to update field.';
+
+      if (field === 'username' && statusCode === 409) {
+        localMessage = backendMessage || 'This username is already taken. Please choose a different one.';
+      }
+
+      updateFieldStatus(field, { error: localMessage });
+    } finally {
+      updateFieldStatus(field, { loading: false });
     }
   };
 
-  const handleCancelNameEdit = () => {
-    setFormData({
-      ...formData,
-      name: user?.fullName || clerkUser?.fullName || '',
-    });
-    setIsEditingName(false);
-    dispatch(clearAuthError());
+  const handleFieldKeyDown = (field) => (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelEditingField(field);
+      return;
+    }
+
+    if (event.key === 'Enter' && (field !== 'bio' || !event.shiftKey)) {
+      event.preventDefault();
+      saveField(field);
+    }
   };
 
   // Email change handlers
@@ -448,11 +526,7 @@ const ProfileSection = () => {
   // Now safe to access Clerk properties after isLoaded check
   const currentPhoto = photoPreview || formData.profilePhoto || clerkUser?.imageUrl;
   const isGoogleAuth = clerkUser?.externalAccounts?.some(account => account.provider === 'google') || false;
-  
-  // Split name into first and last for Clerk-style display
-  const nameParts = formData.name?.trim().split(' ') || [];
-  const firstName = nameParts[0] || '';
-  const lastName = nameParts.slice(1).join(' ') || '';
+  const profileInitial = formData.name?.trim()?.charAt(0)?.toUpperCase() || 'U';
 
   return (
     <div className="space-y-6">
@@ -468,144 +542,280 @@ const ProfileSection = () => {
         </div>
       )}
 
-      {/* Error Message */}
-      {error && (
-        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-800 text-sm">
-          <X className="w-4 h-4" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Profile Section */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-700">Profile</h3>
-          <button
-            onClick={() => setIsEditingName(!isEditingName)}
-            className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-          >
-            {isEditingName ? 'Cancel' : 'Update profile'}
-          </button>
-        </div>
+        <h3 className="text-sm font-semibold text-gray-700">Profile</h3>
 
-        {/* Profile Display/Edit Card */}
         <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <div className="p-4 flex items-center gap-4">
-            <div className="relative">
-              <div className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center">
+          <div className="p-6 flex flex-col sm:flex-row items-center sm:items-start gap-6">
+            <div className="relative group">
+              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center ring-4 ring-white shadow-lg transition-opacity ${photoUploading ? 'opacity-50' : ''}`}>
                 {currentPhoto ? (
                   <img src={currentPhoto} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="text-white text-lg font-semibold">
-                    {firstName?.charAt(0)?.toUpperCase() || 'U'}
+                  <span className="text-white text-3xl font-semibold">
+                    {profileInitial}
                   </span>
                 )}
               </div>
+              <label 
+                htmlFor="photo-upload" 
+                className={`absolute bottom-0 right-0 p-2.5 bg-white rounded-full shadow border border-gray-100 cursor-pointer hover:bg-gray-50 transition-all hover:scale-105 text-gray-600 hover:text-blue-600 ${photoUploading ? 'pointer-events-none opacity-50' : ''}`}
+                title="Update photo"
+              >
+                <Camera className="w-5 h-5" />
+              </label>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold text-gray-900">{formData.name || 'Your Name'}</p>
+            
+            <div className="flex-1 text-center sm:text-left flex flex-col justify-center h-full pt-1 sm:pt-3">
+              <h3 className="text-base font-semibold text-gray-900">Profile picture</h3>
+              <p className="text-sm text-gray-500 mt-1 mb-4">PNG, JPG or GIF. Recommended size 1:1, up to 10MB.</p>
+              
+              <div className="flex items-center justify-center sm:justify-start gap-3">
+                <label
+                  htmlFor="photo-upload"
+                  className={`px-4 py-2 text-sm font-medium bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors shadow-sm inline-flex items-center gap-2 ${photoUploading ? 'pointer-events-none opacity-70' : ''}`}
+                >
+                  {photoUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  {photoUploading ? 'Uploading...' : 'Upload photo'}
+                </label>
+                <input
+                  ref={fileInputRef}
+                  id="photo-upload"
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoChange}
+                  className="hidden"
+                  disabled={photoUploading}
+                />
+                
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  disabled={!currentPhoto || photoUploading}
+                  className="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 border border-red-100 hover:bg-red-100 rounded-lg transition-colors inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Remove
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Dropdown Edit Form */}
-          {isEditingName && (
-            <div className="border-t border-gray-200 bg-gray-50 p-4 space-y-4">
-              <form onSubmit={handleNameSubmit} className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <div className="w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center">
-                      {currentPhoto ? (
-                        <img src={currentPhoto} alt="Profile" className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-white text-xl font-semibold">
-                          {firstName?.charAt(0)?.toUpperCase() || 'U'}
-                        </span>
-                      )}
+          <div className="border-t border-gray-100 divide-y divide-gray-100">
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Name</p>
+                  {editingField === 'name' ? (
+                    <div className="mt-3 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-700">Full Name</label>
+                        <input
+                          autoFocus
+                          type="text"
+                          value={draftValues.name}
+                          onChange={(e) => {
+                            setDraftValues((prev) => ({ ...prev, name: e.target.value }));
+                            updateFieldStatus('name', { error: '' });
+                          }}
+                          onKeyDown={handleFieldKeyDown('name')}
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm bg-white"
+                          placeholder="Your full name"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-2 pt-1 border-t border-gray-200">
+                        {fieldStatus.name.error && (
+                          <div className="flex items-center gap-1.5 p-2 bg-red-50 border border-red-100 rounded-md text-red-600 text-xs mt-2">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{fieldStatus.name.error}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-end gap-2 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => cancelEditingField('name')}
+                            disabled={fieldStatus.name.loading}
+                            className="px-4 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveField('name')}
+                            disabled={fieldStatus.name.loading}
+                            className="px-4 py-1.5 text-xs font-semibold bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-1.5 transition-colors"
+                          >
+                            {fieldStatus.name.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex-1 space-y-1">
-                    <label
-                      htmlFor="photo-upload"
-                      className="text-sm text-blue-600 hover:text-blue-700 font-medium cursor-pointer"
-                    >
-                      {photoUploading ? 'Uploading...' : 'Upload'}
-                    </label>
-                    <input
-                      ref={fileInputRef}
-                      id="photo-upload"
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePhotoChange}
-                      className="hidden"
-                      disabled={photoUploading}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleRemovePhoto}
-                      className="text-sm text-red-600 hover:text-red-700 font-medium block"
-                      disabled={!currentPhoto || photoUploading}
-                    >
-                      Remove
-                    </button>
-                    <p className="text-xs text-gray-500">Recommended size 1:1, up to 10MB.</p>
-                  </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-gray-900 font-medium">{formData.name || 'Not set'}</p>
+                  )}
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      First name
-                    </label>
-                    <input
-                      type="text"
-                      value={firstName}
-                      onChange={(e) => {
-                        const newFirstName = e.target.value;
-                        setFormData({ ...formData, name: `${newFirstName} ${lastName}`.trim() });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm"
-                      placeholder="First name"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Last name
-                    </label>
-                    <input
-                      type="text"
-                      value={lastName}
-                      onChange={(e) => {
-                        const newLastName = e.target.value;
-                        setFormData({ ...formData, name: `${firstName} ${newLastName}`.trim() });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm"
-                      placeholder="Last name"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
+                {editingField !== 'name' && (
                   <button
                     type="button"
-                    onClick={handleCancelNameEdit}
-                    disabled={loading}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition"
+                    onClick={() => startEditingField('name')}
+                    className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1.5 shadow-sm"
+                    title="Edit name"
                   >
-                    Cancel
+                    <Pencil className="w-3.5 h-3.5 text-gray-500" />
+                    Edit
                   </button>
-                  <button
-                    type="submit"
-                    disabled={loading || photoUploading}
-                    className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                  >
-                    {loading && <Loader2 className="w-3 h-3 animate-spin" />}
-                    Save
-                  </button>
-                </div>
-              </form>
+                )}
+              </div>
             </div>
-          )}
+
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Username</p>
+                  {editingField === 'username' ? (
+                    <div className="mt-3 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-700">Username</label>
+                        <input
+                          autoFocus
+                          type="text"
+                          value={draftValues.username}
+                          onChange={(e) => {
+                            setDraftValues((prev) => ({ ...prev, username: e.target.value.toLowerCase() }));
+                            updateFieldStatus('username', { error: '' });
+                          }}
+                          onKeyDown={handleFieldKeyDown('username')}
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm bg-white"
+                          placeholder="username"
+                          minLength={3}
+                          maxLength={30}
+                        />
+                        <div className="flex font-medium items-center justify-between text-[11px] text-gray-500">
+                          <span>Only lowercase letters, numbers, and underscores.</span>
+                          <span className={draftValues.username?.length < 3 || draftValues.username?.length > 30 ? 'text-red-500' : ''}>
+                            {draftValues.username?.length || 0}/30
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-2 pt-1 border-t border-gray-200">
+                        {fieldStatus.username.error && (
+                          <div className="flex items-center gap-1.5 p-2 bg-red-50 border border-red-100 rounded-md text-red-600 text-xs mt-2">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{fieldStatus.username.error}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-end gap-2 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => cancelEditingField('username')}
+                            disabled={fieldStatus.username.loading}
+                            className="px-4 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveField('username')}
+                            disabled={fieldStatus.username.loading}
+                            className="px-4 py-1.5 text-xs font-semibold bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-1.5 transition-colors"
+                          >
+                            {fieldStatus.username.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-gray-900 font-medium">@{formData.username || 'username'}</p>
+                  )}
+                </div>
+                {editingField !== 'username' && (
+                  <button
+                    type="button"
+                    onClick={() => startEditingField('username')}
+                    className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1.5 shadow-sm"
+                    title="Edit username"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-gray-500" />
+                    Edit
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Bio</p>
+                  {editingField === 'bio' ? (
+                    <div className="mt-3 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-700">Bio</label>
+                        <textarea
+                          autoFocus
+                          value={draftValues.bio}
+                          onChange={(e) => {
+                            setDraftValues((prev) => ({ ...prev, bio: e.target.value }));
+                            updateFieldStatus('bio', { error: '' });
+                          }}
+                          onKeyDown={handleFieldKeyDown('bio')}
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm resize-none bg-white"
+                          placeholder="Tell others a bit about yourself"
+                          rows={3}
+                          maxLength={160}
+                        />
+                        <div className="flex font-medium items-center justify-between text-[11px] text-gray-500">
+                          <span>Press Enter to save, Shift+Enter for newline.</span>
+                          <span className={(draftValues.bio || '').length > 160 ? 'text-red-500' : ''}>
+                            {(draftValues.bio || '').length}/160
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-2 pt-1 border-t border-gray-200">
+                        {fieldStatus.bio.error && (
+                          <div className="flex items-center gap-1.5 p-2 bg-red-50 border border-red-100 rounded-md text-red-600 text-xs mt-2">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{fieldStatus.bio.error}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-end gap-2 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => cancelEditingField('bio')}
+                            disabled={fieldStatus.bio.loading}
+                            className="px-4 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveField('bio')}
+                            disabled={fieldStatus.bio.loading}
+                            className="px-4 py-1.5 text-xs font-semibold bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-1.5 transition-colors"
+                          >
+                            {fieldStatus.bio.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-gray-900 whitespace-pre-wrap font-medium">{formData.bio || 'No bio added yet.'}</p>
+                  )}
+                </div>
+                {editingField !== 'bio' && (
+                  <button
+                    type="button"
+                    onClick={() => startEditingField('bio')}
+                    className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1.5 shadow-sm"
+                    title="Edit bio"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-gray-500" />
+                    Edit
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

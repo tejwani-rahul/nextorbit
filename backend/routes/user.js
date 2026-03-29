@@ -7,6 +7,7 @@ const {
   updateUserPreferences,
   deleteUserAccount,
   updateUsername,
+  updateUserProfileDetails,
   getUserProfile,
 } = require('../controllers/userController');
 const { getUserEnrollments } = require('../controllers/skillController');
@@ -25,6 +26,7 @@ router.get('/:idOrUsername', getUserProfile);
 
 // Profile routes (use /auth/me for getting user)
 router.put('/preferences', authMiddleware, updateUserPreferences);
+router.put('/profile', authMiddleware, updateUserProfileDetails);
 router.put('/username', authMiddleware, updateUsername);
 
 // Progress routes

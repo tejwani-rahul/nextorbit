@@ -440,7 +440,7 @@ const getUserPosts = async (req, res) => {
 const getCommunityPosts = async (req, res) => {
   try {
     const { communityId } = req.params;
-    const { page = 1, limit = 10, sort = 'latest' } = req.query;
+    const { page = 1, limit = 10, sort = 'latest', timeframe = 'all' } = req.query;
     const skip = (page - 1) * limit;
 
     const community = await Community.findById(communityId);
@@ -454,6 +454,17 @@ const getCommunityPosts = async (req, res) => {
     }
 
     const filter = { communityId };
+
+    if (timeframe && timeframe !== 'all') {
+      const date = new Date();
+      if (timeframe === '1w') date.setDate(date.getDate() - 7);
+      else if (timeframe === '1m') date.setMonth(date.getMonth() - 1);
+      else if (timeframe === '3m') date.setMonth(date.getMonth() - 3);
+      else if (timeframe === '6m') date.setMonth(date.getMonth() - 6);
+      else if (timeframe === '1y') date.setFullYear(date.getFullYear() - 1);
+      filter.createdAt = { $gte: date };
+    }
+
     const posts = await Post.find(filter)
       .populate(authorPopulate)
       .populate(repostPopulate)

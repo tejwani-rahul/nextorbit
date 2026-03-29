@@ -108,26 +108,30 @@ export const syncUserToMongoDB = createAsyncThunk(
  * ```
  * // In component, update both Clerk and MongoDB:
  * await clerkUser.update({ firstName: name.split(' ')[0], ... })
- * dispatch(updateUserProfile({ fullName, email, profilePhoto }))
+ * dispatch(updateUserProfile({ fullName, username, bio, email, profilePhoto }))
  * ```
  */
 export const updateUserProfile = createAsyncThunk(
   'auth/updateUserProfile',
-  async ({ fullName, email, profilePhoto }, { rejectWithValue }) => {
+  async ({ fullName, email, profilePhoto, username, bio }, { rejectWithValue }) => {
     try {
-      console.log('[AUTH] Updating user profile in MongoDB...', { fullName, email, profilePhoto });
+      console.log('[AUTH] Updating user profile in MongoDB...', { fullName, email, profilePhoto, username, bio });
       
       // Update MongoDB
-      const { data } = await apiClient.put('/auth/update-profile', {
+      const { data } = await apiClient.put('/user/profile', {
         fullName,
         email,
         profilePhoto,
+        username,
+        bio,
       });
+
+      const updatedUser = data?.data?.user || data?.user;
       
-      console.log('[AUTH] MongoDB profile updated successfully:', data.user);
+      console.log('[AUTH] MongoDB profile updated successfully:', updatedUser);
       
       return {
-        user: data.user,
+        user: updatedUser,
       };
     } catch (error) {
       console.error('[AUTH] Profile update error:', error);

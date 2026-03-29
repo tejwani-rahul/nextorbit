@@ -21,6 +21,8 @@ export default function CommunityPage() {
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [activeSort, setActiveSort] = useState('latest');
+  const [timeframe, setTimeframe] = useState('all');
   const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -34,12 +36,12 @@ export default function CommunityPage() {
   const communityId = community?.id || community?._id;
   useEffect(() => {
     if (communityId) fetchCommunityPosts();
-  }, [communityId, page]);
+  }, [communityId, page, activeSort, timeframe]);
 
   const fetchCommunityPosts = async () => {
     setPostsLoading(true);
     try {
-      const res = await api.get(`/posts/community/${communityId}?page=${page}&limit=10`);
+      const res = await api.get(`/posts/community/${communityId}?page=${page}&limit=10&sort=${activeSort}&timeframe=${timeframe}`);
       setPosts(res.data.data);
       setPagination(res.data.pagination);
     } catch (err) {
@@ -186,19 +188,55 @@ return (
                     </div>
                   )}
 
-                  {/* Community Posts Feed */}
-                  <div className="flex flex-col gap-4">
-                    {postsLoading ? (
-                      <div className="flex justify-center py-12">
-                        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+                  {/* Filters */}
+                  <div className="bg-white rounded-2xl p-2 shadow-sm border border-slate-200 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 w-full sm:w-auto px-2 sm:px-0">
+                      <div className="flex bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
+                        <button
+                          onClick={() => { setActiveSort('latest'); setPage(1); }}
+                          className={`flex-1 sm:flex-none px-6 py-1.5 text-sm font-semibold rounded-md transition-colors ${activeSort === 'latest' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        >
+                          New
+                        </button>
+                        <button
+                          onClick={() => { setActiveSort('top'); setPage(1); }}
+                          className={`flex-1 sm:flex-none px-6 py-1.5 text-sm font-semibold rounded-md transition-colors ${activeSort === 'top' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        >
+                          Top
+                        </button>
                       </div>
-                    ) : posts.length > 0 ? (
-                      <>
-                        {posts.map(post => (
-                          <div key={post.id || post._id}>
-                             <PostCard post={post} communityCreatorId={community?.creatorId?.clerkUserId} />
-                          </div>
-                        ))}
+                        {activeSort === 'top' && (
+                          <select
+                            value={timeframe}
+                            onChange={(e) => { setTimeframe(e.target.value); setPage(1); }}
+                            className="bg-white border text-sm border-slate-200 text-slate-700 font-medium rounded-lg focus:ring-indigo-500 focus:border-indigo-500 py-1.5 px-3 outline-none shadow-sm transition-colors cursor-pointer ml-0 sm:ml-2"
+                          >
+                            <option value="all">All Time</option>
+                            <option value="1y">1 Year</option>
+                            <option value="6m">6 Mos</option>
+                            <option value="3m">3 Mos</option>
+                            <option value="1m">1 Mo</option>
+                            <option value="1w">1 Week</option>
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Community Posts Feed */}
+                    <div className="flex flex-col gap-4">
+                      {postsLoading ? (
+                        <>
+                          <PostSkeleton />
+                          <PostSkeleton />
+                          <PostSkeleton />
+                        </>
+                      ) : posts.length > 0 ? (
+                        <>
+                          {posts.map(post => (
+                            <div key={post.id || post._id}>
+                               <PostCard post={post} communityCreatorId={community?.creatorId?.clerkUserId} />
+                            </div>
+                          ))}
 
                         {pagination.pages > 1 && (
                           <div className="flex items-center justify-center gap-2 mt-4 pb-8">
@@ -357,5 +395,34 @@ return (
         </div>
       )}
     </>
+  );
+}
+
+function PostSkeleton() {
+  return (
+    <div className="bg-white rounded-md border border-slate-200 p-4 mb-3 sm:mb-4 animate-pulse">
+      {/* Top Meta Area */}
+      <div className="flex items-center gap-2 mb-3">
+        <div className="w-8 h-8 rounded-full bg-slate-200"></div>
+        <div className="flex flex-col gap-1.5 flex-1">
+          <div className="h-3 bg-slate-200 rounded w-1/4"></div>
+          <div className="h-2 bg-slate-100 rounded w-1/5"></div>
+        </div>
+      </div>
+      
+      {/* Title & Body */}
+      <div className="mt-2 space-y-2">
+        <div className="h-5 bg-slate-200 rounded w-3/4 mb-3"></div>
+        <div className="h-3 bg-slate-100 rounded w-full"></div>
+        <div className="h-3 bg-slate-100 rounded w-full"></div>
+        <div className="h-3 bg-slate-100 rounded w-5/6"></div>
+      </div>
+      
+      {/* Footer / Actions */}
+      <div className="flex gap-4 mt-6">
+        <div className="h-8 bg-slate-100 rounded w-20"></div>
+        <div className="h-8 bg-slate-100 rounded w-24"></div>
+      </div>
+    </div>
   );
 }
