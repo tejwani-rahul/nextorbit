@@ -1,119 +1,262 @@
 const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
 
+// -------------------------------------------------------
+// TYPE-SPECIFIC CONTENT INSTRUCTIONS
+// Drives the LLM to produce pedagogically appropriate content
+// for each unit type (concept, practice, pattern, pitfall, capstone).
+// -------------------------------------------------------
+
+const TYPE_INSTRUCTIONS = {
+  concept: [
+    'Provide a thorough mental-model explanation.',
+    'Explain HOW it works under the hood, not just WHAT it does.',
+    'Include a clear analogy or visual metaphor if helpful.',
+    '"whyItMatters" should connect this concept to real production codebases.',
+    '"exampleCode" should be a concise, runnable demonstration.',
+    '"challenge" should be null for concept units.'
+  ].join(' '),
+
+  practice: [
+    'Focus on hands-on learning — the learner should BUILD something.',
+    '"description" should outline the exercise goal and expected outcome.',
+    '"exampleCode" should show a COMPLETE, working starter snippet the learner extends.',
+    '"challenge" is REQUIRED: include a clear prompt, 2-3 progressive hints, and starter code.',
+    '"commonMistakes" should cover pitfalls learners encounter when first implementing this.'
+  ].join(' '),
+
+  pattern: [
+    'Teach a reusable design/usage pattern.',
+    '"description" should explain WHEN and WHY to use this pattern.',
+    'Include a brief anti-pattern contrast showing the wrong approach.',
+    '"exampleCode" should show the pattern applied in a realistic scenario.',
+    '"commonMistakes" should highlight pattern misuse or over-application.',
+    '"challenge" should be null for pattern units.'
+  ].join(' '),
+
+  pitfall: [
+    'This is an anti-pattern / common mistake lesson.',
+    '"description" should name the mistake, explain WHY developers make it, and show the correct approach.',
+    '"commonMistakes" is REQUIRED — list 2-3 variations of this class of mistake.',
+    '"exampleCode" should show the WRONG code, then the CORRECTED version (clearly labelled with comments).',
+    '"whyItMatters" should quantify the impact (performance, security, bugs).',
+    '"challenge" should be null for pitfall units.'
+  ].join(' '),
+
+  capstone: [
+    'This is a mini-project that synthesizes everything in the module.',
+    '"description" should outline the project: what the learner will build and why.',
+    '"challenge" is REQUIRED: include a detailed project brief as "prompt", 3-4 architectural hints, and optional starter code.',
+    '"exampleCode" should show a key architectural snippet from the finished project.',
+    '"keyTakeaways" should summarize the skills demonstrated by completing this project.',
+    '"commonMistakes" should list architectural mistakes to avoid in this type of project.'
+  ].join(' ')
+};
+
 /**
  * Enriches a specific module (Topic) within a roadmap with detailed content.
  * Updates the shared Blueprint so future users benefit from this generation.
+ * 
+ * Generates type-aware, contextual content with 6 fields per unit:
+ * description, whyItMatters, keyTakeaways, commonMistakes, exampleCode, challenge
  * 
  * @param {string} blueprintId - The MongoDB _id of the CareerRoadmap
  * @param {string} domainId - ID of the domain (e.g., "frontend-react")
  * @param {string} topicId - ID of the topic (e.g., "frontend-react-topic-1")
  * @param {string} moduleName - Display name of the module (e.g., "React Hooks")
  * @param {Array} units - Array of unit objects to enrich
+ * @param {Object} context - Roadmap context for the LLM
+ * @param {string} context.careerName - e.g., "Full Stack Developer"
+ * @param {string} context.toolName - e.g., "React"
+ * @param {string} context.category - e.g., "Frontend"
+ * @param {string} context.difficulty - e.g., "intermediate"
  */
-exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName, units) => {
+exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName, units, context = {}) => {
   try {
-    // 1. Construct Context for the LLM
-    const unitsList = units.map(u => `- ${u.title}`).join('\n');
-    
-    const prompt = `You are a **Senior Technical Course Author** specializing in developer education.
-Generate detailed learning content for the module: "${moduleName}".
+    const { careerName = 'Software Developer', toolName = '', category = '', difficulty = 'intermediate' } = context;
+    const currentYear = new Date().getFullYear();
 
-UNITS TO COVER:
+    // 1. Build rich unit list with type + difficulty metadata
+    const unitsList = units.map((u, i) => {
+      const type = u.type || 'concept';
+      return `${i + 1}. "${u.title}" [type: ${type}]`;
+    }).join('\n');
+
+    // 2. Collect type-specific instruction blocks (only for types present in this batch)
+    const presentTypes = [...new Set(units.map(u => u.type || 'concept'))];
+    const typeGuidance = presentTypes.map(type => {
+      const instruction = TYPE_INSTRUCTIONS[type] || TYPE_INSTRUCTIONS.concept;
+      return `### ${type.toUpperCase()} units:\n${instruction}`;
+    }).join('\n\n');
+
+    // 3. Build the prompt
+    const prompt = `You are a **Senior ${toolName || 'Technical'} Engineer & Course Author** creating deep learning content (${currentYear}).
+
+---
+
+CONTEXT:
+- Career Path: "${careerName}"
+- Technology: "${toolName}" (Category: ${category || 'General'})
+- Module: "${moduleName}"
+- Topic Difficulty: ${difficulty}
+
+---
+
+UNITS TO ENRICH (${units.length} total):
 ${unitsList}
 
-INSTRUCTIONS:
-For EACH unit listed, produce a JSON object with:
-1. "title": The exact original title.
-2. "description": A clear, in-depth explanation (3-5 sentences). Include WHY this matters, not just WHAT it is.
-3. "keyTakeaways": 3-4 bullet points a developer should remember.
-4. "exampleCode": A practical code snippet demonstrating the concept (null if not applicable).
-   - Use modern syntax (ES2024+, latest framework APIs).
-   - Include brief inline comments.
+---
 
-OUTPUT (strict JSON, no markdown):
+TYPE-SPECIFIC INSTRUCTIONS:
+Each unit has a [type] tag. Follow the matching instructions below:
+
+${typeGuidance}
+
+---
+
+FOR EVERY UNIT, produce a JSON object with these 7 fields:
+
+1. "title" — The EXACT original title (do NOT rephrase).
+2. "description" — A thorough explanation (5-8 sentences). 
+   - Start with WHAT it is, explain HOW it works, then WHY it matters in ${toolName || 'this technology'}.
+   - Reference ${currentYear} best practices and modern APIs.
+   - Target a developer with ${difficulty}-level experience.
+3. "whyItMatters" — 2-3 sentences on real-world relevance.
+   - How does this concept affect production code, team velocity, or software quality?
+4. "keyTakeaways" — 4-5 concise bullet points a developer should remember.
+5. "commonMistakes" — Array of 2-3 common mistakes (or null if not applicable).
+   - Each item: a short sentence naming the mistake and a brief correction.
+6. "exampleCode" — A practical ${toolName || ''} code snippet (or null if purely conceptual).
+   - Use ${currentYear} syntax and modern APIs. Include inline comments.
+   - For pitfall units: show WRONG code first (commented "// ❌ Wrong"), then CORRECT (commented "// ✅ Correct").
+7. "challenge" — For practice/capstone units ONLY (null for concept/pattern/pitfall):
+   { "prompt": "What to build...", "hints": ["Hint 1", "Hint 2"], "starterCode": "// optional starter" }
+
+---
+
+QUALITY RULES:
+- NO fluff or filler ("In this unit we will learn..." — just teach directly).
+- Be SPECIFIC to ${toolName || 'the technology'}, not generic programming advice.
+- Code must be runnable, modern (${currentYear}), with brief inline comments.
+- Every unit from the INPUT list MUST appear in output. Do NOT skip any.
+
+---
+
+OUTPUT (strict JSON only — no markdown wrappers):
 {
   "enrichedUnits": [
     {
-      "title": "Unit Title",
-      "description": "Detailed explanation...",
-      "keyTakeaways": ["Point 1", "Point 2", "Point 3"],
-      "exampleCode": "const x = 1; // example"
+      "title": "Exact Unit Title",
+      "description": "Thorough explanation...",
+      "whyItMatters": "Real-world relevance...",
+      "keyTakeaways": ["Point 1", "Point 2", "Point 3", "Point 4"],
+      "commonMistakes": ["Mistake 1: ...", "Mistake 2: ..."],
+      "exampleCode": "// practical code snippet",
+      "challenge": null
     }
   ]
 }`;
 
-    // 2. Call LLM
-    console.log(`🤖 [Content Gen] calling LLM for "${moduleName}"...`);
+    // 4. Call LLM with upgraded system prompt and token budget
+    console.log(`🤖 [Content Gen] Generating ${units.length} units for "${moduleName}" (${toolName}, ${difficulty})...`);
     const llmResponse = await callLLMWithFallback(prompt, {
-      systemPrompt: "You are a Content Generator API. Output valid JSON only. Be thorough and practical.",
-      temperature: 0.3,
-      maxTokens: 4000,
+      systemPrompt: `You are an elite technical course author for a career learning platform. Your content teaches developers by combining rigorous technical depth with clear, outcome-focused explanations. Follow instructional design principles: concrete before abstract, show don't tell, and always connect theory to real production use cases. Output strict JSON only — no markdown, no commentary.`,
+      temperature: 0.35,
+      maxTokens: 8000,
       _label: `Content:${moduleName}`
     });
 
     const parsedData = parseJSONResponse(llmResponse);
-    
+
     if (!parsedData.enrichedUnits || !Array.isArray(parsedData.enrichedUnits)) {
       throw new Error('Invalid structure returned from LLM');
     }
 
-    // 3. Update the Shared Blueprint in MongoDB
+    // 5. Update the Shared Blueprint in MongoDB
     const blueprint = await CareerRoadmap.findById(blueprintId);
     if (!blueprint) throw new Error('Blueprint not found');
 
     let isUpdated = false;
+    let matchedCount = 0;
+
+    const domainIdLower = domainId.toLowerCase();
+    const topicIdLower = topicId.toLowerCase();
 
     // Locate the specific Topic within the nested structure
     // Structure: roadmapData -> domains[] -> topics[] -> units[]
     if (blueprint.roadmapData && Array.isArray(blueprint.roadmapData.domains)) {
-      
-      const domain = blueprint.roadmapData.domains.find(d => d.id === domainId);
-      
+
+      const domain = blueprint.roadmapData.domains.find(d => d.id === domainId || d.id?.toLowerCase() === domainIdLower);
+
       if (domain && Array.isArray(domain.topics)) {
-        const topic = domain.topics.find(t => t.id === topicId);
-        
+        const topic = domain.topics.find(t => t.id === topicId || t.id?.toLowerCase() === topicIdLower);
+
         if (topic && Array.isArray(topic.units)) {
           // Merge generated content into existing units
           topic.units = topic.units.map(existingUnit => {
-            // Find matching generated unit (fuzzy match title to be safe)
-            const generatedUnit = parsedData.enrichedUnits.find(g => 
-              g.title.toLowerCase().trim() === existingUnit.title.toLowerCase().trim()
+            const existingTitle = existingUnit.title.toLowerCase().trim();
+
+            // Try exact title match first
+            let generatedUnit = parsedData.enrichedUnits.find(g =>
+              g.title.toLowerCase().trim() === existingTitle
             );
+
+            // Fuzzy fallback: partial match (handles minor LLM rephrasing)
+            if (!generatedUnit) {
+              generatedUnit = parsedData.enrichedUnits.find(g => {
+                const genTitle = g.title.toLowerCase().trim();
+                return existingTitle.includes(genTitle) || genTitle.includes(existingTitle);
+              });
+              if (generatedUnit) {
+                console.log(`   🔗 [Fuzzy Match] "${existingUnit.title}" ↔ "${generatedUnit.title}"`);
+              }
+            }
 
             if (generatedUnit) {
               isUpdated = true;
+              matchedCount++;
               return {
                 ...existingUnit,
-                description: generatedUnit.description,
-                keyTakeaways: generatedUnit.keyTakeaways,
-                exampleCode: generatedUnit.exampleCode,
+                description: generatedUnit.description || existingUnit.description,
+                whyItMatters: generatedUnit.whyItMatters || null,
+                keyTakeaways: generatedUnit.keyTakeaways || existingUnit.keyTakeaways,
+                commonMistakes: Array.isArray(generatedUnit.commonMistakes) ? generatedUnit.commonMistakes : null,
+                exampleCode: generatedUnit.exampleCode || existingUnit.exampleCode,
+                challenge: generatedUnit.challenge && typeof generatedUnit.challenge === 'object'
+                  ? generatedUnit.challenge
+                  : null,
                 isEnriched: true
               };
             }
+
+            console.warn(`   ⚠️ [Unmatched] Unit "${existingUnit.title}" — no LLM output matched`);
             return existingUnit;
           });
         }
       }
     }
 
+    if (matchedCount < units.length) {
+      console.warn(`⚠️ [Content Gen] Partial match: ${matchedCount}/${units.length} units enriched for "${moduleName}"`);
+    }
+
     if (isUpdated) {
       // Mongoose 'Mixed' types require manual marking
       blueprint.markModified('roadmapData');
       await blueprint.save();
-      console.log(`💾 [Content Gen] Saved enriched content for "${moduleName}" to DB.`);
-      
+      console.log(`💾 [Content Gen] Saved ${matchedCount} enriched units for "${moduleName}" to DB.`);
+
       // Return the newly merged units from the blueprint to ensure frontend consistency
-      const updatedDomain = blueprint.roadmapData.domains.find(d => d.id === domainId);
-      const updatedTopic = updatedDomain.topics.find(t => t.id === topicId);
+      const updatedDomain = blueprint.roadmapData.domains.find(d => d.id === domainId || d.id?.toLowerCase() === domainIdLower);
+      const updatedTopic = updatedDomain.topics.find(t => t.id === topicId || t.id?.toLowerCase() === topicIdLower);
       return updatedTopic.units;
     } else {
-      console.warn(`⚠️ [Content Gen] No updates were applied. Check ID matching.`);
+      console.warn(`⚠️ [Content Gen] No updates were applied for "${moduleName}". Check ID matching.`);
       return parsedData.enrichedUnits; // Fallback
     }
 
   } catch (error) {
-    console.error(`❌ [Content Gen] Failed: ${error.message}`);
+    console.error(`❌ [Content Gen] Failed for "${moduleName}": ${error.message}`);
     throw error;
   }
 };

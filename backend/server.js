@@ -15,6 +15,12 @@ const enrollmentRoutes = require('./routes/enrollments');
 const chatRoutes = require('./routes/chat');
 const certificateRoutes = require('./routes/certificates');
 const careerRoadmapRoutes = require('./routes/careerRoadmap');
+const postRoutes = require('./routes/posts');
+const commentRoutes = require('./routes/comments');
+const uploadRoutes = require('./routes/upload');
+const communityRoutes = require('./routes/communities');
+const searchRoutes = require('./routes/search');
+const notificationRoutes = require('./routes/notifications');
 const errorHandler = require('./middleware/errorHandler');
 
 // Load environment variables FIRST
@@ -87,6 +93,12 @@ app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/roadmap', careerRoadmapRoutes);
+app.use('/api/posts', postRoutes);
+app.use('/api/comments', commentRoutes);
+app.use('/api/upload', uploadRoutes);
+app.use('/api/communities', communityRoutes);
+app.use('/api/search', searchRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 
 // Error handling

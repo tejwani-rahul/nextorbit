@@ -1,6 +1,33 @@
 const User = require('../models/User');
 
 /**
+ * Generate a unique username from fullName.
+ * On E11000 duplicate key, retries with random suffix (up to 5 attempts).
+ */
+async function generateUsername(fullName) {
+  const base = (fullName || 'user')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 20) || 'user';
+
+  // First try: just the base
+  const existing = await User.findOne({ username: base });
+  if (!existing) return base;
+
+  // If base is taken, append random digits and try
+  for (let i = 0; i < 5; i++) {
+    const suffix = Math.floor(1000 + Math.random() * 9000); // 4-digit
+    const candidate = `${base}${suffix}`;
+    const taken = await User.findOne({ username: candidate });
+    if (!taken) return candidate;
+  }
+
+  // Fallback: use base36 timestamp, capped to username max length
+  const timestamp = Date.now().toString(36);
+  return (base + timestamp).slice(0, 30);
+}
+
+/**
  * Sync Clerk User to MongoDB
  * 
  * Called after Clerk authentication completes.
@@ -57,17 +84,50 @@ exports.syncUser = async (req, res) => {
       
       console.log(`[SYNC] Updated user: ${email} (${signInMethod})`);
     } else {
-      // Create new user
-      user = await User.create({
-        clerkUserId,
-        fullName: fullName || email.split('@')[0],
-        email,
-        profilePhoto: profilePhoto || '',
-        signInMethod: signInMethod || 'unknown',
-      });
-      
-      console.log(`[SYNC] Created user: ${email} (${signInMethod})`);
+      // Create new user with auto-generated username
+      const username = await generateUsername(fullName || email.split('@')[0]);
+
+      // Try to create; retry on E11000 duplicate key for username
+      let created = false;
+      let attempts = 0;
+      let lastError = null;
+
+      while (!created && attempts < 5) {
+        try {
+          const candidateUsername = attempts === 0 
+            ? username 
+            : `${username}${Math.floor(1000 + Math.random() * 9000)}`;
+          
+          user = await User.create({
+            clerkUserId,
+            fullName: fullName || email.split('@')[0],
+            email,
+            username: candidateUsername,
+            profilePhoto: profilePhoto || '',
+            signInMethod: signInMethod || 'unknown',
+          });
+          created = true;
+          console.log(`[SYNC] Created user: ${email} (${signInMethod}) username: ${candidateUsername}`);
+        } catch (err) {
+          if (err.code === 11000 && err.keyPattern?.username) {
+            attempts++;
+            lastError = err;
+            console.log(`[SYNC] Username collision, retrying (attempt ${attempts})`);
+          } else {
+            throw err; // Non-duplicate error, re-throw
+          }
+        }
+      }
+
+      if (!created) {
+        console.error('[SYNC] Failed to generate unique username after 5 attempts', lastError);
+        return res.status(500).json({
+          success: false,
+          message: 'Failed to generate a unique username. Please try again.',
+        });
+      }
     }
+
 
     // Prevent browser caching to avoid 304 responses on signup/signin
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -169,8 +229,12 @@ exports.updateUserProfile = async (req, res) => {
     }
 
     const { fullName, email, profilePhoto } = req.body;
+    const hasFullName = fullName !== undefined;
+    const hasEmail = email !== undefined;
+    const hasProfilePhoto = profilePhoto !== undefined;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!fullName && !email && !profilePhoto) {
+    if (!hasFullName && !hasEmail && !hasProfilePhoto) {
       return res.status(400).json({
         success: false,
         message: 'At least one field (fullName, email, or profilePhoto) is required.',
@@ -187,9 +251,27 @@ exports.updateUserProfile = async (req, res) => {
     }
 
     // Update fields (these should match what's updated in Clerk)
-    if (fullName) user.fullName = fullName;
-    if (email) user.email = email;
-    if (profilePhoto) user.profilePhoto = profilePhoto;
+    if (hasFullName) user.fullName = fullName;
+    if (hasEmail) {
+      const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+
+      if (!trimmedEmail) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email cannot be empty.',
+        });
+      }
+
+      if (!emailPattern.test(trimmedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid email is required.',
+        });
+      }
+
+      user.email = trimmedEmail;
+    }
+    if (hasProfilePhoto) user.profilePhoto = profilePhoto;
 
     await user.save();
 
@@ -204,7 +286,7 @@ exports.updateUserProfile = async (req, res) => {
     console.error('[UPDATE PROFILE] Error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to get user.',
+      message: 'Failed to update profile.',
       error: error.message,
     });
   }

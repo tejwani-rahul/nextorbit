@@ -9,6 +9,10 @@ import learningReducer from './slices/learningSlice';
 import userProfileReducer from './slices/userProfileSlice';
 import settingsReducer from './slices/settingsSlice';
 import chatReducer from './slices/chatSlice';
+import roadmapContentReducer from './slices/roadmapContentSlice';
+import careerRoadmapReducer from './slices/careerRoadmapSlice';
+import forumReducer from './slices/forumSlice';
+import communityReducer from './slices/communitySlice';
 
 export const store = configureStore({
   reducer: {
@@ -22,6 +26,10 @@ export const store = configureStore({
     userProfile: userProfileReducer,
     settings: settingsReducer,
     chat: chatReducer,
+    roadmapContent: roadmapContentReducer,
+    careerRoadmap: careerRoadmapReducer,
+    forum: forumReducer,
+    community: communityReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
@@ -30,3 +38,4 @@ export const store = configureStore({
 });
 
 export default store;
+

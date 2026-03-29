@@ -1,29 +1,121 @@
+import { useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { ArrowRight } from 'lucide-react';
+import {
+  fetchCareerRoadmaps,
+  selectCareerRoadmaps,
+} from '../../store/slices/careerRoadmapSlice';
+
 const ProgressCard = () => {
-  const progress = 72;
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const roadmaps = useSelector(selectCareerRoadmaps);
+
+  useEffect(() => {
+    dispatch(fetchCareerRoadmaps());
+  }, [dispatch]);
+
+  const activeRoadmap = useMemo(() => {
+    if (!Array.isArray(roadmaps) || roadmaps.length === 0) return null;
+
+    const getTime = (roadmap) => {
+      const dateValue = roadmap.lastAccessedAt || roadmap.updatedAt || roadmap.startedAt || roadmap.createdAt;
+      const time = dateValue ? new Date(dateValue).getTime() : 0;
+      return Number.isNaN(time) ? 0 : time;
+    };
+
+    return [...roadmaps].sort((a, b) => getTime(b) - getTime(a))[0];
+  }, [roadmaps]);
+
+  const progressData = useMemo(() => {
+    if (!activeRoadmap) {
+      return {
+        progress: 0,
+        completed: 0,
+        total: 0,
+        trackName: 'Career Roadmap',
+        nextCheckpoint: 'Create your roadmap to start learning',
+      };
+    }
+
+    const completedUnits = Array.isArray(activeRoadmap.completedUnits)
+      ? activeRoadmap.completedUnits
+      : [];
+
+    const allUnits = [];
+    (activeRoadmap.roadmapData?.domains || []).forEach((domain) => {
+      (domain.topics || []).forEach((topic) => {
+        (topic.units || []).forEach((unit, index) => {
+          const topicId = topic.id || topic._id || topic.title || 'topic';
+          allUnits.push({
+            id: `${topicId}-unit-${index}`,
+            title: typeof unit === 'string' ? unit : unit?.title,
+          });
+        });
+      });
+    });
+
+    const total = allUnits.length;
+    const completed = completedUnits.length;
+    const progress = total > 0
+      ? Math.round((completed / total) * 100)
+      : Math.round(activeRoadmap.progress || 0);
+
+    const nextUnit = allUnits.find((unit) => !completedUnits.includes(unit.id));
+
+    return {
+      progress: Math.min(100, Math.max(0, progress)),
+      completed,
+      total,
+      trackName: activeRoadmap.careerName || 'Career Roadmap',
+      nextCheckpoint: nextUnit?.title || (progress >= 100 ? 'All checkpoints completed' : 'Continue current roadmap'),
+    };
+  }, [activeRoadmap]);
 
   return (
     <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm uppercase tracking-[0.3em] text-gray-500">Career Progress</p>
-          <h3 className="text-2xl font-semibold text-gray-800 mt-1">Product Strategy Track</h3>
+          <h3 className="text-2xl font-semibold text-gray-800 mt-1">{progressData.trackName}</h3>
         </div>
         <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center text-xl font-semibold text-gray-800">
-          {progress}%
+          {progressData.progress}%
         </div>
       </div>
       <p className="text-gray-600 text-sm">
-        You&apos;re steadily moving through the leadership path. Keep building consistent habits.
+        {progressData.total > 0
+          ? `You have completed ${progressData.completed} of ${progressData.total} units in your current roadmap.`
+          : 'You have not started a career roadmap yet. Create one to begin tracking progress.'}
       </p>
       <div>
         <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${progress}%` }} />
+          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${progressData.progress}%` }} />
         </div>
-        <p className="text-xs text-gray-500 mt-2">28 days left · Next checkpoint: Strategic Storytelling</p>
+        <p className="text-xs text-gray-500 mt-2">
+          {progressData.total > 0
+            ? `${Math.max(0, progressData.total - progressData.completed)} units left · Next checkpoint: ${progressData.nextCheckpoint}`
+            : '0 units left · Next checkpoint: Create a roadmap'}
+        </p>
       </div>
-      <button className="px-4 py-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 transition w-fit">
-        Resume learning
-      </button>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <button
+          onClick={() => navigate('/career-roadmap')}
+          className="px-4 py-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 transition w-fit"
+        >
+          Resume learning
+        </button>
+        {roadmaps.length > 1 && (
+          <button
+            onClick={() => navigate('/career-roadmap')}
+            className="text-sm font-medium text-gray-900 hover:text-gray-700 flex items-center gap-1"
+          >
+            Browse all courses
+             <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
     </div>
   );
 };

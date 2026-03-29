@@ -24,6 +24,12 @@ import PublicCertificateView from './components/certificates/PublicCertificateVi
 import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
 import CareerRoadmapsList from './components/career/CareerRoadmapsList';
 
+import HomeFeed from './pages/forum/HomeFeed';
+import PostDetailPage from './pages/forum/PostDetailPage';
+import UserProfilePage from './pages/forum/UserProfilePage';
+import SearchPage from './pages/forum/SearchPage';
+import CommunityPage from './pages/forum/CommunityPage';
+
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -51,169 +57,209 @@ export default function App() {
     <>
       {/* Global auth initializer - handles MongoDB sync */}
       <AuthInitializer />
-      
+
       <Routes>
-      {/* 
+        {/* 
         Public Routes 
         Redirects to dashboard if already signed in
       */}
-      <Route
-        path="/"
-        element={
-          <PublicOnlyRoute>
-            <LandingPage />
-          </PublicOnlyRoute>
-        }
-      />
+        <Route
+          path="/"
+          element={
+            <PublicOnlyRoute>
+              <LandingPage />
+            </PublicOnlyRoute>
+          }
+        />
 
-      {/* 
+        {/* 
         Authentication Routes 
         Custom UI with Clerk backend - Redirects to dashboard if already signed in
       */}
-      <Route
-        path="/sign-in"
-        element={
-          <PublicOnlyRoute>
-            <SignInPage />
-          </PublicOnlyRoute>
-        }
-      />
-      <Route
-        path="/sign-up"
-        element={
-          <PublicOnlyRoute>
-            <SignUpPage />
-          </PublicOnlyRoute>
-        }
-      />
-      <Route
-        path="/forgot-password"
-        element={<ForgotPasswordPage />}
-      />
-      <Route
-        path="/sso-callback"
-        element={<SSOCallbackPage />}
-      />
+        <Route
+          path="/sign-in"
+          element={
+            <PublicOnlyRoute>
+              <SignInPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route
+          path="/sign-up"
+          element={
+            <PublicOnlyRoute>
+              <SignUpPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route
+          path="/forgot-password"
+          element={<ForgotPasswordPage />}
+        />
+        <Route
+          path="/sso-callback"
+          element={<SSOCallbackPage />}
+        />
 
-      {/* 
+        {/* 
         Protected Routes 
         Requires authentication, redirects to sign-in if not authenticated
       */}
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/career-counseling"
-        element={
-          <ProtectedRoute>
-            <CareerCounseling />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/career-counseling/:chatId"
-        element={
-          <ProtectedRoute>
-            <CareerCounseling />
-          </ProtectedRoute>
-        }
-      />
-            <Route
-        path="/roadmap"
-        element={
-          <ProtectedRoute>
-            <CareerRoadmapBuilder />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/roadmap/:enrollmentId"
-        element={
-          <ProtectedRoute>
-            <CareerRoadmapBuilder />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/career-roadmaps"
-        element={
-          <ProtectedRoute>
-            <CareerRoadmapsList />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/skills"
-        element={
-          <ProtectedRoute>
-            <SkillLearning />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/skills/:id"
-        element={
-          <ProtectedRoute>
-            <CourseOverview />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/skills/:id/learn"
-        element={
-          <ProtectedRoute>
-            <LevelLearning />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/skills/:id/old"
-        element={
-          <ProtectedRoute>
-            <CourseDetail />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/progress"
-        element={
-          <ProtectedRoute>
-            <SkillProgress />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/certificates"
-        element={
-          <ProtectedRoute>
-            <CertificatesPage />
-          </ProtectedRoute>
-        }
-      />
-      {/* Public certificate verification - no auth required */}
-      <Route
-        path="/certificates/verify/:certificateId"
-        element={<PublicCertificateView />}
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute>
-            <Settings />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/career-counseling"
+          element={
+            <ProtectedRoute>
+              <CareerCounseling />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/career-counseling/:chatId"
+          element={
+            <ProtectedRoute>
+              <CareerCounseling />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/career-roadmap/create"
+          element={
+            <ProtectedRoute>
+              <CareerRoadmapBuilder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/career-roadmap/:enrollmentId"
+          element={
+            <ProtectedRoute>
+              <CareerRoadmapBuilder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/career-roadmap"
+          element={
+            <ProtectedRoute>
+              <CareerRoadmapsList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills"
+          element={
+            <ProtectedRoute>
+              <SkillLearning />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills/:id"
+          element={
+            <ProtectedRoute>
+              <CourseOverview />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills/:id/learn"
+          element={
+            <ProtectedRoute>
+              <LevelLearning />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills/:id/old"
+          element={
+            <ProtectedRoute>
+              <CourseDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/progress"
+          element={
+            <ProtectedRoute>
+              <SkillProgress />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/certificates"
+          element={
+            <ProtectedRoute>
+              <CertificatesPage />
+            </ProtectedRoute>
+          }
+        />
+        {/* Public certificate verification - no auth required */}
+        <Route
+          path="/certificates/verify/:certificateId"
+          element={<PublicCertificateView />}
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <Settings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum"
+          element={
+            <ProtectedRoute>
+              <HomeFeed />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/post/:id"
+          element={
+            <ProtectedRoute>
+              <PostDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/user/:userId"
+          element={
+            <ProtectedRoute>
+              <UserProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/search"
+          element={
+            <ProtectedRoute>
+              <SearchPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/forum/community/:slug"
+          element={
+            <ProtectedRoute>
+              <CommunityPage />
+            </ProtectedRoute>
+          }
+        />
 
-      {/* 
+        {/* 
         Catch-all 404 Route 
         Must be last - catches any undefined routes
       */}
-      <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
   );
