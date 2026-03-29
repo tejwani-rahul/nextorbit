@@ -1,4 +1,4 @@
-﻿const Enrollment = require('../models/Enrollment');
+const SkillEnrollment = require('../models/SkillEnrollment');
 const User = require('../models/User');
 
 /**
@@ -113,7 +113,7 @@ exports.updateUserPreferences = async (req, res) => {
   }
 };
 
-// @desc    Get user's skill learning progress (OLD SYSTEM - Enrollment model)
+// @desc    Get user's skill learning progress
 // @route   GET /api/user/progress/:clerkUserId
 // @access  Private
 exports.getUserSkillProgress = async (req, res) => {
@@ -133,27 +133,30 @@ exports.getUserSkillProgress = async (req, res) => {
     }
     
     // Fetch all enrollments with skill details
-    const enrollments = await Enrollment.find({ userId: user._id })
+    const enrollments = await SkillEnrollment.find({ userId: user._id })
       .populate('skillId')
       .sort({ lastAccessedAt: -1 });
     
     // Format progress data
     const progressData = enrollments.map(enrollment => {
       const skill = enrollment.skillId;
-      const totalTopics = skill.roadmap.reduce((sum, level) => sum + level.topics.length, 0);
+      const roadmapLevels = skill?.roadmap || [];
+      const totalTopics = roadmapLevels.reduce((sum, level) => sum + (level.topics?.length || 0), 0);
       
       // Get level info
-      const beginnerLevel = skill.roadmap.find(l => l.name === 'beginner');
-      const intermediateLevel = skill.roadmap.find(l => l.name === 'intermediate');
-      const advancedLevel = skill.roadmap.find(l => l.name === 'advanced');
+      const beginnerLevel = roadmapLevels.find(l => l.name === 'beginner');
+      const intermediateLevel = roadmapLevels.find(l => l.name === 'intermediate');
+      const advancedLevel = roadmapLevels.find(l => l.name === 'advanced');
       
       const beginnerTopicIds = beginnerLevel ? beginnerLevel.topics.map(t => t.id) : [];
       const intermediateTopicIds = intermediateLevel ? intermediateLevel.topics.map(t => t.id) : [];
       const advancedTopicIds = advancedLevel ? advancedLevel.topics.map(t => t.id) : [];
       
-      const completedBeginnerCount = enrollment.completedTopics.filter(id => beginnerTopicIds.includes(id)).length;
-      const completedIntermediateCount = enrollment.completedTopics.filter(id => intermediateTopicIds.includes(id)).length;
-      const completedAdvancedCount = enrollment.completedTopics.filter(id => advancedTopicIds.includes(id)).length;
+      const completedBeginnerCount = (enrollment.progress?.beginner || []).filter(t => t.completed).length;
+      const completedIntermediateCount = (enrollment.progress?.intermediate || []).filter(t => t.completed).length;
+      const completedAdvancedCount = (enrollment.progress?.advanced || []).filter(t => t.completed).length;
+
+      const completedTopics = completedBeginnerCount + completedIntermediateCount + completedAdvancedCount;
       
       return {
         _id: enrollment._id,
@@ -166,9 +169,9 @@ exports.getUserSkillProgress = async (req, res) => {
           category: skill.category,
         },
         currentLevel: enrollment.currentLevel,
-        progressPercentage: enrollment.progressPercentage,
-        status: enrollment.status,
-        completedTopics: enrollment.completedTopics.length,
+        progressPercentage: enrollment.overallProgress || 0,
+        status: enrollment.overallProgress === 100 ? 'completed' : 'active',
+        completedTopics,
         totalTopics,
         levelProgress: {
           beginner: {
@@ -187,7 +190,7 @@ exports.getUserSkillProgress = async (req, res) => {
             percentage: advancedTopicIds.length > 0 ? Math.round((completedAdvancedCount / advancedTopicIds.length) * 100) : 0
           }
         },
-        enrolledAt: enrollment.enrolledAt,
+        enrolledAt: enrollment.createdAt,
         lastAccessedAt: enrollment.lastAccessedAt,
       };
     });
@@ -397,13 +400,7 @@ exports.deleteUserAccount = async (req, res) => {
       });
     }
 
-    // Delete all user-related data from MongoDB
-    const SkillEnrollment = require('../models/SkillEnrollment');
-    
-    // Delete all enrollments (old system)
-    await Enrollment.deleteMany({ userId: user._id });
-    
-    // Delete all skill enrollments (new level-based system)
+    // Delete all user-related enrollments from MongoDB
     await SkillEnrollment.deleteMany({ userId: user._id });
     
     // Delete the user from MongoDB

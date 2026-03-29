@@ -13,51 +13,29 @@ import apiClient from '../../api/axios';
  * - skillName: Name of the skill for display
  * - progress: Current progress percentage (0-100)
  * - compact: Boolean for compact mode (smaller button)
+ * - level: Optional level ('beginner' | 'intermediate' | 'advanced') for level-specific certificates
  */
 const DownloadCertificate = ({ 
   skillId, 
   skillName = 'Course', 
   progress = 0, 
-  compact = false 
+  compact = false,
+  level
 }) => {
   const [isDownloading, setIsDownloading] = useState(false);
-  const [eligibility, setEligibility] = useState(null);
   const [error, setError] = useState(null);
-  const [checkingEligibility, setCheckingEligibility] = useState(true);
-
-  // Check certificate eligibility on mount
-  useEffect(() => {
-    const checkEligibility = async () => {
-      if (!skillId) {
-        setCheckingEligibility(false);
-        return;
-      }
-
-      try {
-        setCheckingEligibility(true);
-        const { data } = await apiClient.get(`/certificates/check/${skillId}`);
-        setEligibility(data);
-        setError(null);
-      } catch (err) {
-        console.error('[Certificate] Eligibility check failed:', err);
-        setEligibility({ eligible: false, progress: progress });
-      } finally {
-        setCheckingEligibility(false);
-      }
-    };
-
-    checkEligibility();
-  }, [skillId, progress]);
+  // No eligibility check: always show download if parent says level is completed
 
   const handleDownload = async () => {
-    if (isDownloading || !eligibility?.eligible) return;
+    if (isDownloading) return;
 
     try {
       setIsDownloading(true);
       setError(null);
 
       // Request PDF with proper response type
-      const response = await apiClient.get(`/certificates/generate/${skillId}`, {
+      const levelQuery = level ? `?level=${level}` : '';
+      const response = await apiClient.get(`/certificates/generate/${skillId}${levelQuery}`, {
         responseType: 'blob',
       });
 
@@ -84,18 +62,8 @@ const DownloadCertificate = ({
     }
   };
 
-  // Show loading state while checking eligibility
-  if (checkingEligibility) {
-    return (
-      <div className={`flex items-center gap-2 ${compact ? 'text-sm' : ''}`}>
-        <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-        <span className="text-gray-500">Checking eligibility...</span>
-      </div>
-    );
-  }
-
-  const isEligible = eligibility?.eligible || progress >= 100;
-  const currentProgress = eligibility?.progress ?? progress;
+  // Always eligible if parent says so (level completed)
+  const isEligible = progress >= 100;
 
   // Compact version for inline use
   if (compact) {
@@ -105,10 +73,10 @@ const DownloadCertificate = ({
         disabled={!isEligible || isDownloading}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
           isEligible
-            ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600 shadow-sm hover:shadow-md'
+            ? 'bg-linear-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600 shadow-sm hover:shadow-md'
             : 'bg-gray-100 text-gray-400 cursor-not-allowed'
         }`}
-        title={isEligible ? 'Download Certificate' : `${100 - currentProgress}% more to unlock`}
+        title={isEligible ? 'Download Certificate' : 'Complete this level to unlock'}
       >
         {isDownloading ? (
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -124,11 +92,11 @@ const DownloadCertificate = ({
 
   // Full version with card layout
   return (
-    <div className={`rounded-xl border ${isEligible ? 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50' : 'border-gray-200 bg-gray-50'} p-5`}>
+    <div className={`rounded-xl border ${isEligible ? 'border-emerald-200 bg-linear-to-br from-emerald-50 to-teal-50' : 'border-gray-200 bg-gray-50'} p-5`}>
       <div className="flex items-start gap-4">
         {/* Icon */}
-        <div className={`flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center ${
-          isEligible ? 'bg-gradient-to-br from-emerald-500 to-teal-500' : 'bg-gray-200'
+        <div className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center ${
+          isEligible ? 'bg-linear-to-br from-emerald-500 to-teal-500' : 'bg-gray-200'
         }`}>
           {isEligible ? (
             <Award className="w-6 h-6 text-white" />
@@ -146,33 +114,9 @@ const DownloadCertificate = ({
           <p className={`text-sm mt-1 ${isEligible ? 'text-emerald-700' : 'text-gray-500'}`}>
             {isEligible 
               ? `Congratulations! Download your ${skillName} certificate.`
-              : `Complete ${100 - currentProgress}% more to unlock your certificate.`
+              : `Complete this level to unlock your certificate.`
             }
           </p>
-
-          {/* Progress indicator when not eligible */}
-          {!isEligible && (
-            <div className="mt-3">
-              <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
-                <span>Progress</span>
-                <span>{currentProgress}%</span>
-              </div>
-              <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-300"
-                  style={{ width: `${currentProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Already issued badge */}
-          {eligibility?.alreadyIssued && (
-            <div className="flex items-center gap-1.5 mt-2 text-sm text-emerald-600">
-              <CheckCircle className="w-4 h-4" />
-              <span>Previously issued: {eligibility.certificateId}</span>
-            </div>
-          )}
 
           {/* Error message */}
           {error && (
@@ -184,9 +128,9 @@ const DownloadCertificate = ({
         <button
           onClick={handleDownload}
           disabled={!isEligible || isDownloading}
-          className={`flex-shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all ${
+          className={`shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all ${
             isEligible
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600 shadow-md hover:shadow-lg transform hover:-translate-y-0.5'
+              ? 'bg-linear-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600 shadow-md hover:shadow-lg transform hover:-translate-y-0.5'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed'
           }`}
         >

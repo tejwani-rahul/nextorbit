@@ -7,12 +7,11 @@ require('dotenv').config();
  * 
  * This model produces 384-dimensional embeddings optimized for semantic similarity
  * Performance: ~50ms per request, suitable for real-time applications
- * More robust than all-MiniLM-L6-v2 with better semantic understanding
+ * Uses your HF_TOKEN for reliable access
  */
 
-// ✅ Switch to BAAI/bge-large-en-v1.5 (More robust, same 384 dimensions)
-const HF_API_URL = 'https://router.huggingface.co/hf-inference/models/BAAI/bge-large-en-v1.5';
-const HF_API_KEY = process.env.HF_TOKEN;
+const HF_API_URL = 'https://router.huggingface.co/hf-inference/models/BAAI/bge-small-en-v1.5';
+const HF_TOKEN = process.env.HF_TOKEN;
 
 /**
  * Generate semantic embedding for text input
@@ -32,8 +31,8 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
     throw new Error('Invalid input: text must be a non-empty string');
   }
 
-  if (!HF_API_KEY) {
-    throw new Error('Missing HUGGING_FACE_API_KEY in environment variables');
+  if (!HF_TOKEN) {
+    throw new Error('Missing HF_TOKEN in environment variables');
   }
 
   let lastError;
@@ -43,33 +42,28 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
       const normalizedText = text.toLowerCase().trim();
       
       if (attempt === 1) {
-        console.log(`🧠 [Embedding] Generating vector for: "${normalizedText}"`);
+        console.log(`🧠 [HF Embedding] Generating vector for: "${normalizedText}"`);
       } else {
-        console.log(`🔄 [Embedding] Retry ${attempt}/${maxRetries} for: "${normalizedText}"`);
+        console.log(`🔄 [HF Embedding] Retry ${attempt}/${maxRetries} for: "${normalizedText}"`);
       }
-
-      // 🔍 Debug Log: Check if the array wrapper is actually happening
-      const payload = { inputs: [normalizedText] };
-      console.log(`🚀 [Debug] Sending Payload to HF:`, JSON.stringify(payload));
 
       const response = await axios.post(
         HF_API_URL,
-        payload, // Using the variable we just logged
+        { inputs: normalizedText },
         {
           headers: {
-            'Authorization': `Bearer ${HF_API_KEY}`,
+            'Authorization': `Bearer ${HF_TOKEN}`,
             'Content-Type': 'application/json'
           },
-          timeout: 10000
+          timeout: 15000
         }
       );
 
-      // ⚠️ FIX 2: Handle the nested response.
-      // When inputs is [text], output is [[vector]]. We need the first one.
       let embedding = response.data;
       
+      // Handle different response formats
       if (Array.isArray(embedding) && Array.isArray(embedding[0])) {
-          embedding = embedding[0]; 
+        embedding = embedding[0]; 
       }
 
       // Validate embedding structure
@@ -77,12 +71,12 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
         throw new Error('Invalid embedding response: expected non-empty array');
       }
 
-      // BAAI/bge-small-en-v1.5 produces 384-dimensional vectors
-      if (embedding.length !== 1024) {
-        console.warn(`⚠️ [Embedding] Unexpected dimension: ${embedding.length} (expected 384)`);
+      // all-MiniLM-L6-v2 produces 384-dimensional vectors
+      if (embedding.length !== 384) {
+        console.warn(`⚠️ [HF Embedding] Unexpected dimension: ${embedding.length} (expected 384)`);
       }
 
-      console.log(`✅ [Embedding] Generated ${embedding.length}-dimensional vector`);
+      console.log(`✅ [HF Embedding] Generated ${embedding.length}-dimensional vector`);
       return embedding;
 
     } catch (error) {
@@ -92,9 +86,9 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
       if (error.response) {
         const status = error.response.status;
         const message = error.response.data?.error || JSON.stringify(error.response.data);
-        console.error(`❌ [Embedding] Attempt ${attempt}/${maxRetries} failed (${status}): ${message}`);
+        console.error(`❌ [HF Embedding] Attempt ${attempt}/${maxRetries} failed (${status}): ${message}`);
       } else {
-        console.error(`❌ [Embedding] Attempt ${attempt}/${maxRetries} failed: ${error.message}`);
+        console.error(`❌ [HF Embedding] Attempt ${attempt}/${maxRetries} failed: ${error.message}`);
       }
 
       // If this was the last attempt, throw the error
@@ -102,7 +96,7 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
         if (error.response) {
           const status = error.response.status;
           const message = error.response.data?.error || JSON.stringify(error.response.data);
-          throw new Error(`Hugging Face API error after ${maxRetries} retries (${status}): ${message}`);
+          throw new Error(`HF API error after ${maxRetries} retries (${status}): ${message}`);
         } else {
           throw new Error(`Embedding generation failed after ${maxRetries} retries: ${error.message}`);
         }
@@ -110,7 +104,7 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
 
       // Wait before retrying (exponential backoff)
       const waitTime = retryDelay * attempt;
-      console.log(`⏳ [Embedding] Waiting ${waitTime}ms before retry...`);
+      console.log(`⏳ [HF Embedding] Waiting ${waitTime}ms before retry...`);
       await new Promise(resolve => setTimeout(resolve, waitTime));
     }
   }
@@ -119,7 +113,8 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
   throw lastError || new Error('Embedding generation failed');
 }
 /**
- * Generate embeddings in batch (more efficient for multiple texts)
+ * Generate embeddings in batch (processes texts sequentially)
+ * Note: HF API processes one at a time, but this function handles multiple texts
  * 
  * @param {string[]} texts - Array of texts to embed
  * @param {number} maxRetries - Maximum retry attempts (default: 3)
@@ -131,57 +126,27 @@ async function generateEmbeddingBatch(texts, maxRetries = 3, retryDelay = 1000) 
     throw new Error('Invalid input: texts must be a non-empty array');
   }
 
-  let lastError;
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  console.log(`🧠 [HF Embedding Batch] Generating vectors for ${texts.length} texts`);
+  
+  const embeddings = [];
+  
+  for (let i = 0; i < texts.length; i++) {
     try {
-      const normalizedTexts = texts.map(t => t.toLowerCase().trim());
-
-      if (attempt === 1) {
-        console.log(`🧠 [Embedding Batch] Generating vectors for ${texts.length} texts`);
-      } else {
-        console.log(`🔄 [Embedding Batch] Retry ${attempt}/${maxRetries} for ${texts.length} texts`);
-      }
-
-      const response = await axios.post(
-        HF_API_URL,
-        { inputs: normalizedTexts },
-        {
-          headers: {
-            'Authorization': `Bearer ${HF_API_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          timeout: 30000 // 30 second timeout for batch
-        }
-      );
-
-      const embeddings = response.data;
-
-      if (!Array.isArray(embeddings) || embeddings.length !== texts.length) {
-        throw new Error('Invalid batch response: dimension mismatch');
-      }
-
-      console.log(`✅ [Embedding Batch] Generated ${embeddings.length} vectors`);
-      return embeddings;
-
-    } catch (error) {
-      lastError = error;
+      const embedding = await generateEmbedding(texts[i], maxRetries, retryDelay);
+      embeddings.push(embedding);
       
-      console.error(`❌ [Embedding Batch] Attempt ${attempt}/${maxRetries} failed: ${error.message}`);
-
-      // If this was the last attempt, throw the error
-      if (attempt === maxRetries) {
-        throw new Error(`Batch embedding failed after ${maxRetries} retries: ${error.message}`);
+      // Small delay between requests to respect rate limits
+      if (i < texts.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, 200));
       }
-
-      // Wait before retrying (exponential backoff)
-      const waitTime = retryDelay * attempt;
-      console.log(`⏳ [Embedding Batch] Waiting ${waitTime}ms before retry...`);
-      await new Promise(resolve => setTimeout(resolve, waitTime));
+    } catch (error) {
+      console.error(`❌ [HF Embedding Batch] Failed on text ${i + 1}: ${error.message}`);
+      throw error;
     }
   }
 
-  throw lastError || new Error('Batch embedding failed');
+  console.log(`✅ [HF Embedding Batch] Generated ${embeddings.length} vectors`);
+  return embeddings;
 }
 
 /**
