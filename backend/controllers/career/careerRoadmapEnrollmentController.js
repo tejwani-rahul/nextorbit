@@ -77,9 +77,9 @@ exports.enrollUser = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Enrollment] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to enroll user',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -91,13 +91,13 @@ exports.enrollUser = async (req, res) => {
 exports.getUserRoadmap = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
-    
+
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
     // Find most recent active enrollment
-    const enrollment = await CareerRoadmapEnrollment.findOne({ 
+    const enrollment = await CareerRoadmapEnrollment.findOne({
       userId,
       status: 'active'
     })
@@ -109,8 +109,8 @@ exports.getUserRoadmap = async (req, res) => {
     }
 
     // Fetch the blueprint
-    const blueprint = await CareerRoadmap.findOne({ 
-      requestHash: enrollment.roadmapHash 
+    const blueprint = await CareerRoadmap.findOne({
+      requestHash: enrollment.roadmapHash
     });
 
     if (!blueprint) {
@@ -135,9 +135,9 @@ exports.getUserRoadmap = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Roadmap] Get error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to fetch roadmap',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -157,13 +157,13 @@ exports.getAllUserRoadmaps = async (req, res) => {
     // Get all enrollments
     const enrollments = await CareerRoadmapEnrollment.find({ userId })
       .sort({ lastAccessedAt: -1 })
-      .select('roadmapHash careerName status progress completedTopicIds startedAt lastAccessedAt completedAt');
+      .select('roadmapHash careerName status progress completedUnits completedTopicIds startedAt lastAccessedAt completedAt');
 
     // Fetch blueprints for each enrollment
     const roadmaps = await Promise.all(
       enrollments.map(async (enrollment) => {
-        const blueprint = await CareerRoadmap.findOne({ 
-          requestHash: enrollment.roadmapHash 
+        const blueprint = await CareerRoadmap.findOne({
+          requestHash: enrollment.roadmapHash
         }).select('selectedTools roadmapData usageCount');
 
         if (!blueprint) {
@@ -178,6 +178,7 @@ exports.getAllUserRoadmaps = async (req, res) => {
           roadmapData: blueprint.roadmapData,
           status: enrollment.status,
           progress: enrollment.progress,
+          completedUnits: enrollment.completedUnits || [],
           completedTopics: enrollment.completedTopicIds,
           startedAt: enrollment.startedAt,
           lastAccessedAt: enrollment.lastAccessedAt,
@@ -197,9 +198,9 @@ exports.getAllUserRoadmaps = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Roadmap] Get all error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to fetch roadmaps',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -235,9 +236,9 @@ exports.deleteEnrollment = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Roadmap] Delete error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to delete enrollment',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -250,7 +251,7 @@ exports.updateProgress = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
     const { id } = req.params;
-    const { completedTopicIds, progress, unitId, isCompleted } = req.body;
+    const { completedTopicIds, progress, unitId, isCompleted, resetAll } = req.body;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -260,6 +261,31 @@ exports.updateProgress = async (req, res) => {
 
     if (!enrollment) {
       return res.status(404).json({ error: 'Enrollment not found' });
+    }
+
+    // Handle full progress reset
+    if (resetAll) {
+      enrollment.completedUnits = [];
+      enrollment.completedTopicIds = [];
+      enrollment.progress = 0;
+      enrollment.status = 'active';
+      enrollment.completedAt = null;
+      enrollment.lastAccessedAt = Date.now();
+      await enrollment.save();
+
+      console.log(`🔄 [Progress] Full reset for enrollment ${id}`);
+
+      return res.json({
+        success: true,
+        data: {
+          enrollmentId: enrollment._id,
+          status: enrollment.status,
+          progress: enrollment.progress,
+          completedTopics: [],
+          completedUnits: [],
+          completedAt: null
+        }
+      });
     }
 
     // Handle unit-level progress updates
@@ -290,7 +316,7 @@ exports.updateProgress = async (req, res) => {
             totalUnits += topic.units?.length || 0;
           });
         });
-        
+
         if (totalUnits > 0) {
           enrollment.progress = Math.round((enrollment.completedUnits.length / totalUnits) * 100);
         }
@@ -301,7 +327,7 @@ exports.updateProgress = async (req, res) => {
     if (completedTopicIds !== undefined) {
       enrollment.completedTopicIds = completedTopicIds;
     }
-    
+
     // Handle explicit progress override
     if (progress !== undefined && unitId === undefined) {
       enrollment.progress = Math.min(100, Math.max(0, progress));
@@ -334,9 +360,9 @@ exports.updateProgress = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Progress Update] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to update progress',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -383,9 +409,9 @@ exports.getEnrollmentById = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Get Enrollment] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to fetch enrollment',
-      details: error.message 
+      details: error.message
     });
   }
 };

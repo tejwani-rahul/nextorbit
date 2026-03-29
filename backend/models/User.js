@@ -14,6 +14,15 @@ const userSchema = new mongoose.Schema(
       unique: true,
       index: true,
     },
+    username: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      lowercase: true,
+      index: true,
+      maxLength: 30,
+    },
     fullName: {
       type: String,
       required: [true, 'Full name is required'],
@@ -29,6 +38,11 @@ const userSchema = new mongoose.Schema(
     profilePhoto: {
       type: String,
       default: '',
+    },
+    bio: {
+      type: String,
+      default: '',
+      maxLength: 160,
     },
     signInMethod: {
       type: String,
@@ -56,6 +70,9 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Text index for global search
+userSchema.index({ username: 'text', fullName: 'text' });
 
 userSchema.method('toJSON', function toJSON() {
   const obj = this.toObject();
