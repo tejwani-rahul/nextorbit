@@ -69,6 +69,7 @@ export default function CommunityPage() {
   };
 
   const isCreator = currentUser && community?.creatorId?.clerkUserId === currentUser.clerkUserId;
+  const communityBannerUrl = community?.banner?.url || '';
 
 return (
     <>
@@ -89,8 +90,15 @@ return (
               {/* Ultra-Wide Forum Banner */}
               <div className="w-full bg-white border-b border-slate-200 shadow-sm relative z-10">
                 {/* Cover Image Area */}
-                <div className="w-full h-44 sm:h-56 bg-slate-900 relative block">
-                  <div className="absolute inset-0 bg-gradient-to-r from-blue-700 via-indigo-800 to-purple-800 opacity-90 mix-blend-multiply" />
+                <div className="w-full h-44 sm:h-56 bg-slate-900 relative block"> 
+                  {communityBannerUrl ? (
+                    <img
+                      src={communityBannerUrl}
+                      alt={`${community.name} banner`}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  ) : null}
+                  <div className="absolute inset-0 bg-black/25 mix-blend-multiply" />
                   {/* Subtle pattern overlay */}
                   <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]" />
                 </div>

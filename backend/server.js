@@ -7,6 +7,9 @@ const rateLimit = require('express-rate-limit');
 const dotenv = require('dotenv');
 const { clerkMiddleware } = require('@clerk/express');
 
+// Load environment variables from .env file
+dotenv.config();
+
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
@@ -22,9 +25,6 @@ const communityRoutes = require('./routes/communities');
 const searchRoutes = require('./routes/search');
 const notificationRoutes = require('./routes/notifications');
 const errorHandler = require('./middleware/errorHandler');
-
-// Load environment variables FIRST
-dotenv.config();
 
 const app = express();
 const server = http.createServer(app);
@@ -56,8 +56,6 @@ app.use(
 );
 
 app.use(helmet());
-// Increase JSON body size limit to support LLM-generated roadmaps
-// while still keeping a sane upper bound.
 app.use(express.json({ limit: '2mb' }));
 
 if (process.env.NODE_ENV !== 'test') {
