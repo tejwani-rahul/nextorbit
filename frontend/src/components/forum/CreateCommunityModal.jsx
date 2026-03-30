@@ -1,8 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 import { X, Loader2, Camera, CheckCircle2, XCircle } from 'lucide-react';
+import slugify from 'slugify';
 import { createCommunity } from '../../store/slices/communitySlice';
 import api from '../../api/axios';
+
+const toCommunitySlug = (value) => slugify(value || '', { lower: true, strict: true, trim: true });
 
 export default function CreateCommunityModal({ isOpen, onClose, community, onUpdated }) {
   const dispatch = useDispatch();
@@ -30,14 +33,14 @@ export default function CreateCommunityModal({ isOpen, onClose, community, onUpd
   if (!isOpen) return null;
 
   const handleNameChange = (e) => {
-    const val = e.target.value.replace(/\s+/g, '-');
-    setNewName(val);
+    const slug = toCommunitySlug(e.target.value);
+    setNewName(slug);
     setError('');
     setNameAvailable(null);
 
     if (checkTimeout.current) clearTimeout(checkTimeout.current);
 
-    if (!val.trim() || val.length < 3) {
+    if (!slug || slug.length < 3) {
       setIsCheckingName(false);
       return;
     }
@@ -45,7 +48,6 @@ export default function CreateCommunityModal({ isOpen, onClose, community, onUpd
     setIsCheckingName(true);
     checkTimeout.current = setTimeout(async () => {
       try {
-        const slug = val.toLowerCase();
         if (isEditing && slug === community?.slug) {
           setNameAvailable(true);
           return;
@@ -80,7 +82,9 @@ export default function CreateCommunityModal({ isOpen, onClose, community, onUpd
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!newName.trim() || newName.length < 3) {
+    const normalizedName = toCommunitySlug(newName);
+
+    if (!normalizedName || normalizedName.length < 3) {
       setError('Community name must be at least 3 characters.');
       return;
     }
@@ -108,14 +112,14 @@ export default function CreateCommunityModal({ isOpen, onClose, community, onUpd
       if (isEditing) {
         const communityId = community.id || community._id;
         const res = await api.put(`/communities/${communityId}`, {
-          name: newName.trim(),
+          name: normalizedName,
           description: newDesc.trim(),
           avatar: finalAvatar
         });
         if (onUpdated) onUpdated(res.data?.data?.slug);
       } else {
         await dispatch(createCommunity({
-          name: newName.trim(),
+          name: normalizedName,
           description: newDesc.trim(),
           avatar: finalAvatar || avatarPreview // Provide the finalAvatar or preview payload
         })).unwrap();
