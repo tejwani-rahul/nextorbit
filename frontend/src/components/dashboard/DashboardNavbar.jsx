@@ -28,7 +28,7 @@ const navItems = [
   { label: 'Settings', icon: Settings, to: '/settings' },
 ];
 
-const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) => {
+const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileActions = null }) => {
   const { user } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -50,17 +50,30 @@ const DashboardNavbar = ({ mobileTitle = 'NextOrbit', mobileActions = null }) =>
             {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          {/* Mobile Title */}
-          <h1 className="text-lg font-semibold text-gray-900">{mobileTitle}</h1>
+          {/* Mobile Center Content */}
+          <div className="flex-1 flex justify-center px-4 relative">
+            {mobileCenterContent ? (
+              mobileCenterContent
+            ) : mobileTitle ? (
+              <h1 className="text-lg font-semibold text-gray-900 leading-none truncate">{mobileTitle}</h1>
+            ) : (
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 bg-gray-900 rounded flex items-center justify-center">
+                  <div className="w-3 h-3 border-2 border-white rounded-full border-t-transparent border-r-transparent transform rotate-45"></div>
+                </div>
+                <h1 className="text-lg font-semibold text-gray-900 leading-none">NextOrbit</h1>
+              </div>
+            )}
+          </div>
 
           {/* Mobile Actions or Empty Space */}
-          {mobileActions ? (
-            <div className="flex items-center gap-2">
-              {mobileActions}
-            </div>
-          ) : (
-            <div className="w-10"></div>
-          )}
+          <div className="flex-shrink-0 min-w-[40px] flex justify-end">
+            {mobileActions ? (
+              <div className="flex items-center gap-2">
+                {mobileActions}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 

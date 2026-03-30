@@ -27,6 +27,7 @@ export default function NotificationDropdown() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const lastUnreadFetchRef = useRef(0);
   const dropdownRef = useRef(null);
 
   // Fetch notifications when dropdown opens
@@ -34,11 +35,28 @@ export default function NotificationDropdown() {
     if (isOpen) fetchNotifications();
   }, [isOpen]);
 
-  // Poll for unread count every 30s
+  // Initial unread fetch
   useEffect(() => {
     fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 30000);
-    return () => clearInterval(interval);
+  }, []);
+
+  // Refresh unread count when app becomes active again.
+  useEffect(() => {
+    const refreshUnreadOnActive = () => {
+      // Basic throttle to avoid duplicate calls when both events fire together.
+      const now = Date.now();
+      if (now - lastUnreadFetchRef.current < 5000) return;
+      if (document.visibilityState !== 'visible') return;
+      fetchUnreadCount();
+    };
+
+    window.addEventListener('focus', refreshUnreadOnActive);
+    document.addEventListener('visibilitychange', refreshUnreadOnActive);
+
+    return () => {
+      window.removeEventListener('focus', refreshUnreadOnActive);
+      document.removeEventListener('visibilitychange', refreshUnreadOnActive);
+    };
   }, []);
 
   // Close on outside click
@@ -53,6 +71,7 @@ export default function NotificationDropdown() {
   }, []);
 
   const fetchUnreadCount = async () => {
+    lastUnreadFetchRef.current = Date.now();
     try {
       const res = await api.get('/notifications?limit=1');
       setUnreadCount(res.data.unreadCount || 0);

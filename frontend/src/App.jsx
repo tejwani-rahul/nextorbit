@@ -215,6 +215,14 @@ export default function App() {
           }
         />
         <Route
+          path="/settings/:section"
+          element={
+            <ProtectedRoute>
+              <Settings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/forum"
           element={
             <ProtectedRoute>

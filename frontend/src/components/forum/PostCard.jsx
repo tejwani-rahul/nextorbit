@@ -7,7 +7,19 @@ import RepostModal from './RepostModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import ImageLightbox from '../ui/ImageLightbox';
 
-export default function PostCard({ post, isRepostVariant = false, communityCreatorId = null }) {
+const getComparableId = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') return value._id || value.id || value.toString();
+  return String(value);
+};
+
+const hasUserVote = (votes = [], userId) => {
+  if (!userId) return false;
+  return votes.some((entry) => getComparableId(entry) === userId);
+};
+
+export default function PostCard({ post, isRepostVariant = false, communityCreatorId = null, onVoteUpdate }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const currentUser = useSelector((state) => state.auth.user);
@@ -15,7 +27,18 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
   const [showDropdown, setShowDropdown] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState({ isOpen: false, images: [], index: 0 });
+  const [voteState, setVoteState] = useState({
+    upvotes: post?.upvotes || post?.likes || [],
+    downvotes: post?.downvotes || [],
+  });
   const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    setVoteState({
+      upvotes: post?.upvotes || post?.likes || [],
+      downvotes: post?.downvotes || [],
+    });
+  }, [post?._id, post?.id, post?.upvotes, post?.likes, post?.downvotes]);
 
   const openLightbox = (e, imgs, idx) => {
     e.stopPropagation();
@@ -36,14 +59,15 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
 
   if (!post) return null;
 
-  // Map likes to upvotes for backward compatibility in the frontend state if needed
-  const upvotesData = post.upvotes || post.likes || [];
+  const currentUserId = getComparableId(currentUser?._id || currentUser?.id);
+  const upvotesData = voteState.upvotes || [];
+  const downvotesData = voteState.downvotes || [];
   
-  const isUpvoted = upvotesData.includes(currentUser?.id) || upvotesData.some(user => user._id === currentUser?.id || user === currentUser?.id);
-  const isDownvoted = post.downvotes?.includes(currentUser?.id) || post.downvotes?.some(user => user._id === currentUser?.id || user === currentUser?.id);
+  const isUpvoted = hasUserVote(upvotesData, currentUserId);
+  const isDownvoted = hasUserVote(downvotesData, currentUserId);
   
   // Ensure vote count is never below 0 visually
-  const voteScore = Math.max(0, (upvotesData.length || 0) - (post.downvotes?.length || 0));
+  const voteScore = Math.max(0, (upvotesData.length || 0) - (downvotesData.length || 0));
 
   const hasNativeContent = !!post.content || !!(post.image && post.image.url) || !!(post.images && post.images.length > 0);
   const isRepost = !!post.repostOriginal || !!post.repostCaption || !hasNativeContent;
@@ -69,27 +93,73 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
 
   const canDelete = isAuthor || isCommunityAdmin;
 
-  const handleUpvote = (e) => {
+  const handleUpvote = async (e) => {
     e.stopPropagation();
-    if (!currentUser) {
+    if (!currentUser || !currentUserId) {
       navigate('/sign-in');
       return;
     }
-    dispatch(likePost({ id: post._id || post.id, action: 'upvote' }));
+
+    const prevVoteState = { upvotes: [...upvotesData], downvotes: [...downvotesData] };
+    const nextUpvotes = upvotesData.filter((entry) => getComparableId(entry) !== currentUserId);
+    const nextDownvotes = downvotesData.filter((entry) => getComparableId(entry) !== currentUserId);
+
+    if (!isUpvoted) {
+      nextUpvotes.push(currentUserId);
+    }
+
+    setVoteState({ upvotes: nextUpvotes, downvotes: nextDownvotes });
+
+    try {
+      const result = await dispatch(likePost({ id: post._id || post.id, action: 'upvote' })).unwrap();
+      const updatedVotes = {
+        upvotes: result?.data?.upvotes || [],
+        downvotes: result?.data?.downvotes || [],
+      };
+      setVoteState(updatedVotes);
+      if (onVoteUpdate) {
+        onVoteUpdate(post._id || post.id, updatedVotes);
+      }
+    } catch (error) {
+      setVoteState(prevVoteState);
+    }
   };
 
-  const handleDownvote = (e) => {
+  const handleDownvote = async (e) => {
     e.stopPropagation();
-    if (!currentUser) {
+    if (!currentUser || !currentUserId) {
       navigate('/sign-in');
       return;
     }
     // Optimistic check to prevent sending request if it would definitely push below 0 and it isn't an undo
-    const currentScore = (upvotesData.length || 0) - (post.downvotes?.length || 0);
+    const currentScore = (upvotesData.length || 0) - (downvotesData.length || 0);
     if (!isDownvoted && currentScore <= 0) {
       return; // Do not allow action if it would drop score to negative
     }
-    dispatch(likePost({ id: post._id || post.id, action: 'downvote' }));
+
+    const prevVoteState = { upvotes: [...upvotesData], downvotes: [...downvotesData] };
+    const nextUpvotes = upvotesData.filter((entry) => getComparableId(entry) !== currentUserId);
+    const nextDownvotes = downvotesData.filter((entry) => getComparableId(entry) !== currentUserId);
+
+    if (!isDownvoted) {
+      nextDownvotes.push(currentUserId);
+    }
+
+    setVoteState({ upvotes: nextUpvotes, downvotes: nextDownvotes });
+
+    try {
+      const result = await dispatch(likePost({ id: post._id || post.id, action: 'downvote' })).unwrap();
+      const updatedVotes = {
+        upvotes: result?.data?.upvotes || [],
+        downvotes: result?.data?.downvotes || [],
+      };
+      setVoteState(updatedVotes);
+      if (onVoteUpdate) {
+        onVoteUpdate(post._id || post.id, updatedVotes);
+      }
+    } catch (error) {
+      setVoteState(prevVoteState);
+    }
   };
 
   const handleRepostClick = (e) => {
@@ -173,12 +243,11 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
     return (
       <>
         <div
-          className="bg-white rounded-md border border-slate-200 mb-3 hover:border-slate-400 transition-colors cursor-pointer group/card flex"
+          className="bg-white rounded-md border border-slate-200 hover:border-slate-400 transition-[border-color,box-shadow,transform] duration-200 cursor-pointer group/card flex w-full h-full hover:shadow-md"
           onClick={handleCardClick}
         >
-          {/* Reddit-style side voting bar (visible on sm+ screens, handled inline for generic though we put it in footer for true modern reddit) 
-              Actually, for a pure Reddit clone look, we'll use a thin left bar on desktop. */}
-          <div className="hidden sm:flex flex-col items-center w-12 py-2 bg-slate-50 border-r border-slate-100 rounded-l-md shrink-0">
+          {/* Reddit-style side voting bar */}
+          <div className="hidden sm:flex flex-col items-center w-12 py-3 bg-slate-50 border-r border-slate-100 rounded-l-md shrink-0">
              <button
                 onClick={handleUpvote}
                 className={`p-1 rounded hover:bg-slate-200 transition-colors z-10 ${isUpvoted ? 'text-orange-600' : 'text-slate-400 hover:text-orange-500'}`}
@@ -196,7 +265,7 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
               </button>
           </div>
 
-          <div className="flex-1 p-2 sm:p-3 overflow-hidden">
+          <div className="flex-1 p-2 sm:p-3 overflow-hidden flex flex-col">
             <div className="flex justify-between items-start mb-2">
               <div className="flex items-center gap-1.5 text-xs text-slate-500 z-10 flex-wrap">
                 {/* Community context */}
