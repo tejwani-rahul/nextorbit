@@ -1,6 +1,16 @@
 const SkillEnrollment = require('../models/SkillEnrollment');
 const User = require('../models/User');
 
+const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const normalizeUsername = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+const ensureUsernameAvailable = async (username, excludeUserId) => {
+  const existing = await User.findOne({ username, _id: { $ne: excludeUserId } });
+  return !existing;
+};
+
 /**
  * User Controller for Clerk-Authenticated Users
  * 
@@ -23,10 +33,10 @@ exports.updateUsername = async (req, res) => {
       });
     }
 
-    const sanitized = username.trim().toLowerCase();
+    const sanitized = normalizeUsername(username);
 
     // Validate format
-    if (!/^[a-z0-9_]{3,30}$/.test(sanitized)) {
+    if (!USERNAME_PATTERN.test(sanitized)) {
       return res.status(400).json({
         success: false,
         message: 'Username must be 3-30 characters and contain only lowercase letters, numbers, and underscores.',
@@ -42,8 +52,8 @@ exports.updateUsername = async (req, res) => {
     }
 
     // Check if username is already taken by another user
-    const existing = await User.findOne({ username: sanitized, _id: { $ne: user._id } });
-    if (existing) {
+    const usernameAvailable = await ensureUsernameAvailable(sanitized, user._id);
+    if (!usernameAvailable) {
       return res.status(409).json({
         success: false,
         message: 'This username is already taken. Please choose a different one.',
@@ -70,6 +80,136 @@ exports.updateUsername = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to update username.',
+    });
+  }
+};
+
+// @desc    Update user profile details from centralized settings page
+// @route   PUT /api/user/profile
+// @access  Private
+exports.updateUserProfileDetails = async (req, res) => {
+  try {
+    const { id: clerkUserId } = req.clerkUser;
+    const { fullName, username, bio, profilePhoto, email } = req.body;
+
+    const hasFullName = fullName !== undefined;
+    const hasUsername = username !== undefined;
+    const hasBio = bio !== undefined;
+    const hasProfilePhoto = profilePhoto !== undefined;
+    const hasEmail = email !== undefined;
+
+    if (!hasFullName && !hasUsername && !hasBio && !hasProfilePhoto && !hasEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one field is required: fullName, username, bio, profilePhoto, or email.',
+      });
+    }
+
+    const user = await User.findOne({ clerkUserId });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    if (hasFullName) {
+      if (typeof fullName !== 'string' || !fullName.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Full name cannot be empty.',
+        });
+      }
+      user.fullName = fullName.trim();
+    }
+
+    if (hasUsername) {
+      const normalizedUsername = normalizeUsername(username);
+      if (!USERNAME_PATTERN.test(normalizedUsername)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Username must be 3-30 characters and contain only lowercase letters, numbers, and underscores.',
+        });
+      }
+
+      const usernameAvailable = await ensureUsernameAvailable(normalizedUsername, user._id);
+      if (!usernameAvailable) {
+        return res.status(409).json({
+          success: false,
+          message: 'This username is already taken. Please choose a different one.',
+        });
+      }
+
+      user.username = normalizedUsername;
+    }
+
+    if (hasBio) {
+      if (typeof bio !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Bio must be a string.',
+        });
+      }
+
+      const trimmedBio = bio.trim();
+      if (trimmedBio.length > 160) {
+        return res.status(400).json({
+          success: false,
+          message: 'Bio must be 160 characters or less.',
+        });
+      }
+
+      user.bio = trimmedBio;
+    }
+
+    if (hasProfilePhoto) {
+      if (typeof profilePhoto !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Profile photo must be a string URL.',
+        });
+      }
+      user.profilePhoto = profilePhoto;
+    }
+
+    if (hasEmail) {
+      if (typeof email !== 'string' || !email.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email cannot be empty.',
+        });
+      }
+
+      const trimmedEmail = email.trim();
+      if (!EMAIL_PATTERN.test(trimmedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid email is required.',
+        });
+      }
+
+      user.email = trimmedEmail;
+    }
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      data: { user: user.toJSON() },
+      message: 'Profile updated successfully.',
+    });
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.username) {
+      return res.status(409).json({
+        success: false,
+        message: 'This username is already taken. Please choose a different one.',
+      });
+    }
+
+    console.error('[UPDATE PROFILE DETAILS] Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update profile.',
     });
   }
 };
@@ -453,6 +593,7 @@ exports.getUserProfile = async (req, res) => {
     const Post = require('../models/Post');
     const Comment = require('../models/Comment');
     const Community = require('../models/Community');
+    const CommunityFollower = require('../models/CommunityFollower');
 
     /**
      * OPTIMIZED: Parallel aggregations to get all metrics efficiently
@@ -465,9 +606,16 @@ exports.getUserProfile = async (req, res) => {
         {
           $facet: {
             count: [{ $count: 'total' }],
-            upvotes: [
-              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
-              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            votes: [
+              { $project: { 
+                  score: { 
+                    $subtract: [
+                      { $size: { $ifNull: ['$upvotes', []] } },
+                      { $size: { $ifNull: ['$downvotes', []] } }
+                    ]
+                  } 
+              } },
+              { $group: { _id: null, total: { $sum: '$score' } } }
             ]
           }
         }
@@ -478,48 +626,66 @@ exports.getUserProfile = async (req, res) => {
         {
           $facet: {
             count: [{ $count: 'total' }],
-            upvotes: [
-              { $project: { upvoteCount: { $size: { $ifNull: ['$upvotes', []] } } } },
-              { $group: { _id: null, total: { $sum: '$upvoteCount' } } }
+            votes: [
+              { $project: { 
+                  score: { 
+                    $subtract: [
+                      { $size: { $ifNull: ['$upvotes', []] } },
+                      { $size: { $ifNull: ['$downvotes', []] } }
+                    ]
+                  } 
+              } },
+              { $group: { _id: null, total: { $sum: '$score' } } }
             ]
           }
         }
       ]),
-      // Get top 3 communities by activity
-      Post.aggregate([
-        { $match: { author: user._id, communityId: { $ne: null } } },
-        { $group: { _id: '$communityId', postCount: { $sum: 1 } } },
-        { $sort: { postCount: -1 } },
-        { $limit: 3 },
+      // Get followed communities (not just by post activity)
+      CommunityFollower.aggregate([
+        { $match: { userId: user._id } },
+        { $limit: 100 },
         {
           $lookup: {
             from: 'communities',
-            localField: '_id',
+            localField: 'communityId',
             foreignField: '_id',
             as: 'communityData'
           }
         },
         { $unwind: '$communityData' },
         {
+          $lookup: {
+            from: 'posts',
+            let: { commId: '$communityId', authorId: user._id },
+            pipeline: [
+              { $match: { $expr: { $and: [{ $eq: ['$communityId', '$$commId'] }, { $eq: ['$author', '$$authorId'] }] } } },
+              { $count: 'postCount' }
+            ],
+            as: 'postStats'
+          }
+        },
+        {
           $project: {
-            _id: '$_id',
+            _id: '$communityId',
             name: '$communityData.name',
             avatar: '$communityData.avatar',
             slug: '$communityData.slug',
-            postCount: 1
+            postCount: { $ifNull: [{ $arrayElemAt: ['$postStats.postCount', 0] }, 0] }
           }
-        }
+        },
+        { $sort: { postCount: -1 } }
       ])
     ]);
 
     // Extract metrics from results
     const totalPosts = postMetrics[0].count[0]?.total || 0;
-    const postsUpvotes = postMetrics[0].upvotes[0]?.total || 0;
+    const postsScore = postMetrics[0].votes[0]?.total || 0;
 
     const totalComments = commentMetrics[0].count[0]?.total || 0;
-    const commentsUpvotes = commentMetrics[0].upvotes[0]?.total || 0;
+    const commentsScore = commentMetrics[0].votes[0]?.total || 0;
 
-    const totalUpvotesReceived = postsUpvotes + commentsUpvotes;
+    // Minimum vote score of 0
+    const totalVotesReceived = Math.max(0, postsScore + commentsScore);
     const topCommunities = communityMetrics || [];
 
     // Return user profile with contribution metrics
@@ -530,7 +696,7 @@ exports.getUserProfile = async (req, res) => {
         contributionMetrics: {
           totalPosts,
           totalComments,
-          totalUpvotesReceived
+          totalVotesReceived
         },
         topCommunities: topCommunities.map(c => ({
           _id: c._id,

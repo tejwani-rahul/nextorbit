@@ -1,29 +1,43 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { User, Shield, Loader2 } from 'lucide-react';
 import { setActiveSection } from '../../store/slices/settingsSlice';
-import { fetchUserProfile } from '../../store/slices/userProfileSlice';
 import ProfileSection from './ProfileSection';
 import SecuritySection from './SecuritySection';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
 const Settings = () => {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const { section } = useParams();
   const { activeSection } = useSelector((state) => state.settings);
   const { isLoaded } = useUser();
-
-  useEffect(() => {
-    // Fetch user profile when settings page loads
-    if (isLoaded) {
-      dispatch(fetchUserProfile());
-    }
-  }, [dispatch, isLoaded]);
 
   const sections = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'security', label: 'Security', icon: Shield },
   ];
+
+  useEffect(() => {
+    const validSections = sections.map((item) => item.id);
+
+    if (!section) {
+      dispatch(setActiveSection('profile'));
+      navigate('/settings/profile', { replace: true });
+      return;
+    }
+
+    if (!validSections.includes(section)) {
+      navigate('/settings/profile', { replace: true });
+      return;
+    }
+
+    if (activeSection !== section) {
+      dispatch(setActiveSection(section));
+    }
+  }, [section, activeSection, dispatch, navigate]);
 
   const renderSection = () => {
     switch (activeSection) {
@@ -79,7 +93,10 @@ const Settings = () => {
                   return (
                     <button
                       key={section.id}
-                      onClick={() => dispatch(setActiveSection(section.id))}
+                      onClick={() => {
+                        dispatch(setActiveSection(section.id));
+                        navigate(`/settings/${section.id}`);
+                      }}
                       className={`
                         flex items-center gap-2 px-6 py-4 text-sm font-medium 
                         border-b-2 transition-colors relative

@@ -5,6 +5,8 @@ import { fetchPostById, clearCurrentPost } from '../../store/slices/forumSlice';
 import PostCard from '../../components/forum/PostCard';
 import CommentSection from '../../components/forum/CommentSection';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
+import GlobalHeader from '../../components/forum/GlobalHeader';
+import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 export default function PostDetailPage() {
@@ -45,9 +47,13 @@ export default function PostDetailPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      <DashboardNavbar mobileTitle="Post Details" />
-      <main className="flex-1 pb-20 lg:pb-0 overflow-y-auto h-screen">
-        <div className="max-w-2xl mx-auto pt-12 px-4 sm:px-6">
+      <DashboardNavbar 
+        mobileCenterContent={<ForumMobileSearchBar />}
+        mobileActions={<ForumMobileActions />}
+      />
+      <main className="flex-1 pb-20 lg:pb-0 overflow-y-auto h-screen pt-14 lg:pt-0">
+        <GlobalHeader />
+        <div className="max-w-2xl mx-auto pt-8 px-4 sm:px-6">
         <PostCard post={currentPost} />
         
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 mt-6">
