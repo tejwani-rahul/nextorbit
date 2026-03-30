@@ -4,6 +4,17 @@ const User = require('../models/User');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 const slugify = require('slugify');
 
+const normalizeImagePayload = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { url: '', publicId: '' };
+  }
+
+  return {
+    url: typeof value.url === 'string' ? value.url : '',
+    publicId: typeof value.publicId === 'string' ? value.publicId : '',
+  };
+};
+
 // @desc    Get all communities (with optional search)
 // @route   GET /api/communities
 // @access  Public
@@ -89,7 +100,7 @@ exports.getCommunityBySlug = async (req, res) => {
 // @access  Private
 exports.createCommunity = async (req, res) => {
   try {
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar, banner } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Community name is required' });
@@ -108,7 +119,8 @@ exports.createCommunity = async (req, res) => {
         name: trimmedName,
         slug,
         description: description?.trim() || '',
-        avatar: avatar || { url: '', publicId: '' },
+        avatar: normalizeImagePayload(avatar),
+        banner: normalizeImagePayload(banner),
         creatorId: req.user._id,
         memberCount: 1,
       });
@@ -156,7 +168,7 @@ exports.updateCommunity = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the community creator can edit it' });
     }
 
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar, banner } = req.body;
 
     if (name !== undefined) {
       const trimmedName = name.trim();
@@ -167,10 +179,20 @@ exports.updateCommunity = async (req, res) => {
 
     // Handle avatar replacement — delete old from Cloudinary before saving new
     if (avatar !== undefined) {
-      if (community.avatar?.publicId && community.avatar.publicId !== avatar?.publicId) {
+      const nextAvatar = normalizeImagePayload(avatar);
+      if (community.avatar?.publicId && community.avatar.publicId !== nextAvatar.publicId) {
         await deleteImageFromCloudinary(community.avatar.publicId);
       }
-      community.avatar = avatar;
+      community.avatar = nextAvatar;
+    }
+
+    // Handle banner replacement — delete old from Cloudinary before saving new
+    if (banner !== undefined) {
+      const nextBanner = normalizeImagePayload(banner);
+      if (community.banner?.publicId && community.banner.publicId !== nextBanner.publicId) {
+        await deleteImageFromCloudinary(community.banner.publicId);
+      }
+      community.banner = nextBanner;
     }
 
     try {
@@ -215,6 +237,9 @@ exports.deleteCommunity = async (req, res) => {
 
     if (community.avatar?.publicId) {
       await deleteImageFromCloudinary(community.avatar.publicId);
+    }
+    if (community.banner?.publicId) {
+      await deleteImageFromCloudinary(community.banner.publicId);
     }
 
     // Remove all followers

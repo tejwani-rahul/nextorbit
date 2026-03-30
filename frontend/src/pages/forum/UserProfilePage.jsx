@@ -196,6 +196,8 @@ export default function UserProfilePage() {
     );
   };
 
+  const profileBannerUrl = profileUser?.profileBanner?.url || '';
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans">
       <DashboardNavbar 
@@ -210,6 +212,15 @@ export default function UserProfilePage() {
           {/* Top Integrated Banner Header */}
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden mb-6">
             <div className="w-full h-32 sm:h-48 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700 relative">
+              {profileBannerUrl ? (
+                <img
+                  src={profileBannerUrl}
+                  alt="Profile banner"
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700" />
+              )}
               <div className="absolute inset-0 bg-black/10 mix-blend-overlay"></div>
               {/* Decorative abstract pattern overlay */}
               <svg className="absolute inset-0 w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
@@ -295,7 +306,7 @@ export default function UserProfilePage() {
                       <div className="h-4 bg-slate-200 rounded animate-pulse w-4/5" />
                     </div>
                   ) : (
-                    <p>{profileUser?.bio || 'Passionate about coding, design, and building the future. Happy to share knowledge and connect with fellow developers.'}</p>
+                    <p>{profileUser?.bio || 'No bio available.'}</p>
                   )}
                 </div>
 

@@ -29,9 +29,9 @@ export const fetchCommunityBySlug = createAsyncThunk(
 
 export const createCommunity = createAsyncThunk(
   'community/createCommunity',
-  async ({ name, description, avatar }, { rejectWithValue }) => {
+  async ({ name, description, avatar, banner }, { rejectWithValue }) => {
     try {
-      const response = await api.post('/communities', { name, description, avatar });
+      const response = await api.post('/communities', { name, description, avatar, banner });
       return response.data.data;
     } catch (error) {
       return rejectWithValue(error.response?.data?.message || 'Failed to create community');
