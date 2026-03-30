@@ -6,7 +6,7 @@ import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
 import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
-import { Loader2, User as UserIcon, X, CalendarDays, MapPin, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Loader2, User as UserIcon, X, CalendarDays, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
 
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
@@ -16,7 +16,6 @@ export default function UserProfilePage() {
   // Separate state for profile user data and posts
   const [profileUser, setProfileUser] = useState(null);
   const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(true);
   const [postsLoading, setPostsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -84,12 +83,15 @@ export default function UserProfilePage() {
     }
   };
 
+  const memberSince = profileUser?.createdAt
+    ? new Date(profileUser.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+    : 'Unknown';
+
   /**
    * On component mount, fetch both user profile and posts in parallel
    */
   useEffect(() => {
     const fetchData = async () => {
-      setLoading(true);
       try {
         // Fetch user profile and posts in parallel
         await Promise.all([
@@ -98,8 +100,6 @@ export default function UserProfilePage() {
         ]);
       } catch (error) {
         console.error('Error during parallel fetch:', error);
-      } finally {
-        setLoading(false);
       }
     };
 
@@ -303,7 +303,7 @@ export default function UserProfilePage() {
                 <div className="space-y-4 pt-4 border-t border-slate-100">
                   <div className="flex items-center gap-3 text-slate-600 text-sm">
                     <CalendarDays className="w-4 h-4 text-slate-400" />
-                    <span>Member since <span className="font-medium text-slate-900">Jan 2026</span></span>
+                    <span>Member since <span className="font-medium text-slate-900">{memberSince}</span></span>
                   </div>
                 </div>
 

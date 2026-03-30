@@ -182,14 +182,25 @@ export function ForumMobileSearchBar() {
   );
 }
 
-export default function ForumMobileActions() {
+export default function ForumMobileActions({ onCreateCommunityClick }) {
   const currentUser = useSelector((state) => state.auth.user);
+  const navigate = useNavigate();
+
+  const handleCreateCommunity = () => {
+    if (onCreateCommunityClick) {
+      onCreateCommunityClick();
+      return;
+    }
+
+    // Route/state fallback guarantees modal opening on pages where it is mounted.
+    navigate('/forum', { state: { openCreateCommunityModal: true } });
+  };
 
   return (
     <div className="flex items-center gap-2 mr-1">
       {/* Mobile Create Community Trigger */}
       <button 
-        onClick={() => window.dispatchEvent(new CustomEvent('openCreateCommunityModal'))}
+        onClick={handleCreateCommunity}
         className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
         aria-label="Create Community"
       >

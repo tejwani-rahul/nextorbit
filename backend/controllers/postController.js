@@ -43,6 +43,50 @@ const hasObjectId = (ids = [], targetId) => {
   return ids.some((id) => id.toString() === targetId.toString());
 };
 
+const getTopRankedPostIds = async ({ filter, skip, limit }) => {
+  const ranked = await Post.aggregate([
+    { $match: filter },
+    {
+      $addFields: {
+        upvotesCount: { $size: { $ifNull: ['$upvotes', []] } },
+        downvotesCount: { $size: { $ifNull: ['$downvotes', []] } },
+      },
+    },
+    {
+      $addFields: {
+        voteScore: { $subtract: ['$upvotesCount', '$downvotesCount'] },
+      },
+    },
+    { $sort: { voteScore: -1, upvotesCount: -1, createdAt: -1 } },
+    { $skip: skip },
+    { $limit: limit },
+    { $project: { _id: 1 } },
+  ]);
+
+  return ranked.map((doc) => doc._id);
+};
+
+const getPopulatedPostsByOrderedIds = async (orderedIds = []) => {
+  if (orderedIds.length === 0) {
+    return [];
+  }
+
+  const fetchedPosts = await Post.find({ _id: { $in: orderedIds } })
+    .populate(authorPopulate)
+    .populate(repostPopulate)
+    .populate(communityPopulate);
+
+  const postMap = new Map(fetchedPosts.map((postDoc) => [postDoc._id.toString(), postDoc]));
+  return orderedIds
+    .map((postId) => postMap.get(postId.toString()))
+    .filter(Boolean);
+};
+
+const getTopRankedPosts = async ({ filter, skip, limit }) => {
+  const orderedIds = await getTopRankedPostIds({ filter, skip, limit });
+  return getPopulatedPostsByOrderedIds(orderedIds);
+};
+
 const getPosts = async (req, res) => {
   try {
     const { page = 1, limit = 10, sort = 'latest' } = req.query;
@@ -73,37 +117,7 @@ const getPosts = async (req, res) => {
 
     let posts = [];
     if (sort === 'top') {
-      const topPostIds = await Post.aggregate([
-        { $match: filter },
-        {
-          $addFields: {
-            upvotesCount: { $size: { $ifNull: ['$upvotes', []] } },
-            downvotesCount: { $size: { $ifNull: ['$downvotes', []] } },
-          },
-        },
-        {
-          $addFields: {
-            voteScore: { $subtract: ['$upvotesCount', '$downvotesCount'] },
-          },
-        },
-        { $sort: { voteScore: -1, upvotesCount: -1, createdAt: -1 } },
-        { $skip: skip },
-        { $limit: limitNumber },
-        { $project: { _id: 1 } },
-      ]);
-
-      const orderedIds = topPostIds.map((postDoc) => postDoc._id);
-      if (orderedIds.length > 0) {
-        const fetchedPosts = await Post.find({ _id: { $in: orderedIds } })
-          .populate(authorPopulate)
-          .populate(repostPopulate)
-          .populate(communityPopulate);
-
-        const postMap = new Map(fetchedPosts.map((postDoc) => [postDoc._id.toString(), postDoc]));
-        posts = orderedIds
-          .map((postId) => postMap.get(postId.toString()))
-          .filter(Boolean);
-      }
+      posts = await getTopRankedPosts({ filter, skip, limit: limitNumber });
     } else {
       posts = await Post.find(filter)
         .populate(authorPopulate)
@@ -378,6 +392,9 @@ const getUserPosts = async (req, res) => {
   try {
      const { clerkId } = req.params;
      const { page = 1, limit = 10, sort = 'latest', timeframe = 'all', type = 'posts' } = req.query;
+  const pageNumber = Number(page) || 1;
+  const limitNumber = Number(limit) || 10;
+  const skip = (pageNumber - 1) * limitNumber;
 
      const user = await User.findOne({ clerkUserId: clerkId });
      if (!user) return res.status(404).json({ success: false, message: 'User not found' });
@@ -399,25 +416,19 @@ const getUserPosts = async (req, res) => {
        query.createdAt = { $gte: date };
      }
     
-     let sortOptions = { createdAt: -1 };
-     if (sort === 'most_viewed' || sort === 'top') {
-       sortOptions = { views: -1, createdAt: -1 };
-       // To match standard forum behavior for "Top":
-       if (sort === 'top') {
-         // Needs aggregation for exact score if voting is complex, but we can rough it by upvotes size if schema allows, or use the voteScore if it exists.
-         // Given standard mongo setup without $size in simple sort, we use upvotes length if it exists, or just use what we have:
-       }
-     }
-    
-     const skip = (page - 1) * limit;
+     const sortOptions = sort === 'most_viewed'
+       ? { views: -1, createdAt: -1 }
+       : { createdAt: -1 };
 
-     const posts = await Post.find(query)
-       .populate(authorPopulate)
-       .populate(repostPopulate)
-       .populate(communityPopulate)
-       .sort(sortOptions)
-       .skip(Number(skip))
-       .limit(Number(limit));
+     const posts = sort === 'top'
+       ? await getTopRankedPosts({ filter: query, skip, limit: limitNumber })
+       : await Post.find(query)
+         .populate(authorPopulate)
+         .populate(repostPopulate)
+         .populate(communityPopulate)
+         .sort(sortOptions)
+         .skip(skip)
+         .limit(limitNumber);
 
      const total = await Post.countDocuments(query);
 
@@ -426,8 +437,8 @@ const getUserPosts = async (req, res) => {
        data: posts,
        pagination: {
          total,
-         page: Number(page),
-         pages: Math.ceil(total / limit),
+         page: pageNumber,
+         pages: Math.ceil(total / limitNumber),
        }
      });
   } catch (error) {
@@ -441,17 +452,16 @@ const getCommunityPosts = async (req, res) => {
   try {
     const { communityId } = req.params;
     const { page = 1, limit = 10, sort = 'latest', timeframe = 'all' } = req.query;
-    const skip = (page - 1) * limit;
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const skip = (pageNumber - 1) * limitNumber;
 
     const community = await Community.findById(communityId);
     if (!community) {
       return res.status(404).json({ success: false, message: 'Community not found' });
     }
 
-    let sortOptions = { createdAt: -1 };
-    if (sort === 'top') {
-      sortOptions = { views: -1, createdAt: -1 };
-    }
+    const sortOptions = { createdAt: -1 };
 
     const filter = { communityId };
 
@@ -465,13 +475,15 @@ const getCommunityPosts = async (req, res) => {
       filter.createdAt = { $gte: date };
     }
 
-    const posts = await Post.find(filter)
-      .populate(authorPopulate)
-      .populate(repostPopulate)
-      .populate(communityPopulate)
-      .sort(sortOptions)
-      .skip(Number(skip))
-      .limit(Number(limit));
+    const posts = sort === 'top'
+      ? await getTopRankedPosts({ filter, skip, limit: limitNumber })
+      : await Post.find(filter)
+        .populate(authorPopulate)
+        .populate(repostPopulate)
+        .populate(communityPopulate)
+        .sort(sortOptions)
+        .skip(skip)
+        .limit(limitNumber);
 
     const total = await Post.countDocuments(filter);
 
@@ -480,8 +492,8 @@ const getCommunityPosts = async (req, res) => {
       data: posts,
       pagination: {
         total,
-        page: Number(page),
-        pages: Math.ceil(total / limit),
+        page: pageNumber,
+        pages: Math.ceil(total / limitNumber),
       },
     });
   } catch (error) {

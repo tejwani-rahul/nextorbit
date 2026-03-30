@@ -1,18 +1,20 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { fetchPosts, setFeedScrollPosition } from '../../store/slices/forumSlice';
-import { fetchCommunities, createCommunity, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
+import { fetchCommunities, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
 import PostCard from '../../components/forum/PostCard';
 import CreatePostWidget from '../../components/forum/CreatePostWidget';
 import CreateCommunityModal from '../../components/forum/CreateCommunityModal';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
 import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
-import { Loader2, MessagesSquare, Image as ImageIcon, Link as LinkIcon, Plus, LayoutGrid, Flame, Sparkles, TrendingUp, LayoutList, Filter, ChevronRight, ChevronLeft, ArrowUp } from 'lucide-react';
+import { Loader2, MessagesSquare, Image as ImageIcon, Link as LinkIcon, LayoutGrid, Sparkles,Flame, TrendingUp, LayoutList, Filter, ChevronRight, ChevronLeft, ArrowUp } from 'lucide-react';
 
 export default function HomeFeed() {
   const dispatch = useDispatch();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { posts, loading, pagination, feedScrollPosition } = useSelector((state) => state.forum);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showCreateCommunityModal, setShowCreateCommunityModal] = useState(false);
@@ -107,19 +109,17 @@ export default function HomeFeed() {
   }, [dispatch, hasMorePosts, loading, pagination.page, activeSort]);
 
   useEffect(() => {
-    const handleOpenCreateModal = () => setShowCreateCommunityModal(true);
-    window.addEventListener('openCreateCommunityModal', handleOpenCreateModal);
-    
-    return () => {
-      window.removeEventListener('openCreateCommunityModal', handleOpenCreateModal);
-    };
-  }, []);
+    if (location.state?.openCreateCommunityModal) {
+      setShowCreateCommunityModal(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   return (
     <div className="min-h-screen bg-[#DAE0E6] flex flex-col lg:flex-row overflow-x-hidden w-full">
       <DashboardNavbar 
         mobileCenterContent={<ForumMobileSearchBar />}
-        mobileActions={<ForumMobileActions />}
+        mobileActions={<ForumMobileActions onCreateCommunityClick={() => setShowCreateCommunityModal(true)} />}
       />
       <main 
         ref={scrollContainerRef}
@@ -261,7 +261,7 @@ export default function HomeFeed() {
 
           {/* Right Sidebar — Communities (Desktop Only) */}
           <div className="hidden lg:block w-[312px] flex-shrink-0">
-            <CommunitiesSidebar />
+            <CommunitiesSidebar onCreateCommunity={() => setShowCreateCommunityModal(true)} />
           </div>
         </div>
       </main>
@@ -292,7 +292,7 @@ export default function HomeFeed() {
   );
 }
 
-function CommunitiesSidebar() {
+function CommunitiesSidebar({ onCreateCommunity }) {
   const dispatch = useDispatch();
   const { communities, loading: commLoading } = useSelector((state) => state.community);
 
@@ -358,7 +358,7 @@ function CommunitiesSidebar() {
           )}
 
           <button
-            onClick={() => window.dispatchEvent(new CustomEvent('openCreateCommunityModal'))}
+            onClick={onCreateCommunity}
             className="w-full mt-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-full transition-colors"
           >
             Create Community
