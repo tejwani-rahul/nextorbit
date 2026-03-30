@@ -1,8 +1,52 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSignUp, useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { AuthInput, AuthButton, GoogleButton, Divider, ErrorAlert, InfoAlert, LoadingSpinner, AuthCard } from '../components/auth/CustomAuthComponents';
+
+// Verification code input with 6 squares
+function VerificationCodeInput({ length = 6, value, onChange, disabled }) {
+  const [codes, setCodes] = useState(Array(length).fill(''));
+  const inputs = useRef([]);
+
+  const handleChange = (e, i) => {
+    const val = e.target.value.replace(/\D/, ''); // numeric only
+    if (!val) return;
+
+    const newCodes = [...codes];
+    newCodes[i] = val;
+    setCodes(newCodes);
+    onChange(newCodes.join(''));
+
+    if (i < length - 1) {
+      inputs.current[i + 1].focus();
+    }
+  };
+
+  const handleKeyDown = (e, i) => {
+    if (e.key === 'Backspace' && !codes[i] && i > 0) {
+      inputs.current[i - 1].focus();
+    }
+  };
+
+  return (
+    <div className="flex gap-2 justify-center py-2">
+      {codes.map((code, i) => (
+        <input
+          key={i}
+          ref={(el) => inputs.current[i] = el}
+          value={code}
+          onChange={(e) => handleChange(e, i)}
+          onKeyDown={(e) => handleKeyDown(e, i)}
+          type="text"
+          maxLength={1}
+          disabled={disabled}
+          className="w-12 h-12 text-center text-lg rounded-md border border-gray-300 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+        />
+      ))}
+    </div>
+  );
+}
 
 export default function SignUpPage() {
   const navigate = useNavigate();
@@ -105,8 +149,8 @@ export default function SignUpPage() {
           ) : (
             <form onSubmit={handleVerifyEmail} className="space-y-4 mt-6">
               <InfoAlert message="Check your email for the 6-digit verification code" icon="📧" />
-              <AuthInput id="verificationCode" label="Verification Code" type="text" value={verificationCode} onChange={(e) => setVerificationCode(e.target.value)} placeholder="123456" required disabled={loading} />
-              <AuthButton type="submit" loading={loading} disabled={loading || !verificationCode}>Verify & Continue</AuthButton>
+              <VerificationCodeInput length={6} value={verificationCode} onChange={setVerificationCode} disabled={loading} />
+              <AuthButton type="submit" loading={loading} disabled={loading || verificationCode.length < 6}>Verify & Continue</AuthButton>
               <div className="mt-4 text-center">
                 <button onClick={() => { setPendingVerification(false); setVerificationCode(''); setError(''); }} className="text-sm text-slate-600 hover:text-black transition-colors">← Back to sign up</button>
               </div>
