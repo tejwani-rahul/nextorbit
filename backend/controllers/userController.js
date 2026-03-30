@@ -1,5 +1,6 @@
 const SkillEnrollment = require('../models/SkillEnrollment');
 const User = require('../models/User');
+const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -90,18 +91,19 @@ exports.updateUsername = async (req, res) => {
 exports.updateUserProfileDetails = async (req, res) => {
   try {
     const { id: clerkUserId } = req.clerkUser;
-    const { fullName, username, bio, profilePhoto, email } = req.body;
+    const { fullName, username, bio, profilePhoto, profileBanner, email } = req.body;
 
     const hasFullName = fullName !== undefined;
     const hasUsername = username !== undefined;
     const hasBio = bio !== undefined;
     const hasProfilePhoto = profilePhoto !== undefined;
+    const hasProfileBanner = profileBanner !== undefined;
     const hasEmail = email !== undefined;
 
-    if (!hasFullName && !hasUsername && !hasBio && !hasProfilePhoto && !hasEmail) {
+    if (!hasFullName && !hasUsername && !hasBio && !hasProfilePhoto && !hasProfileBanner && !hasEmail) {
       return res.status(400).json({
         success: false,
-        message: 'At least one field is required: fullName, username, bio, profilePhoto, or email.',
+        message: 'At least one field is required: fullName, username, bio, profilePhoto, profileBanner, or email.',
       });
     }
 
@@ -170,6 +172,34 @@ exports.updateUserProfileDetails = async (req, res) => {
         });
       }
       user.profilePhoto = profilePhoto;
+    }
+
+    if (hasProfileBanner) {
+      if (profileBanner === null) {
+        if (user.profileBanner?.publicId) {
+          await deleteImageFromCloudinary(user.profileBanner.publicId);
+        }
+        user.profileBanner = { url: '', publicId: '' };
+      } else {
+        if (typeof profileBanner !== 'object' || Array.isArray(profileBanner)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Profile banner must be an object with url and publicId.',
+          });
+        }
+
+        const nextBanner = {
+          url: typeof profileBanner.url === 'string' ? profileBanner.url : '',
+          publicId: typeof profileBanner.publicId === 'string' ? profileBanner.publicId : '',
+        };
+
+        const previousPublicId = user.profileBanner?.publicId;
+        if (previousPublicId && previousPublicId !== nextBanner.publicId) {
+          await deleteImageFromCloudinary(previousPublicId);
+        }
+
+        user.profileBanner = nextBanner;
+      }
     }
 
     if (hasEmail) {
