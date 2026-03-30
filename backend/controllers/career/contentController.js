@@ -1,6 +1,21 @@
-const { enrichModuleContent } = require('../../services/contentGeneratorService');
+const {
+  enrichModuleContent,
+  enrichRoadmapUnitResources
+} = require('../../services/contentGeneratorService');
 const CareerRoadmap = require('../../models/CareerRoadmap');
 const CareerRoadmapEnrollment = require('../../models/CareerRoadmapEnrollment');
+
+function hasUnitResources(unit) {
+  if (!unit || typeof unit !== 'object') return false;
+  if (unit.resourcesFetched === true) return true;
+
+  const resources = unit.resources || {};
+  const videos = Array.isArray(resources.videos) ? resources.videos : [];
+  const documentation = Array.isArray(resources.documentation) ? resources.documentation : [];
+  const tutorials = Array.isArray(resources.tutorials) ? resources.tutorials : [];
+
+  return videos.length > 0 || documentation.length > 0 || tutorials.length > 0;
+}
 
 /**
  * POST /api/roadmap/content
@@ -9,7 +24,7 @@ const CareerRoadmapEnrollment = require('../../models/CareerRoadmapEnrollment');
  */
 exports.getModuleContent = async (req, res) => {
   try {
-    const { blueprintId, domainId, topicId } = req.body;
+    const { blueprintId, domainId, topicId, unitId } = req.body;
 
     if (!blueprintId || !domainId || !topicId) {
       console.error("Missing Params:", { blueprintId, domainId, topicId });
@@ -86,16 +101,52 @@ exports.getModuleContent = async (req, res) => {
       return res.status(404).json({ error: 'Topic not found in domain' });
     }
 
+    const context = {
+      careerName: blueprint.roadmapData?.career || blueprint.careerName || 'Software Developer',
+      toolName: domain.tool || domain.name || '',
+      category: domain.category || '',
+      difficulty: topic.difficulty || 'intermediate',
+      moduleName: topic.name
+    };
+
     // 6. CACHE CHECK: Do we already have descriptions?
     const isCached = topic.units && topic.units.length > 0 && topic.units[0].description;
 
     if (isCached) {
+      let units = topic.units;
+      let source = 'cache';
+
+      if (unitId) {
+        const unitIdLower = String(unitId).toLowerCase();
+        const requestedUnit = units.find(
+          u => u.id === unitId || String(u.id || '').toLowerCase() === unitIdLower
+        );
+
+        if (requestedUnit && !hasUnitResources(requestedUnit)) {
+          try {
+            const resourceResult = await enrichRoadmapUnitResources(
+              blueprint._id,
+              domain.id,
+              topic.id,
+              context,
+              { unitId }
+            );
+            units = resourceResult.units;
+            if (resourceResult.resourcesEnrichedCount > 0) {
+              source = 'cache_resources_generated';
+            }
+          } catch (resourceError) {
+            console.warn(`⚠️ [Content] Resource enrichment skipped on cache path: ${resourceError.message}`);
+          }
+        }
+      }
+
       return res.json({
         success: true,
         data: {
           topicId: topic.id,
-          units: topic.units,
-          source: 'cache'
+          units,
+          source
         }
       });
     }
@@ -110,20 +161,36 @@ exports.getModuleContent = async (req, res) => {
       topic.id,    // Use the ACTUAL stored topic ID
       topic.name,
       topic.units,
-      {
-        careerName: blueprint.roadmapData?.career || blueprint.careerName || 'Software Developer',
-        toolName: domain.tool || domain.name || '',
-        category: domain.category || '',
-        difficulty: topic.difficulty || 'intermediate'
-      }
+      context
     );
+
+    let units = enrichedUnits;
+    let source = 'generated';
+
+    if (unitId) {
+      try {
+        const resourceResult = await enrichRoadmapUnitResources(
+          blueprint._id,
+          domain.id,
+          topic.id,
+          context,
+          { unitId }
+        );
+        units = resourceResult.units;
+        if (resourceResult.resourcesEnrichedCount > 0) {
+          source = 'generated_with_resources';
+        }
+      } catch (resourceError) {
+        console.warn(`⚠️ [Content] Resource enrichment skipped on generation path: ${resourceError.message}`);
+      }
+    }
 
     return res.json({
       success: true,
       data: {
         topicId: topic.id,
-        units: enrichedUnits,
-        source: 'generated'
+        units,
+        source
       }
     });
 
