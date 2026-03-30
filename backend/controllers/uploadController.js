@@ -48,7 +48,49 @@ const uploadCommunityAvatar = async (req, res) => {
   }
 };
 
+const uploadCommunityBanner = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    const result = await uploadImageToCloudinary(req.file.buffer, 'forum/community-banners');
+    return res.status(200).json({
+      success: true,
+      data: {
+        url: result.url,
+        publicId: result.publicId,
+      },
+    });
+  } catch (error) {
+    console.error('Error uploading community banner:', error);
+    res.status(500).json({ success: false, message: 'Community banner upload failed' });
+  }
+};
+
+const uploadUserBanner = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    const result = await uploadImageToCloudinary(req.file.buffer, 'users/profile-banners');
+    return res.status(200).json({
+      success: true,
+      data: {
+        url: result.url,
+        publicId: result.publicId,
+      },
+    });
+  } catch (error) {
+    console.error('Error uploading user banner:', error);
+    res.status(500).json({ success: false, message: 'User banner upload failed' });
+  }
+};
+
 module.exports = {
   uploadImage,
   uploadCommunityAvatar,
+  uploadCommunityBanner,
+  uploadUserBanner,
 };

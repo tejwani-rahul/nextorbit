@@ -1,10 +1,30 @@
 const SkillEnrollment = require('../models/SkillEnrollment');
 const User = require('../models/User');
+const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const normalizeUsername = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+const parseProfileBannerPayload = (value) => {
+  if (value === null) {
+    return { url: '', publicId: '' };
+  }
+
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Profile banner must be null or an object with non-empty url and publicId.');
+  }
+
+  const url = typeof value.url === 'string' ? value.url.trim() : '';
+  const publicId = typeof value.publicId === 'string' ? value.publicId.trim() : '';
+
+  if (!url || !publicId) {
+    throw new Error('Profile banner must include non-empty url and publicId strings.');
+  }
+
+  return { url, publicId };
+};
 
 const ensureUsernameAvailable = async (username, excludeUserId) => {
   const existing = await User.findOne({ username, _id: { $ne: excludeUserId } });
@@ -90,18 +110,19 @@ exports.updateUsername = async (req, res) => {
 exports.updateUserProfileDetails = async (req, res) => {
   try {
     const { id: clerkUserId } = req.clerkUser;
-    const { fullName, username, bio, profilePhoto, email } = req.body;
+    const { fullName, username, bio, profilePhoto, profileBanner, email } = req.body;
 
     const hasFullName = fullName !== undefined;
     const hasUsername = username !== undefined;
     const hasBio = bio !== undefined;
     const hasProfilePhoto = profilePhoto !== undefined;
+    const hasProfileBanner = profileBanner !== undefined;
     const hasEmail = email !== undefined;
 
-    if (!hasFullName && !hasUsername && !hasBio && !hasProfilePhoto && !hasEmail) {
+    if (!hasFullName && !hasUsername && !hasBio && !hasProfilePhoto && !hasProfileBanner && !hasEmail) {
       return res.status(400).json({
         success: false,
-        message: 'At least one field is required: fullName, username, bio, profilePhoto, or email.',
+        message: 'At least one field is required: fullName, username, bio, profilePhoto, profileBanner, or email.',
       });
     }
 
@@ -170,6 +191,25 @@ exports.updateUserProfileDetails = async (req, res) => {
         });
       }
       user.profilePhoto = profilePhoto;
+    }
+
+    if (hasProfileBanner) {
+      let nextBanner;
+      try {
+        nextBanner = parseProfileBannerPayload(profileBanner);
+      } catch (validationError) {
+        return res.status(400).json({
+          success: false,
+          message: validationError.message,
+        });
+      }
+
+      const previousPublicId = user.profileBanner?.publicId;
+      if (previousPublicId && previousPublicId !== nextBanner.publicId) {
+        await deleteImageFromCloudinary(previousPublicId);
+      }
+
+      user.profileBanner = nextBanner;
     }
 
     if (hasEmail) {

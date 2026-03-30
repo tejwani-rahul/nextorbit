@@ -25,6 +25,10 @@ const communitySchema = new mongoose.Schema(
       url: { type: String, default: '' },
       publicId: { type: String, default: '' },
     },
+    banner: {
+      url: { type: String, default: '' },
+      publicId: { type: String, default: '' },
+    },
     creatorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -4,6 +4,35 @@ const User = require('../models/User');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 const slugify = require('slugify');
 
+const normalizeImagePayload = (value, fieldName) => {
+  // Explicit removal: allow null/undefined to clear an image
+  if (value == null) {
+    return { url: '', publicId: '' };
+  }
+
+  // Reject invalid types instead of silently coercing to empty
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    const error = new Error(`${fieldName} must be null or an object with non-empty url and publicId`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const { url, publicId } = value;
+  const normalizedUrl = typeof url === 'string' ? url.trim() : '';
+  const normalizedPublicId = typeof publicId === 'string' ? publicId.trim() : '';
+
+  if (!normalizedUrl || !normalizedPublicId) {
+    const error = new Error(`${fieldName} must include non-empty url and publicId`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return {
+    url: normalizedUrl,
+    publicId: normalizedPublicId,
+  };
+};
+
 // @desc    Get all communities (with optional search)
 // @route   GET /api/communities
 // @access  Public
@@ -89,7 +118,7 @@ exports.getCommunityBySlug = async (req, res) => {
 // @access  Private
 exports.createCommunity = async (req, res) => {
   try {
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar, banner } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Community name is required' });
@@ -108,7 +137,8 @@ exports.createCommunity = async (req, res) => {
         name: trimmedName,
         slug,
         description: description?.trim() || '',
-        avatar: avatar || { url: '', publicId: '' },
+        avatar: normalizeImagePayload(avatar, 'avatar'),
+        banner: normalizeImagePayload(banner, 'banner'),
         creatorId: req.user._id,
         memberCount: 1,
       });
@@ -136,6 +166,9 @@ exports.createCommunity = async (req, res) => {
       data: { ...populated.toJSON(), isFollowing: true },
     });
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('[CREATE COMMUNITY] Error:', error);
     return res.status(500).json({ success: false, message: 'Failed to create community' });
   }
@@ -156,7 +189,7 @@ exports.updateCommunity = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the community creator can edit it' });
     }
 
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar, banner } = req.body;
 
     if (name !== undefined) {
       const trimmedName = name.trim();
@@ -167,10 +200,20 @@ exports.updateCommunity = async (req, res) => {
 
     // Handle avatar replacement — delete old from Cloudinary before saving new
     if (avatar !== undefined) {
-      if (community.avatar?.publicId && community.avatar.publicId !== avatar?.publicId) {
+      const nextAvatar = normalizeImagePayload(avatar, 'avatar');
+      if (community.avatar?.publicId && community.avatar.publicId !== nextAvatar.publicId) {
         await deleteImageFromCloudinary(community.avatar.publicId);
       }
-      community.avatar = avatar;
+      community.avatar = nextAvatar;
+    }
+
+    // Handle banner replacement — delete old from Cloudinary before saving new
+    if (banner !== undefined) {
+      const nextBanner = normalizeImagePayload(banner, 'banner');
+      if (community.banner?.publicId && community.banner.publicId !== nextBanner.publicId) {
+        await deleteImageFromCloudinary(community.banner.publicId);
+      }
+      community.banner = nextBanner;
     }
 
     try {
@@ -193,6 +236,9 @@ exports.updateCommunity = async (req, res) => {
       data: populated.toJSON(),
     });
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('[UPDATE COMMUNITY] Error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update community' });
   }
@@ -215,6 +261,9 @@ exports.deleteCommunity = async (req, res) => {
 
     if (community.avatar?.publicId) {
       await deleteImageFromCloudinary(community.avatar.publicId);
+    }
+    if (community.banner?.publicId) {
+      await deleteImageFromCloudinary(community.banner.publicId);
     }
 
     // Remove all followers

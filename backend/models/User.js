@@ -39,6 +39,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    profileBanner: {
+      url: {
+        type: String,
+        default: '',
+      },
+      publicId: {
+        type: String,
+        default: '',
+      },
+    },
     bio: {
       type: String,
       default: '',

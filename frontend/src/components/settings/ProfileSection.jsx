@@ -22,6 +22,7 @@ const ProfileSection = () => {
     bio: '',
     email: '',
     profilePhoto: '',
+    profileBanner: { url: '', publicId: '' },
   });
   const [editingField, setEditingField] = useState(null);
   const [draftValues, setDraftValues] = useState({
@@ -38,6 +39,9 @@ const ProfileSection = () => {
   const [photoFile, setPhotoFile] = useState(null);
   const [updateSuccess, setUpdateSuccess] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [bannerPreview, setBannerPreview] = useState(null);
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const [bannerError, setBannerError] = useState('');
 
   // Email change state
   const [isAddingEmail, setIsAddingEmail] = useState(false);
@@ -49,6 +53,7 @@ const ProfileSection = () => {
   const [pendingEmailAddress, setPendingEmailAddress] = useState(null);
 
   const fileInputRef = useRef(null);
+  const bannerInputRef = useRef(null);
 
   useEffect(() => {
     if (isLoaded && (user || clerkUser)) {
@@ -61,6 +66,7 @@ const ProfileSection = () => {
         bio: hydratedBio,
         email: user?.email || clerkUser?.primaryEmailAddress?.emailAddress || '',
         profilePhoto: user?.profilePhoto || clerkUser?.imageUrl || '',
+        profileBanner: user?.profileBanner || { url: '', publicId: '' },
       });
       setDraftValues({
         name: hydratedName,
@@ -267,6 +273,81 @@ const ProfileSection = () => {
       alert(error.message || 'Failed to remove photo. Please try again.');
     } finally {
       setPhotoUploading(false);
+    }
+  };
+
+  const handleBannerChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setBannerError('');
+    setUpdateSuccess(false);
+    dispatch(clearAuthError());
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setBannerPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+
+    setBannerUploading(true);
+    try {
+      const uploadForm = new FormData();
+      uploadForm.append('banner', file);
+
+      const uploadRes = await apiClient.post('/upload/user-banner', uploadForm, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const uploadedBanner = uploadRes?.data?.data;
+      if (!uploadedBanner?.url || !uploadedBanner?.publicId) {
+        throw new Error('Banner upload did not finish correctly. Please try again.');
+      }
+
+      await dispatch(updateUserProfile({ profileBanner: uploadedBanner })).unwrap();
+
+      setFormData((prev) => ({
+        ...prev,
+        profileBanner: uploadedBanner,
+      }));
+      setBannerPreview(null);
+      setUpdateSuccess(true);
+    } catch (error) {
+      console.error('Banner upload failed:', error);
+      setBannerError(error?.response?.data?.message || error?.message || 'Failed to upload banner. Please try again.');
+      setBannerPreview(null);
+    } finally {
+      setBannerUploading(false);
+      if (bannerInputRef.current) {
+        bannerInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleRemoveBanner = async () => {
+    const hasBanner = Boolean(formData.profileBanner?.url);
+    if (!hasBanner) return;
+
+    setBannerUploading(true);
+    setBannerError('');
+    setUpdateSuccess(false);
+    dispatch(clearAuthError());
+
+    try {
+      const emptyBanner = { url: '', publicId: '' };
+      await dispatch(updateUserProfile({ profileBanner: emptyBanner })).unwrap();
+
+      setFormData((prev) => ({
+        ...prev,
+        profileBanner: emptyBanner,
+      }));
+      setBannerPreview(null);
+      setUpdateSuccess(true);
+    } catch (error) {
+      console.error('Banner remove failed:', error);
+      setBannerError(error?.response?.data?.message || error?.message || 'Failed to remove banner. Please try again.');
+    } finally {
+      setBannerUploading(false);
     }
   };
 
@@ -525,18 +606,19 @@ const ProfileSection = () => {
 
   // Now safe to access Clerk properties after isLoaded check
   const currentPhoto = photoPreview || formData.profilePhoto || clerkUser?.imageUrl;
+  const currentBanner = bannerPreview || formData.profileBanner?.url || '';
   const isGoogleAuth = clerkUser?.externalAccounts?.some(account => account.provider === 'google') || false;
   const profileInitial = formData.name?.trim()?.charAt(0)?.toUpperCase() || 'U';
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">Profile details</h2>
+        <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Profile details</h2>
       </div>
 
       {/* Success Message */}
       {updateSuccess && (
-        <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg text-green-800 text-sm">
+        <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-700 text-sm font-medium animate-in fade-in slide-in-from-top-1">
           <Check className="w-4 h-4" />
           <span>Profile updated successfully!</span>
         </div>
@@ -544,41 +626,85 @@ const ProfileSection = () => {
 
       {/* Profile Section */}
       <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-gray-700">Profile</h3>
+        <h3 className="text-sm font-semibold text-gray-700">Public Profile</h3>
 
-        <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <div className="p-6 flex flex-col sm:flex-row items-center sm:items-start gap-6">
-            <div className="relative group">
-              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center ring-4 ring-white shadow-lg transition-opacity ${photoUploading ? 'opacity-50' : ''}`}>
-                {currentPhoto ? (
-                  <img src={currentPhoto} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="text-white text-3xl font-semibold">
-                    {profileInitial}
-                  </span>
-                )}
-              </div>
-              <label 
-                htmlFor="photo-upload" 
-                className={`absolute bottom-0 right-0 p-2.5 bg-white rounded-full shadow border border-gray-100 cursor-pointer hover:bg-gray-50 transition-all hover:scale-105 text-gray-600 hover:text-blue-600 ${photoUploading ? 'pointer-events-none opacity-50' : ''}`}
-                title="Update photo"
-              >
-                <Camera className="w-5 h-5" />
-              </label>
-            </div>
-            
-            <div className="flex-1 text-center sm:text-left flex flex-col justify-center h-full pt-1 sm:pt-3">
-              <h3 className="text-base font-semibold text-gray-900">Profile picture</h3>
-              <p className="text-sm text-gray-500 mt-1 mb-4">PNG, JPG or GIF. Recommended size 1:1, up to 10MB.</p>
+        <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
+          {/* Banner & Avatar Combined Layout */}
+          <div className="relative mb-16">
+            {/* Banner */}
+            <div className="group/banner relative w-full h-36 sm:h-48 bg-slate-50 overflow-hidden">
+              {currentBanner ? (
+                <img src={currentBanner} alt="Profile banner" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50" />
+              )}
               
-              <div className="flex items-center justify-center sm:justify-start gap-3">
-                <label
-                  htmlFor="photo-upload"
-                  className={`px-4 py-2 text-sm font-medium bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors shadow-sm inline-flex items-center gap-2 ${photoUploading ? 'pointer-events-none opacity-70' : ''}`}
+              {/* Banner Actions Overlay */}
+              <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-all opacity-0 group-hover/banner:opacity-100 flex items-start justify-end p-4">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="banner-upload"
+                    className={`px-3 py-1.5 bg-white/90 hover:bg-white text-slate-700 text-sm font-medium rounded-lg shadow-sm backdrop-blur transition-colors cursor-pointer inline-flex items-center gap-2 ${bannerUploading ? 'opacity-50 pointer-events-none' : ''}`}
+                  >
+                    {bannerUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    {currentBanner ? 'Change Banner' : 'Add Banner'}
+                  </label>
+                  <input
+                    ref={bannerInputRef}
+                    id="banner-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBannerChange}
+                    className="hidden"
+                    disabled={bannerUploading}
+                  />
+
+                  {currentBanner && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveBanner}
+                      disabled={bannerUploading}
+                      className="p-1.5 bg-rose-500/90 hover:bg-rose-500 text-white rounded-lg shadow-sm backdrop-blur transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Avatar Section */}
+            <div className="absolute -bottom-10 left-6 sm:left-8">
+              <div className="relative group/avatar inline-block">
+                <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center ring-4 ring-white shadow-md transition-opacity ${photoUploading ? 'opacity-50' : ''}`}>
+                  {currentPhoto ? (
+                    <img src={currentPhoto} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-white text-3xl font-semibold">{profileInitial}</span>
+                  )}
+                </div>
+                
+                {/* Upload overlay */}
+                <label 
+                  htmlFor="photo-upload" 
+                  className={`absolute inset-0 flex items-center justify-center bg-black/40 rounded-full cursor-pointer opacity-0 group-hover/avatar:opacity-100 transition-opacity text-white ${photoUploading ? 'pointer-events-none' : ''}`}
                 >
-                  {photoUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                  {photoUploading ? 'Uploading...' : 'Upload photo'}
+                  {photoUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
                 </label>
+                
+                {/* Independent Photo Delete Button */}
+                {currentPhoto && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    disabled={photoUploading}
+                    className="absolute bottom-0 right-0 p-1.5 bg-white border border-gray-200 text-rose-500 hover:text-rose-600 rounded-full shadow-sm hover:shadow transition-all hover:scale-105 z-10"
+                    title="Remove photo"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 <input
                   ref={fileInputRef}
                   id="photo-upload"
@@ -588,20 +714,21 @@ const ProfileSection = () => {
                   className="hidden"
                   disabled={photoUploading}
                 />
-                
-                <button
-                  type="button"
-                  onClick={handleRemovePhoto}
-                  disabled={!currentPhoto || photoUploading}
-                  className="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 border border-red-100 hover:bg-red-100 rounded-lg transition-colors inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Remove
-                </button>
               </div>
             </div>
           </div>
+          
+          {/* Banner Error if any */}
+          {bannerError && (
+            <div className="px-6 pb-2">
+              <div className="flex items-center gap-2 p-2.5 bg-red-50 border border-red-100 rounded-lg text-red-700 text-sm">
+                <AlertCircle className="w-4 h-4" />
+                <span>{bannerError}</span>
+              </div>
+            </div>
+          )}
 
+          {/* Form Fields */}
           <div className="border-t border-gray-100 divide-y divide-gray-100">
             <div className="p-4">
               <div className="flex items-start justify-between gap-3">

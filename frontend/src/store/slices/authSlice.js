@@ -113,15 +113,16 @@ export const syncUserToMongoDB = createAsyncThunk(
  */
 export const updateUserProfile = createAsyncThunk(
   'auth/updateUserProfile',
-  async ({ fullName, email, profilePhoto, username, bio }, { rejectWithValue }) => {
+  async ({ fullName, email, profilePhoto, profileBanner, username, bio }, { rejectWithValue }) => {
     try {
-      console.log('[AUTH] Updating user profile in MongoDB...', { fullName, email, profilePhoto, username, bio });
+      console.log('[AUTH] Updating user profile in MongoDB...', { fullName, email, profilePhoto, profileBanner, username, bio });
       
       // Update MongoDB
       const { data } = await apiClient.put('/user/profile', {
         fullName,
         email,
         profilePhoto,
+        profileBanner,
         username,
         bio,
       });
