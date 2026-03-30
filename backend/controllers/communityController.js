@@ -4,14 +4,32 @@ const User = require('../models/User');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 const slugify = require('slugify');
 
-const normalizeImagePayload = (value) => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+const normalizeImagePayload = (value, fieldName) => {
+  // Explicit removal: allow null/undefined to clear an image
+  if (value == null) {
     return { url: '', publicId: '' };
   }
 
+  // Reject invalid types instead of silently coercing to empty
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    const error = new Error(`${fieldName} must be null or an object with non-empty url and publicId`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const { url, publicId } = value;
+  const normalizedUrl = typeof url === 'string' ? url.trim() : '';
+  const normalizedPublicId = typeof publicId === 'string' ? publicId.trim() : '';
+
+  if (!normalizedUrl || !normalizedPublicId) {
+    const error = new Error(`${fieldName} must include non-empty url and publicId`);
+    error.statusCode = 400;
+    throw error;
+  }
+
   return {
-    url: typeof value.url === 'string' ? value.url : '',
-    publicId: typeof value.publicId === 'string' ? value.publicId : '',
+    url: normalizedUrl,
+    publicId: normalizedPublicId,
   };
 };
 
@@ -119,8 +137,8 @@ exports.createCommunity = async (req, res) => {
         name: trimmedName,
         slug,
         description: description?.trim() || '',
-        avatar: normalizeImagePayload(avatar),
-        banner: normalizeImagePayload(banner),
+        avatar: normalizeImagePayload(avatar, 'avatar'),
+        banner: normalizeImagePayload(banner, 'banner'),
         creatorId: req.user._id,
         memberCount: 1,
       });
@@ -148,6 +166,9 @@ exports.createCommunity = async (req, res) => {
       data: { ...populated.toJSON(), isFollowing: true },
     });
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('[CREATE COMMUNITY] Error:', error);
     return res.status(500).json({ success: false, message: 'Failed to create community' });
   }
@@ -179,7 +200,7 @@ exports.updateCommunity = async (req, res) => {
 
     // Handle avatar replacement — delete old from Cloudinary before saving new
     if (avatar !== undefined) {
-      const nextAvatar = normalizeImagePayload(avatar);
+      const nextAvatar = normalizeImagePayload(avatar, 'avatar');
       if (community.avatar?.publicId && community.avatar.publicId !== nextAvatar.publicId) {
         await deleteImageFromCloudinary(community.avatar.publicId);
       }
@@ -188,7 +209,7 @@ exports.updateCommunity = async (req, res) => {
 
     // Handle banner replacement — delete old from Cloudinary before saving new
     if (banner !== undefined) {
-      const nextBanner = normalizeImagePayload(banner);
+      const nextBanner = normalizeImagePayload(banner, 'banner');
       if (community.banner?.publicId && community.banner.publicId !== nextBanner.publicId) {
         await deleteImageFromCloudinary(community.banner.publicId);
       }
@@ -215,6 +236,9 @@ exports.updateCommunity = async (req, res) => {
       data: populated.toJSON(),
     });
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('[UPDATE COMMUNITY] Error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update community' });
   }
