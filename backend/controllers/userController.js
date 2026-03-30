@@ -7,6 +7,25 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const normalizeUsername = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
+const parseProfileBannerPayload = (value) => {
+  if (value === null) {
+    return { url: '', publicId: '' };
+  }
+
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Profile banner must be null or an object with non-empty url and publicId.');
+  }
+
+  const url = typeof value.url === 'string' ? value.url.trim() : '';
+  const publicId = typeof value.publicId === 'string' ? value.publicId.trim() : '';
+
+  if (!url || !publicId) {
+    throw new Error('Profile banner must include non-empty url and publicId strings.');
+  }
+
+  return { url, publicId };
+};
+
 const ensureUsernameAvailable = async (username, excludeUserId) => {
   const existing = await User.findOne({ username, _id: { $ne: excludeUserId } });
   return !existing;
@@ -175,31 +194,22 @@ exports.updateUserProfileDetails = async (req, res) => {
     }
 
     if (hasProfileBanner) {
-      if (profileBanner === null) {
-        if (user.profileBanner?.publicId) {
-          await deleteImageFromCloudinary(user.profileBanner.publicId);
-        }
-        user.profileBanner = { url: '', publicId: '' };
-      } else {
-        if (typeof profileBanner !== 'object' || Array.isArray(profileBanner)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Profile banner must be an object with url and publicId.',
-          });
-        }
-
-        const nextBanner = {
-          url: typeof profileBanner.url === 'string' ? profileBanner.url : '',
-          publicId: typeof profileBanner.publicId === 'string' ? profileBanner.publicId : '',
-        };
-
-        const previousPublicId = user.profileBanner?.publicId;
-        if (previousPublicId && previousPublicId !== nextBanner.publicId) {
-          await deleteImageFromCloudinary(previousPublicId);
-        }
-
-        user.profileBanner = nextBanner;
+      let nextBanner;
+      try {
+        nextBanner = parseProfileBannerPayload(profileBanner);
+      } catch (validationError) {
+        return res.status(400).json({
+          success: false,
+          message: validationError.message,
+        });
       }
+
+      const previousPublicId = user.profileBanner?.publicId;
+      if (previousPublicId && previousPublicId !== nextBanner.publicId) {
+        await deleteImageFromCloudinary(previousPublicId);
+      }
+
+      user.profileBanner = nextBanner;
     }
 
     if (hasEmail) {

@@ -97,9 +97,7 @@ return (
                       alt={`${community.name} banner`}
                       className="absolute inset-0 w-full h-full object-cover"
                     />
-                  ) : (
-                    <div className="absolute inset-0 " />
-                  )}
+                  ) : null}
                   <div className="absolute inset-0 bg-black/25 mix-blend-multiply" />
                   {/* Subtle pattern overlay */}
                   <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]" />
