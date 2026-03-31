@@ -3,50 +3,8 @@ import { useSignUp, useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { AuthInput, AuthButton, GoogleButton, Divider, ErrorAlert, InfoAlert, LoadingSpinner, AuthCard } from '../components/auth/CustomAuthComponents';
+import VerificationCodeInput from '../components/auth/VerificationCodeInput';
 
-// Verification code input with 6 squares
-function VerificationCodeInput({ length = 6, value, onChange, disabled }) {
-  const [codes, setCodes] = useState(Array(length).fill(''));
-  const inputs = useRef([]);
-
-  const handleChange = (e, i) => {
-    const val = e.target.value.replace(/\D/, ''); // numeric only
-    if (!val) return;
-
-    const newCodes = [...codes];
-    newCodes[i] = val;
-    setCodes(newCodes);
-    onChange(newCodes.join(''));
-
-    if (i < length - 1) {
-      inputs.current[i + 1].focus();
-    }
-  };
-
-  const handleKeyDown = (e, i) => {
-    if (e.key === 'Backspace' && !codes[i] && i > 0) {
-      inputs.current[i - 1].focus();
-    }
-  };
-
-  return (
-    <div className="flex gap-2 justify-center py-2">
-      {codes.map((code, i) => (
-        <input
-          key={i}
-          ref={(el) => inputs.current[i] = el}
-          value={code}
-          onChange={(e) => handleChange(e, i)}
-          onKeyDown={(e) => handleKeyDown(e, i)}
-          type="text"
-          maxLength={1}
-          disabled={disabled}
-          className="w-12 h-12 text-center text-lg rounded-md border border-gray-300 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
-        />
-      ))}
-    </div>
-  );
-}
 
 export default function SignUpPage() {
   const navigate = useNavigate();

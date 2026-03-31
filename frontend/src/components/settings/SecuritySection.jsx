@@ -319,8 +319,11 @@ const SecuritySection = () => {
                     type="button"
                     onClick={async () => {
                       if (window.confirm("You will be signed out to reset your password. Continue?")) {
-                        await signOut({ redirectUrl: '/forgot-password' });
-                        window.location.href = '/forgot-password'; // Fallback
+                        try {
+                          await signOut();
+                        } finally {
+                          window.location.href = '/forgot-password';
+                        }
                       }
                     }}
                     className="text-blue-600 font-semibold hover:text-blue-800 hover:underline transition-colors"
