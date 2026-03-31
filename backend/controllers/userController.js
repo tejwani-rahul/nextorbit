@@ -272,9 +272,26 @@ exports.updateUserPreferences = async (req, res) => {
       });
     }
 
-    // Update preferences
+    // Deep-merge preferences (handles nested notifications object)
     if (preferences) {
-      user.preferences = { ...user.preferences, ...preferences };
+      const current = user.preferences?.toObject?.() || user.preferences || {};
+
+      if (preferences.notifications && typeof preferences.notifications === 'object') {
+        const currentNotifs = (typeof current.notifications === 'object' && current.notifications !== null)
+          ? current.notifications
+          : { enabled: true, reply: true, like: true, mention: true, modAction: true };
+
+        user.preferences.notifications = { ...currentNotifs, ...preferences.notifications };
+      }
+
+      if (preferences.emailUpdates !== undefined) {
+        user.preferences.emailUpdates = preferences.emailUpdates;
+      }
+
+      if (preferences.theme !== undefined) {
+        user.preferences.theme = preferences.theme;
+      }
+
       await user.save();
     }
 

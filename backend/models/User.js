@@ -62,8 +62,11 @@ const userSchema = new mongoose.Schema(
     // App-specific preferences (not auth-related)
     preferences: {
       notifications: {
-        type: Boolean,
-        default: true,
+        enabled: { type: Boolean, default: true },       // master toggle
+        reply: { type: Boolean, default: true },
+        like: { type: Boolean, default: true },
+        mention: { type: Boolean, default: true },
+        modAction: { type: Boolean, default: true },
       },
       emailUpdates: {
         type: Boolean,

@@ -15,7 +15,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['REPLY', 'LIKE', 'MOD_ACTION', 'MENTION'],
+      enum: ['REPLY', 'LIKE', 'MENTION', 'MOD_ACTION', 'FOLLOW', 'COMMUNITY_INVITE'],
       required: true,
     },
     postId: {
@@ -28,6 +28,11 @@ const notificationSchema = new mongoose.Schema(
       ref: 'Comment',
       default: null,
     },
+    communityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Community',
+      default: null,
+    },
     message: {
       type: String,
       default: '',
@@ -36,12 +41,29 @@ const notificationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Tracks how many events were folded into this notification (e.g. "5 people liked your post")
+    aggregateCount: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    // TTL: Mongo automatically removes the document when this date is in the past
+    expiresAt: {
+      type: Date,
+      default: () => new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), // 90 days
+    },
   },
   { timestamps: true }
 );
 
-// Compound index for efficient queries: fetch unread notifications for a user
+// Primary query index: paginated fetch for a user, newest first
 notificationSchema.index({ recipientId: 1, read: 1, createdAt: -1 });
+
+// Deduplication index: find existing unread notification of the same type for the same target
+notificationSchema.index({ recipientId: 1, type: 1, postId: 1, read: 1 });
+
+// TTL index: MongoDB auto-deletes documents once expiresAt is in the past
+notificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 notificationSchema.method('toJSON', function () {
   const obj = this.toObject();

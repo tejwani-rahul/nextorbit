@@ -1,7 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, MessageSquare, ThumbsUp, Shield, AtSign, Check, Loader2 } from 'lucide-react';
-import api from '../../api/axios';
+import { useSelector, useDispatch } from 'react-redux';
+import { Bell, MessageSquare, ThumbsUp, Shield, AtSign, Check, Loader2, Trash2 } from 'lucide-react';
+import {
+  fetchNotifications,
+  fetchUnreadCount,
+  markNotificationRead,
+  markAllNotificationsRead,
+  deleteNotification,
+  optimisticMarkRead,
+  optimisticDelete,
+} from '../../store/slices/notificationSlice';
 
 const typeConfig = {
   REPLY: { icon: MessageSquare, color: 'text-blue-500', bg: 'bg-blue-50' },
@@ -18,46 +27,35 @@ function timeAgo(dateStr) {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  if (days < 7) return `${days}d ago`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks}w ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
 }
 
 export default function NotificationDropdown() {
   const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const lastUnreadFetchRef = useRef(0);
+  const dispatch = useDispatch();
   const dropdownRef = useRef(null);
 
-  // Fetch notifications when dropdown opens
+  const [isOpen, setIsOpen] = React.useState(false);
+
+  const { items: notifications, unreadCount, loading, lastFetchedAt } = useSelector(
+    (state) => state.notifications
+  );
+
+  // Fetch full list when dropdown opens — only if store is empty (first open ever)
   useEffect(() => {
-    if (isOpen) fetchNotifications();
-  }, [isOpen]);
+    if (isOpen && notifications.length === 0 && !lastFetchedAt) {
+      dispatch(fetchNotifications({ page: 1, limit: 20, force: true }));
+    }
+  }, [isOpen, dispatch, notifications.length, lastFetchedAt]);
 
-  // Initial unread fetch
+  // Fetch unread count once on first mount (if never fetched before)
   useEffect(() => {
-    fetchUnreadCount();
-  }, []);
-
-  // Refresh unread count when app becomes active again.
-  useEffect(() => {
-    const refreshUnreadOnActive = () => {
-      // Basic throttle to avoid duplicate calls when both events fire together.
-      const now = Date.now();
-      if (now - lastUnreadFetchRef.current < 5000) return;
-      if (document.visibilityState !== 'visible') return;
-      fetchUnreadCount();
-    };
-
-    window.addEventListener('focus', refreshUnreadOnActive);
-    document.addEventListener('visibilitychange', refreshUnreadOnActive);
-
-    return () => {
-      window.removeEventListener('focus', refreshUnreadOnActive);
-      document.removeEventListener('visibilitychange', refreshUnreadOnActive);
-    };
-  }, []);
+    dispatch(fetchUnreadCount());  // thunk condition skips if already fresh
+  }, [dispatch]);
 
   // Close on outside click
   useEffect(() => {
@@ -70,41 +68,13 @@ export default function NotificationDropdown() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const fetchUnreadCount = async () => {
-    lastUnreadFetchRef.current = Date.now();
-    try {
-      const res = await api.get('/notifications?limit=1');
-      setUnreadCount(res.data.unreadCount || 0);
-    } catch (err) {
-      // Silently fail
-    }
-  };
+  const handleClick = (notif) => {
+    const notifId = notif.id || notif._id;
 
-  const fetchNotifications = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/notifications?limit=20');
-      setNotifications(res.data.data || []);
-      setUnreadCount(res.data.unreadCount || 0);
-    } catch (err) {
-      console.error('Failed to fetch notifications:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleClick = async (notif) => {
-    // Mark as read
+    // Optimistic mark-as-read + fire API
     if (!notif.read) {
-      try {
-        await api.put(`/notifications/${notif.id || notif._id}/read`);
-        setNotifications(prev =>
-          prev.map(n => (n.id || n._id) === (notif.id || notif._id) ? { ...n, read: true } : n)
-        );
-        setUnreadCount(prev => Math.max(0, prev - 1));
-      } catch (err) {
-        console.error('Failed to mark as read:', err);
-      }
+      dispatch(optimisticMarkRead(notifId));
+      dispatch(markNotificationRead(notifId));
     }
 
     setIsOpen(false);
@@ -116,14 +86,15 @@ export default function NotificationDropdown() {
     }
   };
 
-  const handleMarkAllRead = async () => {
-    try {
-      await api.put('/notifications/read-all');
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch (err) {
-      console.error('Failed to mark all as read:', err);
-    }
+  const handleDelete = (e, notif) => {
+    e.stopPropagation();
+    const notifId = notif.id || notif._id;
+    dispatch(optimisticDelete(notifId));
+    dispatch(deleteNotification(notifId));
+  };
+
+  const handleMarkAllRead = () => {
+    dispatch(markAllNotificationsRead());
   };
 
   return (
@@ -133,10 +104,11 @@ export default function NotificationDropdown() {
         onClick={() => setIsOpen(!isOpen)}
         className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
         title="Notifications"
+        id="notification-bell-button"
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 ring-2 ring-white">
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 ring-2 ring-white animate-pulse">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -148,15 +120,18 @@ export default function NotificationDropdown() {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900">Notifications</h3>
-            {unreadCount > 0 && (
-              <button
-                onClick={handleMarkAllRead}
-                className="text-xs text-indigo-600 font-semibold hover:underline flex items-center gap-1"
-              >
-                <Check className="w-3 h-3" />
-                Mark all read
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {unreadCount > 0 && (
+                <button
+                  onClick={handleMarkAllRead}
+                  className="text-xs text-indigo-600 font-semibold hover:underline flex items-center gap-1"
+                  id="mark-all-read-button"
+                >
+                  <Check className="w-3 h-3" />
+                  Mark all read
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Body */}
@@ -171,28 +146,21 @@ export default function NotificationDropdown() {
                 <p className="text-sm text-slate-500">No notifications yet</p>
               </div>
             ) : (
-              notifications.map(notif => {
+              notifications.map((notif) => {
                 const config = typeConfig[notif.type] || typeConfig.LIKE;
                 const Icon = config.icon;
                 const sender = notif.senderId;
                 const senderName = sender?.fullName || sender?.username || 'Someone';
                 const senderPhoto = sender?.profilePhoto;
-                const actionText =
-                  notif.type === 'REPLY'
-                    ? 'commented on your post'
-                    : notif.type === 'LIKE'
-                    ? 'upvoted your post'
-                    : notif.type === 'MENTION'
-                    ? 'mentioned you in a comment'
-                    : notif.type === 'MOD_ACTION'
-                    ? (notif.message || 'took a moderation action')
-                    : (notif.message || 'sent you a notification');
+
+                // Use the message from the backend (includes aggregation text)
+                const actionText = notif.message || _getDefaultActionText(notif.type);
 
                 return (
                   <button
                     key={notif.id || notif._id}
                     onClick={() => handleClick(notif)}
-                    className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 ${
+                    className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 group ${
                       !notif.read ? 'bg-indigo-50/40' : ''
                     }`}
                   >
@@ -213,20 +181,67 @@ export default function NotificationDropdown() {
                       <p className="text-sm text-slate-800 leading-snug">
                         <span className="font-semibold">{senderName}</span>{' '}{actionText}
                       </p>
-                      <span className="text-xs text-slate-400 mt-0.5 block">{timeAgo(notif.createdAt)}</span>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-xs text-slate-400">{timeAgo(notif.createdAt)}</span>
+                        {notif.aggregateCount > 1 && (
+                          <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                            +{notif.aggregateCount - 1}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    {/* Unread dot */}
-                    {!notif.read && (
-                      <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 flex-shrink-0 mt-1.5" />
-                    )}
+                    {/* Actions */}
+                    <div className="flex items-center gap-1 flex-shrink-0 mt-1">
+                      {/* Delete button (visible on hover) */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => handleDelete(e, notif)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleDelete(e, notif)}
+                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-all"
+                        title="Delete notification"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </div>
+                      {/* Unread dot */}
+                      {!notif.read && (
+                        <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 flex-shrink-0" />
+                      )}
+                    </div>
                   </button>
                 );
               })
             )}
           </div>
+
+          {/* Footer */}
+          {notifications.length > 0 && (
+            <div className="border-t border-slate-100 px-4 py-2.5">
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate('/notifications');
+                }}
+                className="w-full text-center text-xs font-semibold text-indigo-600 hover:text-indigo-700 py-1 hover:bg-indigo-50 rounded-lg transition-colors"
+                id="see-all-notifications-link"
+              >
+                See all notifications →
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
   );
+}
+
+function _getDefaultActionText(type) {
+  switch (type) {
+    case 'REPLY': return 'commented on your post';
+    case 'LIKE': return 'upvoted your post';
+    case 'MENTION': return 'mentioned you in a comment';
+    case 'MOD_ACTION': return 'took a moderation action';
+    default: return 'sent you a notification';
+  }
 }
