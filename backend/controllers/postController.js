@@ -3,7 +3,7 @@ const User = require('../models/User');
 const Comment = require('../models/Comment');
 const Community = require('../models/Community');
 const CommunityFollower = require('../models/CommunityFollower');
-const Notification = require('../models/Notification');
+const NotificationService = require('../services/notificationService');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 const { getClerkUserIdFromRequest } = require('../middleware/authMiddleware');
 
@@ -351,15 +351,14 @@ const toggleLikePost = async (req, res) => {
       { new: true, runValidators: true }
     );
 
-    // Fire-and-forget LIKE notification (only on new upvotes, not self-likes)
-    if (!isUpvoted && action !== 'downvote' && post.author.toString() !== user._id.toString()) {
-      Notification.create({
+    // Fire-and-forget LIKE notification via centralized service
+    if (!isUpvoted && action !== 'downvote') {
+      NotificationService.emit({
         recipientId: post.author,
         senderId: user._id,
         type: 'LIKE',
         postId: post._id,
-        message: `${user.fullName || 'Someone'} upvoted your post`,
-      }).catch(err => console.error('[NOTIFICATION] LIKE error:', err));
+      });
     }
 
     res.status(200).json({ success: true, data: { upvotes: updatedPost.upvotes, downvotes: updatedPost.downvotes || [] } });
