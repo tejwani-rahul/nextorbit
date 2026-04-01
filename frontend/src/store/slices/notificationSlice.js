@@ -7,6 +7,33 @@ import api from '../../api/axios';
 const STALE_LIST_MS = 5 * 60_000;  // 5 min — full notification list
 const STALE_COUNT_MS = 5 * 60_000; // 5 min — unread count
 
+function normalizeListArgs(arg) {
+  return {
+    page: Number(arg?.page ?? 1),
+    limit: Number(arg?.limit ?? 20),
+    force: Boolean(arg?.force),
+  };
+}
+
+function getNotificationIdentity(notif) {
+  return notif?.id || notif?._id || null;
+}
+
+function mergeNotifications(existingItems, incomingItems) {
+  const merged = [...existingItems];
+  const seen = new Set(existingItems.map((notif) => getNotificationIdentity(notif)).filter(Boolean));
+
+  incomingItems.forEach((notif) => {
+    const identity = getNotificationIdentity(notif);
+    if (!identity || !seen.has(identity)) {
+      merged.push(notif);
+      if (identity) seen.add(identity);
+    }
+  });
+
+  return merged;
+}
+
 // ---------------------------------------------------------------------------
 // Async Thunks
 // ---------------------------------------------------------------------------
@@ -24,8 +51,12 @@ export const fetchNotifications = createAsyncThunk(
   {
     // Skip if we already have fresh data (unless force = true)
     condition: (arg, { getState }) => {
-      if (arg?.force) return true;
-      const { lastFetchedAt } = getState().notifications;
+      const { page, limit, force } = normalizeListArgs(arg);
+      if (force || page > 1) return true;
+
+      const queryKey = `${page}:${limit}`;
+      const { lastFetchedAt, lastListQueryKey } = getState().notifications;
+      if (lastListQueryKey !== queryKey) return true;
       if (lastFetchedAt && Date.now() - lastFetchedAt < STALE_LIST_MS) return false;
       return true;
     },
@@ -117,6 +148,7 @@ const notificationSlice = createSlice({
       total: 0,
     },
     lastFetchedAt: null,
+    lastListQueryKey: null,
     lastCountFetchedAt: null,
   },
   reducers: {
@@ -153,11 +185,17 @@ const notificationSlice = createSlice({
         state.error = null;
       })
       .addCase(fetchNotifications.fulfilled, (state, action) => {
+        const { page, limit } = normalizeListArgs(action.meta.arg);
+        const incomingItems = action.payload.data || [];
+
         state.loading = false;
-        state.items = action.payload.data || [];
+        state.items = page > 1
+          ? mergeNotifications(state.items, incomingItems)
+          : incomingItems;
         state.unreadCount = action.payload.unreadCount ?? state.unreadCount;
         state.pagination = action.payload.pagination || state.pagination;
         state.lastFetchedAt = Date.now();
+        state.lastListQueryKey = `${page}:${limit}`;
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
         state.loading = false;

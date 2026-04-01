@@ -109,14 +109,14 @@ async function _emitAsync({
       type,
       postId,
       read: false,
-      createdAt: { $gte: windowStart },
-    }).sort({ createdAt: -1 });
+      lastActivityAt: { $gte: windowStart },
+    }).sort({ lastActivityAt: -1, createdAt: -1 });
 
     if (existing) {
-      // Bump the aggregate count and refresh the timestamp so it surfaces to the top
+      // Bump the aggregate count and refresh activity ordering timestamp.
       existing.aggregateCount += 1;
       existing.message = _buildAggregateMessage(type, existing.aggregateCount);
-      existing.updatedAt = new Date();
+      existing.lastActivityAt = new Date();
       await existing.save();
       return;
     }
@@ -130,6 +130,7 @@ async function _emitAsync({
     postId,
     commentId,
     communityId,
+    lastActivityAt: new Date(),
     message: message || _buildDefaultMessage(type),
   });
 }

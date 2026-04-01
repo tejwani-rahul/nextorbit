@@ -157,59 +157,62 @@ export default function NotificationDropdown() {
                 const actionText = notif.message || _getDefaultActionText(notif.type);
 
                 return (
-                  <button
+                  <div
                     key={notif.id || notif._id}
-                    onClick={() => handleClick(notif)}
                     className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 group ${
                       !notif.read ? 'bg-indigo-50/40' : ''
                     }`}
                   >
-                    {/* Sender avatar */}
-                    <div className="relative flex-shrink-0">
-                      <img
-                        src={senderPhoto || `https://ui-avatars.com/api/?name=${senderName}&size=36`}
-                        alt={senderName}
-                        className="w-9 h-9 rounded-full object-cover"
-                      />
-                      <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${config.bg} flex items-center justify-center ring-2 ring-white`}>
-                        <Icon className={`w-2.5 h-2.5 ${config.color}`} />
+                    <button
+                      type="button"
+                      onClick={() => handleClick(notif)}
+                      className="flex-1 min-w-0 flex items-start gap-3 text-left"
+                    >
+                      {/* Sender avatar */}
+                      <div className="relative flex-shrink-0">
+                        <img
+                          src={senderPhoto || `https://ui-avatars.com/api/?name=${senderName}&size=36`}
+                          alt={senderName}
+                          className="w-9 h-9 rounded-full object-cover"
+                        />
+                        <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${config.bg} flex items-center justify-center ring-2 ring-white`}>
+                          <Icon className={`w-2.5 h-2.5 ${config.color}`} />
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-slate-800 leading-snug">
-                        <span className="font-semibold">{senderName}</span>{' '}{actionText}
-                      </p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-xs text-slate-400">{timeAgo(notif.createdAt)}</span>
-                        {notif.aggregateCount > 1 && (
-                          <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
-                            +{notif.aggregateCount - 1}
-                          </span>
-                        )}
+                      {/* Content */}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-slate-800 leading-snug">
+                          <span className="font-semibold">{senderName}</span>{' '}{actionText}
+                        </p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-xs text-slate-400">{timeAgo(notif.createdAt)}</span>
+                          {notif.aggregateCount > 1 && (
+                            <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                              +{notif.aggregateCount - 1}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Actions */}
                     <div className="flex items-center gap-1 flex-shrink-0 mt-1">
                       {/* Delete button (visible on hover) */}
-                      <div
-                        role="button"
-                        tabIndex={0}
+                      <button
+                        type="button"
                         onClick={(e) => handleDelete(e, notif)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleDelete(e, notif)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-all"
+                        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-all"
                         title="Delete notification"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </div>
+                      </button>
                       {/* Unread dot */}
                       {!notif.read && (
                         <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 flex-shrink-0" />
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}

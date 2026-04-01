@@ -47,6 +47,11 @@ const notificationSchema = new mongoose.Schema(
       default: 1,
       min: 1,
     },
+    // Last interaction timestamp used for feed ordering (e.g. aggregated likes bump this)
+    lastActivityAt: {
+      type: Date,
+      default: Date.now,
+    },
     // TTL: Mongo automatically removes the document when this date is in the past
     expiresAt: {
       type: Date,
@@ -56,8 +61,11 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Primary query index: paginated fetch for a user, newest first
-notificationSchema.index({ recipientId: 1, read: 1, createdAt: -1 });
+// Primary query index: paginated fetch for a user, newest activity first
+notificationSchema.index({ recipientId: 1, lastActivityAt: -1 });
+
+// Unread/count queries for a user
+notificationSchema.index({ recipientId: 1, read: 1, lastActivityAt: -1 });
 
 // Deduplication index: find existing unread notification of the same type for the same target
 notificationSchema.index({ recipientId: 1, type: 1, postId: 1, read: 1 });

@@ -1,19 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import {
-  Bell,
-  MessageSquare,
-  ThumbsUp,
-  Shield,
-  AtSign,
-  Check,
-  CheckCheck,
-  Loader2,
-  Trash2,
-  Inbox,
-  ArrowLeft,
-  Filter,
+  Bell, MessageSquare, ThumbsUp, Shield, AtSign, CheckCheck, Loader2,
+  Trash2, Inbox, ArrowLeft,
 } from 'lucide-react';
 import {
   fetchNotifications,
@@ -293,65 +283,68 @@ export default function NotificationCenter() {
                     const actionText = notif.message || _getDefaultActionText(notif.type);
 
                     return (
-                      <button
+                      <div
                         key={notif.id || notif._id}
-                        onClick={() => handleClick(notif)}
                         className={`w-full flex items-start gap-3 sm:gap-4 px-4 sm:px-5 py-4 text-left hover:bg-slate-50/80 transition-all group ${
                           !notif.read ? 'bg-indigo-50/30' : ''
                         }`}
                       >
-                        {/* Avatar */}
-                        <div className="relative flex-shrink-0">
-                          <img
-                            src={
-                              senderPhoto ||
-                              `https://ui-avatars.com/api/?name=${senderName}&size=44&background=6366f1&color=fff`
-                            }
-                            alt={senderName}
-                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover ring-2 ring-white"
-                          />
-                          <div
-                            className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${config.bg} flex items-center justify-center ring-2 ring-white`}
-                          >
-                            <Icon className={`w-2.5 h-2.5 ${config.color}`} />
+                        <button
+                          type="button"
+                          onClick={() => handleClick(notif)}
+                          className="flex-1 min-w-0 flex items-start gap-3 sm:gap-4 text-left"
+                        >
+                          {/* Avatar */}
+                          <div className="relative flex-shrink-0">
+                            <img
+                              src={
+                                senderPhoto ||
+                                `https://ui-avatars.com/api/?name=${senderName}&size=44&background=6366f1&color=fff`
+                              }
+                              alt={senderName}
+                              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover ring-2 ring-white"
+                            />
+                            <div
+                              className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${config.bg} flex items-center justify-center ring-2 ring-white`}
+                            >
+                              <Icon className={`w-2.5 h-2.5 ${config.color}`} />
+                            </div>
                           </div>
-                        </div>
 
-                        {/* Content */}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-slate-800 leading-snug">
-                            <span className="font-semibold">{senderName}</span>{' '}
-                            {actionText}
-                          </p>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs text-slate-400">
-                              {timeAgo(notif.createdAt)}
-                            </span>
-                            {notif.aggregateCount > 1 && (
-                              <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
-                                +{notif.aggregateCount - 1} more
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm text-slate-800 leading-snug">
+                              <span className="font-semibold">{senderName}</span>{' '}
+                              {actionText}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-xs text-slate-400">
+                                {timeAgo(notif.createdAt)}
                               </span>
-                            )}
+                              {notif.aggregateCount > 1 && (
+                                <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                                  +{notif.aggregateCount - 1} more
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        </button>
 
                         {/* Actions */}
                         <div className="flex items-center gap-1.5 flex-shrink-0 mt-1">
-                          <div
-                            role="button"
-                            tabIndex={0}
+                          <button
+                            type="button"
                             onClick={(e) => handleDelete(e, notif)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleDelete(e, notif)}
-                            className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                            className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
                             title="Delete notification"
                           >
                             <Trash2 className="w-4 h-4" />
-                          </div>
+                          </button>
                           {!notif.read && (
                             <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 flex-shrink-0" />
                           )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

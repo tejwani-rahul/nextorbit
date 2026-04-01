@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
-const User = require('../models/User');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -24,7 +23,7 @@ exports.getNotifications = async (req, res) => {
         .populate('senderId', 'fullName username profilePhoto clerkUserId')
         .populate('postId', 'content')
         .populate('communityId', 'name slug')
-        .sort({ createdAt: -1 })
+        .sort({ lastActivityAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(Number(limit)),
       Notification.countDocuments({ recipientId: req.user._id }),

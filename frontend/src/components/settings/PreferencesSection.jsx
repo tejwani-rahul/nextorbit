@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSelector } from 'react-redux';
-import { Bell, Mail, Palette, MessageSquare, ThumbsUp, AtSign, Shield, Loader2, Check } from 'lucide-react';
+import { Bell, Mail, MessageSquare, ThumbsUp, AtSign, Shield, Loader2, Check } from 'lucide-react';
 import api from '../../api/axios';
 
 const NOTIFICATION_TYPES = [
@@ -54,6 +54,15 @@ const PreferencesSection = () => {
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const savedTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimeoutRef.current) {
+        clearTimeout(savedTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Hydrate from the current user's backend preferences
   useEffect(() => {
@@ -93,7 +102,13 @@ const PreferencesSection = () => {
       try {
         await api.put('/user/preferences', { preferences: updatedPrefs });
         setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
+        if (savedTimeoutRef.current) {
+          clearTimeout(savedTimeoutRef.current);
+        }
+        savedTimeoutRef.current = setTimeout(() => {
+          setSaved(false);
+          savedTimeoutRef.current = null;
+        }, 2000);
       } catch (err) {
         console.error('Failed to save preferences:', err);
       } finally {
@@ -263,7 +278,7 @@ const PreferencesSection = () => {
       <div className="p-6 bg-slate-50 rounded-[24px] border border-slate-200">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-10 h-10 bg-blue-900 rounded-full flex items-center justify-center">
-            <Palette className="w-5 h-5 text-white" />
+            <span className="text-white text-xs font-bold">Aa</span>
           </div>
           <div>
             <h3 className="font-semibold text-gray-900">Appearance</h3>
