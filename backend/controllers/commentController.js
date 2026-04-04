@@ -1,7 +1,7 @@
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const User = require('../models/User');
-const Notification = require('../models/Notification');
+const NotificationService = require('../services/notificationService');
 const { getClerkUserIdFromRequest } = require('../middleware/authMiddleware');
 
 // Backend regex (Node.js supports lookbehinds — safe here)
@@ -97,32 +97,28 @@ const createComment = async (req, res) => {
 
     const populatedComment = await comment.populate('author', '_id username fullName profilePhoto clerkUserId');
 
-    // --- Notifications ---
-    // REPLY notification to post author (don't notify yourself)
-    if (post.author.toString() !== user._id.toString()) {
-      Notification.create({
-        recipientId: post.author,
-        senderId: user._id,
-        type: 'REPLY',
-        postId: post._id,
-        commentId: comment._id,
-        message: `@${user.username || user.fullName?.replace(/\s+/g, '') || 'Someone'} commented on your post`,
-      }).catch((err) => console.error('[NOTIFICATION] REPLY error:', err));
-    }
+    // --- Notifications (delegated to NotificationService) ---
+    // REPLY notification to post author (service handles self-notification guard)
+    NotificationService.emit({
+      recipientId: post.author,
+      senderId: user._id,
+      type: 'REPLY',
+      postId: post._id,
+      commentId: comment._id,
+    });
 
-    // MENTION notifications (filter out self-tags and post author who already got REPLY)
+    // MENTION notifications (filter out post author who already got REPLY)
     const usersToNotify = taggedUsers.filter(
-      (u) => !u._id.equals(user._id) && !u._id.equals(post.author)
+      (u) => !u._id.equals(post.author)
     );
     for (const taggedUser of usersToNotify) {
-      Notification.create({
+      NotificationService.emit({
         recipientId: taggedUser._id,
         senderId: user._id,
         type: 'MENTION',
         postId: post._id,
         commentId: comment._id,
-        message: `@${user.username || user.fullName?.replace(/\s+/g, '') || 'Someone'} mentioned you in a comment`,
-      }).catch((err) => console.error('[NOTIFICATION] MENTION error:', err));
+      });
     }
 
     res.status(201).json({ success: true, data: populatedComment });
