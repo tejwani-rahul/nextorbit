@@ -15,7 +15,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['REPLY', 'LIKE', 'MOD_ACTION', 'MENTION'],
+      enum: ['REPLY', 'LIKE', 'MOD_ACTION', 'MENTION', 'FOLLOW'],
       required: true,
     },
     postId: {
