@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { User, Shield, Loader2 } from 'lucide-react';
+import { User, Shield, Loader2, Sliders } from 'lucide-react';
 import { setActiveSection } from '../../store/slices/settingsSlice';
 import ProfileSection from './ProfileSection';
 import SecuritySection from './SecuritySection';
+import PreferencesSection from './PreferencesSection';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
 const Settings = () => {
@@ -18,6 +19,7 @@ const Settings = () => {
   const sections = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'security', label: 'Security', icon: Shield },
+    { id: 'preferences', label: 'Preferences', icon: Sliders },
   ];
 
   useEffect(() => {
@@ -45,6 +47,8 @@ const Settings = () => {
         return <ProfileSection />;
       case 'security':
         return <SecuritySection />;
+      case 'preferences':
+        return <PreferencesSection />;
       default:
         return <ProfileSection />;
     }
