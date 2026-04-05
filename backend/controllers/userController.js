@@ -272,9 +272,39 @@ exports.updateUserPreferences = async (req, res) => {
       });
     }
 
-    // Update preferences
+    // Deep-merge preferences (handles nested notifications object)
     if (preferences) {
-      user.preferences = { ...user.preferences, ...preferences };
+      const current = user.preferences?.toObject?.() || user.preferences || {};
+
+      // Ensure user.preferences exists and is in sync with current snapshot
+      user.preferences = current;
+
+      if (preferences.notifications !== undefined) {
+        // Handle new object-shaped notifications payload
+        if (preferences.notifications && typeof preferences.notifications === 'object' && !Array.isArray(preferences.notifications)) {
+          const currentNotifs = (typeof current.notifications === 'object' && current.notifications !== null)
+            ? current.notifications
+            : { enabled: true, reply: true, like: true, mention: true, modAction: true };
+
+          user.preferences.notifications = { ...currentNotifs, ...preferences.notifications };
+        // Handle legacy boolean notifications payload (e.g., { notifications: false })
+        } else if (typeof preferences.notifications === 'boolean') {
+          const currentNotifs = (typeof current.notifications === 'object' && current.notifications !== null)
+            ? current.notifications
+            : { enabled: true, reply: true, like: true, mention: true, modAction: true };
+
+          user.preferences.notifications = { ...currentNotifs, enabled: preferences.notifications };
+        }
+      }
+
+      if (preferences.emailUpdates !== undefined) {
+        user.preferences.emailUpdates = preferences.emailUpdates;
+      }
+
+      if (preferences.theme !== undefined) {
+        user.preferences.theme = preferences.theme;
+      }
+
       await user.save();
     }
 
