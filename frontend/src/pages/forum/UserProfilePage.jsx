@@ -316,6 +316,12 @@ export default function UserProfilePage() {
                     <button
                       onClick={handleFollowToggle}
                       disabled={followLoading}
+                      aria-busy={followLoading}
+                      aria-label={followLoading
+                        ? (isFollowing ? 'Following...' : 'Unfollowing...')
+                        : (isFollowing
+                          ? (followHover ? 'Unfollow' : 'Following')
+                          : (isFollowingViewer ? 'Follow Back' : 'Follow'))}
                       onMouseEnter={() => setFollowHover(true)}
                       onMouseLeave={() => setFollowHover(false)}
                       className={`px-6 py-2.5 font-semibold rounded-xl text-sm transition-all shadow-sm active:scale-95 disabled:opacity-60 ${isFollowing
@@ -327,7 +333,10 @@ export default function UserProfilePage() {
                       id="follow-toggle-button"
                     >
                       {followLoading ? (
-                        <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin mx-auto" aria-hidden="true" />
+                          <span className="sr-only">{isFollowing ? 'Following...' : 'Unfollowing...'}</span>
+                        </>
                       ) : isFollowing ? (
                         followHover ? 'Unfollow' : 'Following'
                       ) : (
@@ -378,10 +387,17 @@ export default function UserProfilePage() {
                   </div>
                   <div className="flex items-center gap-3 text-slate-600 text-sm">
                     <Users className="w-4 h-4 text-slate-400" />
-                    <div className="flex items-center gap-4">
-                      <span><span className="font-bold text-slate-900">{followerCount}</span> Followers</span>
-                      <span><span className="font-bold text-slate-900">{followingCount}</span> Following</span>
-                    </div>
+                    {profileLoading ? (
+                      <div className="flex items-center gap-4">
+                        <div className="h-4 bg-slate-200 rounded animate-pulse w-24" />
+                        <div className="h-4 bg-slate-200 rounded animate-pulse w-24" />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-4">
+                        <span><span className="font-bold text-slate-900">{followerCount}</span> Followers</span>
+                        <span><span className="font-bold text-slate-900">{followingCount}</span> Following</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
