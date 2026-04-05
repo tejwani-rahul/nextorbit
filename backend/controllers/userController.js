@@ -664,12 +664,20 @@ exports.getUserProfile = async (req, res) => {
     const Comment = require('../models/Comment');
     const Community = require('../models/Community');
     const CommunityFollower = require('../models/CommunityFollower');
+    const UserFollow = require('../models/UserFollow');
+
+    // Resolve viewer for follow status (may be unauthenticated)
+    let viewerMongoId = null;
+    if (req.auth?.userId) {
+      const viewer = await User.findOne({ clerkUserId: req.auth.userId }).select('_id').lean();
+      if (viewer) viewerMongoId = viewer._id;
+    }
 
     /**
      * OPTIMIZED: Parallel aggregations to get all metrics efficiently
      * Using Promise.all to execute queries in parallel
      */
-    const [postMetrics, commentMetrics, communityMetrics] = await Promise.all([
+    const [postMetrics, commentMetrics, communityMetrics, followerCount, followingCount, viewerFollowDoc, viewerIsFollowedByDoc] = await Promise.all([
       // Count posts and sum upvotes from posts
       Post.aggregate([
         { $match: { author: user._id } },
@@ -744,7 +752,16 @@ exports.getUserProfile = async (req, res) => {
           }
         },
         { $sort: { postCount: -1 } }
-      ])
+      ]),
+      // Follow stats
+      UserFollow.countDocuments({ followingId: user._id }),
+      UserFollow.countDocuments({ followerId: user._id }),
+      viewerMongoId
+        ? UserFollow.findOne({ followerId: viewerMongoId, followingId: user._id }).lean()
+        : null,
+      viewerMongoId
+        ? UserFollow.findOne({ followerId: user._id, followingId: viewerMongoId }).lean()
+        : null,
     ]);
 
     // Extract metrics from results
@@ -774,7 +791,13 @@ exports.getUserProfile = async (req, res) => {
           avatar: c.avatar?.url || '',
           slug: c.slug,
           postCount: c.postCount
-        }))
+        })),
+        followStats: {
+          followerCount,
+          followingCount,
+          isFollowing: !!viewerFollowDoc,
+          isFollowingViewer: !!viewerIsFollowedByDoc,
+        },
       }
     });
   } catch (error) {
