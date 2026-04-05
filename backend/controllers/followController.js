@@ -1,4 +1,3 @@
-const mongoose = require('mongoose');
 const UserFollow = require('../models/UserFollow');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
@@ -9,32 +8,34 @@ const Notification = require('../models/Notification');
  * @access  Private
  */
 exports.toggleFollow = async (req, res) => {
+  let targetUserId = null;
+
   try {
     const { userId: targetClerkId } = req.params;
-    const { id: currentClerkId } = req.clerkUser;
+    const followerId = req.user?._id;
 
-    // Resolve both users to MongoDB ObjectIds
-    const [currentUser, targetUser] = await Promise.all([
-      User.findOne({ clerkUserId: currentClerkId }).select('_id').lean(),
-      User.findOne({ clerkUserId: targetClerkId }).select('_id').lean(),
-    ]);
-
-    if (!currentUser) {
-      return res.status(404).json({ success: false, message: 'Current user not found.' });
+    if (!followerId) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
     }
+
+    // Resolve target user only; auth middleware already hydrated req.user.
+    const targetUser = await User.findOne({ clerkUserId: targetClerkId }).select('_id').lean();
+
     if (!targetUser) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
+    targetUserId = targetUser._id;
+
     // Self-follow guard
-    if (currentUser._id.toString() === targetUser._id.toString()) {
+    if (followerId.toString() === targetUser._id.toString()) {
       return res.status(400).json({ success: false, message: 'You cannot follow yourself.' });
     }
 
     const existing = await UserFollow.findOne({
-      followerId: currentUser._id,
+      followerId,
       followingId: targetUser._id,
-    });
+    }).select('_id').lean();
 
     let isFollowing;
 
@@ -45,7 +46,7 @@ exports.toggleFollow = async (req, res) => {
     } else {
       // Follow
       await UserFollow.create({
-        followerId: currentUser._id,
+        followerId,
         followingId: targetUser._id,
       });
       isFollowing = true;
@@ -53,7 +54,7 @@ exports.toggleFollow = async (req, res) => {
       // Fire FOLLOW notification
       Notification.create({
         recipientId: targetUser._id,
-        senderId: currentUser._id,
+        senderId: followerId,
         type: 'FOLLOW',
         message: 'started following you',
       }).catch(err => console.error('[NOTIFICATION] Follow error:', err));
@@ -69,9 +70,25 @@ exports.toggleFollow = async (req, res) => {
   } catch (error) {
     // Handle race condition: duplicate key from concurrent follow
     if (error.code === 11000) {
+      let followerCount = 0;
+
+      try {
+        if (!targetUserId) {
+          const { userId: targetClerkId } = req.params;
+          const targetUser = await User.findOne({ clerkUserId: targetClerkId }).select('_id').lean();
+          targetUserId = targetUser?._id || null;
+        }
+
+        followerCount = targetUserId
+          ? await UserFollow.countDocuments({ followingId: targetUserId })
+          : 0;
+      } catch (countError) {
+        console.error('[TOGGLE FOLLOW] Duplicate handling error:', countError);
+      }
+
       return res.status(200).json({
         success: true,
-        data: { isFollowing: true },
+        data: { isFollowing: true, followerCount },
         message: 'Already following.',
       });
     }
