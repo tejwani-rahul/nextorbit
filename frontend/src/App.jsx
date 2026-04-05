@@ -29,6 +29,7 @@ import PostDetailPage from './pages/forum/PostDetailPage';
 import UserProfilePage from './pages/forum/UserProfilePage';
 import SearchPage from './pages/forum/SearchPage';
 import CommunityPage from './pages/forum/CommunityPage';
+import NotificationCenter from './pages/NotificationCenter';
 
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
@@ -259,6 +260,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <CommunityPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationCenter />
             </ProtectedRoute>
           }
         />
