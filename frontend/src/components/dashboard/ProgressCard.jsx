@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {
   fetchCareerRoadmaps,
   selectCareerRoadmaps,
@@ -109,10 +109,10 @@ const ProgressCard = () => {
         {roadmaps.length > 1 && (
           <button
             onClick={() => navigate('/career-roadmap')}
-            className="text-sm font-medium text-gray-900 hover:text-gray-700 flex items-center gap-1"
+            className="text-sm font-medium text-slate-500 hover:text-emerald-600 transition-colors flex items-center"
           >
             Browse all courses
-             <ArrowRight className="w-4 h-4" />
+             <ChevronRight className="w-4 h-4 ml-1" />
           </button>
         )}
       </div>

@@ -132,15 +132,30 @@ const Dashboard = () => {
           </div>
           <div className="space-y-6">
             <RecentCertificates />
+            <CommunityPreview />
             {/* <BadgeGallery /> preserved but not displayed right now as requested */}
             {/* <TasksList /> */}
           </div>
         </div>
 
-        <div className="mt-8 grid lg:grid-cols-2 gap-6">
-          <RoadmapPreview />
-          <CommunityPreview />
+        <div className="mt-8 gap-6">
+          {/* <RoadmapPreview /> */}
         </div>
+
+        {/* Dashboard Footer */}
+        <footer className="mt-12 pt-6 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-500">
+          <div className="flex items-center flex-wrap gap-4 md:gap-6">
+            <a href="#" className="hover:text-emerald-600 transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-emerald-600 transition-colors">Terms of Use</a>
+            <a href="#" className="hover:text-emerald-600 transition-colors">Contact</a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 transition-colors flex items-center gap-1">
+              GitHub
+            </a>
+          </div>
+          <div className="text-center md:text-right">
+            &copy; {new Date().getFullYear()} NextOrbit.com. All Rights Reserved.   
+          </div>
+        </footer>
       </main>
     </div>
   );
