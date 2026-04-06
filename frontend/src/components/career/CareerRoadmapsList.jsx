@@ -90,7 +90,7 @@ const CareerRoadmapsList = () => {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <DashboardNavbar />
+      <DashboardNavbar mobileTitle="Career Roadmaps"/>
 
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         <div className="max-w-5xl mx-auto">
