@@ -173,7 +173,7 @@ const SkillProgress = () => {
       <main className="flex-1 px-3 sm:px-4 lg:px-6 py-6 pt-20 lg:pt-10">
         <div className="max-w-5xl mx-auto">
           {/* Header */}
-          <div className="mb-6 sm:mb-8 text-center sm:text-left">
+          <div className="mb-6 sm:mb-8 text-left sm:text-left">
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
               Skill Learning Progress
             </h1>
