@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, ArrowRight } from 'lucide-react';
+import { BookOpen, ChevronRight } from 'lucide-react';
 
 const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
   const navigate = useNavigate();
@@ -33,10 +33,10 @@ const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/skills')}
-            className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1"
+            className="text-sm font-medium text-slate-500 hover:text-emerald-600 transition-colors flex items-center"
           >
             Browse
-            <ArrowRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4 ml-1" />
           </button>
         </div>
       </div>
@@ -100,17 +100,17 @@ const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
           )}
         </div>
       ) : (
-        <div className="bg-white border-2 border-dashed border-slate-300 rounded-[32px] p-8 text-center">
+        <div className="bg-white border-2 border-dashed border-slate-300 rounded-3xl p-4 text-center">
           <div className="w-15 h-14 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-4">
             <BookOpen className="w-10 h-10 text-slate-400" />
           </div>
           <p className="text-gray-600 mb-6">You have not enrolled in any courses yet.</p>
-          <button
+          {/* <button
             onClick={() => navigate('/skills')}
-            className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-full hover:shadow-lg hover:scale-105 transition-all"
+            className="px-4 py-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 transition w-fit hover:scale-102 transition-all"
           >
             Browse Courses
-          </button>
+          </button> */}
         </div>
       )}
     </div>
