@@ -24,6 +24,7 @@ const uploadRoutes = require('./routes/upload');
 const communityRoutes = require('./routes/communities');
 const searchRoutes = require('./routes/search');
 const notificationRoutes = require('./routes/notifications');
+const followRoutes = require('./routes/follow');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -97,6 +98,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/communities', communityRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/follow', followRoutes);
 
 
 // Error handling
