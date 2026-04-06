@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronRight } from 'lucide-react';
 
-const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
+const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading }) => {
   const navigate = useNavigate();
 
   // Determine badge color based on level
@@ -13,7 +13,7 @@ const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
       default: return 'bg-slate-100 text-slate-700';
     }
   };
-  
+
   // Determine progress bar color
   const getProgressColor = (level) => {
     switch(level) {
@@ -24,9 +24,21 @@ const SkillLearningPreview = ({ inProgressCourses, statistics }) => {
     }
   };
 
+  if (isLearningLoading) {
+    return (
+      <div className="w-full h-80 bg-white rounded-3xl border border-slate-100 shadow-sm p-6 relative overflow-hidden">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent" />    
+        <div className="w-1/4 h-6 bg-slate-100 rounded-md mb-4 block" />
+        <div className="space-y-4">
+          <div className="w-full h-24 bg-slate-50 rounded-xl block" />
+          <div className="w-full h-24 bg-slate-50 rounded-xl block" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
-
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm uppercase tracking-[0.3em] text-gray-500">Skill Learning</h2>

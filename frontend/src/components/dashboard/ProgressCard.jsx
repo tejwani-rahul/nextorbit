@@ -5,12 +5,14 @@ import { ChevronRight } from 'lucide-react';
 import {
   fetchCareerRoadmaps,
   selectCareerRoadmaps,
+  selectCareerRoadmapsLoading
 } from '../../store/slices/careerRoadmapSlice';
 
 const ProgressCard = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const roadmaps = useSelector(selectCareerRoadmaps);
+  const isLoading = useSelector(selectCareerRoadmapsLoading);
 
   useEffect(() => {
     dispatch(fetchCareerRoadmaps());
@@ -47,7 +49,7 @@ const ProgressCard = () => {
     (activeRoadmap.roadmapData?.domains || []).forEach((domain) => {
       (domain.topics || []).forEach((topic) => {
         (topic.units || []).forEach((unit, index) => {
-          const topicId = topic.id || topic._id || topic.title || 'topic';
+          const topicId = topic.id || topic._id || topic.title || 'topic';      
           allUnits.push({
             id: `${topicId}-unit-${index}`,
             title: typeof unit === 'string' ? unit : unit?.title,
@@ -72,6 +74,16 @@ const ProgressCard = () => {
       nextCheckpoint: nextUnit?.title || (progress >= 100 ? 'All checkpoints completed' : 'Continue current roadmap'),
     };
   }, [activeRoadmap]);
+
+  if (isLoading && roadmaps.length === 0) {
+    return (
+      <div className="w-full h-64 bg-white rounded-3xl border border-slate-100 shadow-sm p-6 relative overflow-hidden">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent" />    
+        <div className="w-1/3 h-6 bg-slate-100 rounded-md mb-4 block" />
+        <div className="w-full h-full bg-slate-50 rounded-xl block" />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
