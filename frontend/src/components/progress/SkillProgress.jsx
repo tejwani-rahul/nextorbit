@@ -15,6 +15,30 @@ import {
   selectLearningError,
 } from '../../store/slices/learningSlice';
 
+// Smooth skeleton for skill progress courses
+const CourseSkeleton = () => (
+  <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8 min-h-[160px] flex flex-col relative overflow-hidden mb-4 shadow-sm">
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+      <div className="flex-1">
+        <div className="h-6 bg-slate-100 rounded-md w-3/4 mb-3" />
+        <div className="flex gap-2">
+          <div className="h-5 bg-slate-100 rounded-md w-20" />
+          <div className="h-5 bg-slate-100 rounded-md w-24" />
+        </div>
+      </div>
+      <div className="h-10 bg-slate-100 rounded-xl w-32" />
+    </div>
+    <div className="mt-4 bg-slate-50 border border-slate-100 p-4 rounded-xl relative z-10">
+      <div className="flex justify-between mb-2">
+        <div className="h-3 bg-slate-200 rounded w-24" />
+        <div className="h-3 bg-slate-200 rounded w-8" />
+      </div>
+      <div className="h-2 w-full bg-slate-200 rounded-full" />
+    </div>
+  </div>
+);
+
 const SkillProgress = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -149,23 +173,6 @@ const SkillProgress = () => {
   const specializationsCount = statistics?.specializations || 0;
   const avgProgress = statistics?.overallProgress || 0;
 
-  // Early return for loading state - MUST be after all hooks
-  if (loading && allCourses.length === 0) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar />
-        <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <div className="inline-block w-12 h-12 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mb-4"></div>
-              <p className="text-gray-500">Loading your progress...</p>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Skill Progress" />
@@ -258,7 +265,13 @@ const SkillProgress = () => {
           )}
 
           {/* Course List */}
-          {allCourses.length === 0 ? (
+          {loading && allCourses.length === 0 ? (
+            <div className="space-y-4">
+              <CourseSkeleton />
+              <CourseSkeleton />
+              <CourseSkeleton />
+            </div>
+          ) : allCourses.length === 0 ? (
             <div className="bg-white border-2 border-dashed border-slate-200 rounded-2xl sm:rounded-3xl p-8 sm:p-12 text-center max-w-2xl mx-auto mt-8 sm:mt-12">
               <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-4 sm:mb-5 shadow-sm">
                 <BookOpen className="w-6 h-6 sm:w-8 sm:h-8 text-slate-400" />

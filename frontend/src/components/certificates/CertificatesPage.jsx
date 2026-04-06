@@ -4,6 +4,25 @@ import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
 import apiClient from '../../api/axios';
 
+// Smooth skeleton for certificates
+const CertificateSkeleton = () => (
+  <div className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-hidden flex flex-col relative h-[420px]">
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+    <div className="h-[200px] bg-slate-50 relative z-10" />
+    <div className="p-6 flex-1 flex flex-col bg-white relative z-10">
+      <div className="h-7 bg-slate-100 rounded-md w-3/4 mb-4" />
+      <div className="space-y-2 mb-7">
+        <div className="h-4 bg-slate-100 rounded-md w-1/2" />
+        <div className="h-4 bg-slate-100 rounded-md w-1/3" />
+      </div>
+      <div className="flex gap-3 mt-auto">
+        <div className="flex-1 h-[52px] bg-slate-100 rounded-[16px]" />
+        <div className="w-[52px] h-[52px] flex-shrink-0 bg-slate-100 rounded-[16px]" />
+      </div>
+    </div>
+  </div>
+);
+
 /**
  * CertificatesPage Component
  * 
@@ -146,11 +165,10 @@ const CertificatesPage = () => {
 
           {/* Loading State */}
           {loading && (
-            <div className="flex items-center justify-center py-20 bg-white rounded-3xl border border-slate-100 shadow-sm">
-              <div className="text-center">
-                <Loader2 className="w-10 h-10 animate-spin text-blue-600 mx-auto mb-4" />
-                <p className="text-gray-600 font-medium">Loading your certificates...</p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <CertificateSkeleton />
+              <CertificateSkeleton />
+              <CertificateSkeleton />
             </div>
           )}
 

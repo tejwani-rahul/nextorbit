@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -9,14 +9,21 @@ import {
   selectLearningStatistics,
   fetchEnrollments
 } from '../../store/slices/learningSlice';
-import ProgressCard from './ProgressCard';
-import BadgeGallery from './BadgeGallery';
-import RecentCertificates from './RecentCertificates';
-import TasksList from './TasksList';
-import RoadmapPreview from './RoadmapPreview';
-import CommunityPreview from './CommunityPreview';
 import DashboardNavbar from './DashboardNavbar';
-import SkillLearningPreview from './SkillLearningPreview';
+
+const ProgressCard = lazy(() => import('./ProgressCard'));
+const RecentCertificates = lazy(() => import('./RecentCertificates'));
+const CommunityPreview = lazy(() => import('./CommunityPreview'));
+const SkillLearningPreview = lazy(() => import('./SkillLearningPreview'));
+
+// Smooth, simple generic skeleton for the dashboard elements
+const DashboardSkeleton = ({ height = 'h-64' }) => (
+  <div className={`w-full ${height} bg-white rounded-3xl border border-slate-100 shadow-sm p-6 relative overflow-hidden`}>
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent" />
+    <div className="w-1/3 h-6 bg-slate-100 rounded-md mb-4" />
+    <div className="w-full h-full bg-slate-50 rounded-xl" />
+  </div>
+);
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -123,16 +130,24 @@ const Dashboard = () => {
 
         <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
           <div className="space-y-6">
-            <ProgressCard statistics={statistics} />
+            <Suspense fallback={<DashboardSkeleton height="h-64" />}>
+              <ProgressCard statistics={statistics} />
+            </Suspense>
 
-            <SkillLearningPreview
-              inProgressCourses={inProgressCourses}
-              statistics={statistics}
-            />
+            <Suspense fallback={<DashboardSkeleton height="h-80" />}>
+              <SkillLearningPreview
+                inProgressCourses={inProgressCourses}
+                statistics={statistics}
+              />
+            </Suspense>
           </div>
           <div className="space-y-6">
-            <RecentCertificates />
-            <CommunityPreview />
+            <Suspense fallback={<DashboardSkeleton height="h-56" />}>
+              <RecentCertificates />
+            </Suspense>
+            <Suspense fallback={<DashboardSkeleton height="h-96" />}>
+              <CommunityPreview />
+            </Suspense>
             {/* <BadgeGallery /> preserved but not displayed right now as requested */}
             {/* <TasksList /> */}
           </div>

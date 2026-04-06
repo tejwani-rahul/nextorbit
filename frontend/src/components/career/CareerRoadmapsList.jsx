@@ -11,6 +11,38 @@ import {
 } from '../../store/slices/careerRoadmapSlice';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
+// Smooth skeleton for career roadmaps
+const RoadmapSkeleton = () => (
+  <div className="bg-white rounded-2xl border-2 border-slate-100 p-4 min-h-[220px] flex flex-col relative overflow-hidden">
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+    <div className="relative z-10">
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3 w-full">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 flex-shrink-0" />
+          <div className="h-6 bg-slate-100 rounded-md w-2/3" />
+        </div>
+      </div>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col gap-2 w-1/3">
+          <div className="h-4 bg-slate-100 rounded-md w-3/4" />
+          <div className="h-4 bg-slate-100 rounded-md w-1/2" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-10 h-10 rounded-full bg-slate-100" />
+          <div className="flex flex-col gap-1 w-12">
+            <div className="h-4 bg-slate-100 rounded-md w-full" />
+            <div className="h-3 bg-slate-100 rounded-md w-3/4" />
+          </div>
+        </div>
+      </div>
+      <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between">
+        <div className="h-4 bg-slate-100 rounded-md w-1/4" />
+        <div className="h-4 bg-slate-100 rounded-md w-1/4" />
+      </div>
+    </div>
+  </div>
+);
+
 const CareerRoadmapsList = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -141,11 +173,11 @@ const CareerRoadmapsList = () => {
 
           {/* Loading State */}
           {loading && (
-            <div className="flex items-center justify-center py-32">
-              <div className="text-center">
-                <div className="w-12 h-12 border-4 border-gray-900 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                <p className="text-gray-600 font-medium">Loading your roadmaps...</p>
-              </div>
+            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-5">
+              <RoadmapSkeleton />
+              <RoadmapSkeleton />
+              <RoadmapSkeleton />
+              <RoadmapSkeleton />
             </div>
           )}
 
