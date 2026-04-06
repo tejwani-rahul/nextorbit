@@ -17,6 +17,15 @@ const TYPE_INSTRUCTIONS = {
     '"challenge" should be null for concept units.'
   ].join(' '),
 
+  'deep-dive': [
+    'This is an advanced, in-depth exploration of a topic.',
+    '"description" should go beyond the basics and explain internal mechanisms, trade-offs, and edge cases.',
+    '"whyItMatters" should focus on real-world performance, scalability, reliability, or security implications.',
+    '"exampleCode" should illustrate non-trivial usage, including edge cases or advanced configuration.',
+    '"commonMistakes" should highlight subtle bugs or misunderstandings that appear only in complex scenarios.',
+    '"challenge" should be null for deep-dive units.'
+  ].join(' '),
+
   practice: [
     'Focus on hands-on learning — the learner should BUILD something.',
     '"description" should outline the exercise goal and expected outcome.',
@@ -50,6 +59,15 @@ const TYPE_INSTRUCTIONS = {
     '"exampleCode" should show a key architectural snippet from the finished project.',
     '"keyTakeaways" should summarize the skills demonstrated by completing this project.',
     '"commonMistakes" should list architectural mistakes to avoid in this type of project.'
+  ].join(' '),
+
+  'real-world-case': [
+    'This is a case-study grounded in a realistic production scenario.',
+    '"description" should set the context: the system, constraints, and problem being solved.',
+    '"whyItMatters" should connect the case to common situations engineers face in real teams and codebases.',
+    '"exampleCode" should show key excerpts or simplified versions of the real-world implementation.',
+    '"commonMistakes" should describe incorrect decisions or approaches that teams often take in this scenario.',
+    '"challenge" should be an optional follow-up task asking the learner to adapt the case to a new but similar context (or null if not applicable).'
   ].join(' ')
 };
 
@@ -129,7 +147,7 @@ FOR EVERY UNIT, produce a JSON object with these 7 fields:
 6. "exampleCode" — A practical ${toolName || ''} code snippet (or null if purely conceptual).
    - Use ${currentYear} syntax and modern APIs. Include inline comments.
    - For pitfall units: show WRONG code first (commented "// ❌ Wrong"), then CORRECT (commented "// ✅ Correct").
-7. "challenge" — For practice/capstone units ONLY (null for concept/pattern/pitfall):
+7. "challenge" — Required for practice/capstone, optional for real-world-case, null for concept/deep-dive/pattern/pitfall:
    { "prompt": "What to build...", "hints": ["Hint 1", "Hint 2"], "starterCode": "// optional starter" }
 
 ---
