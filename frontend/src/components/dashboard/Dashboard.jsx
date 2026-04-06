@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
 import useAuth from '../../hooks/useAuth';
-import { 
-  selectEnrollments, 
+import {
+  selectEnrollments,
   selectInProgressSubCourses,
   selectLearningStatistics,
-  fetchEnrollments 
+  fetchEnrollments
 } from '../../store/slices/learningSlice';
 import ProgressCard from './ProgressCard';
 import BadgeGallery from './BadgeGallery';
+import RecentCertificates from './RecentCertificates';
 import TasksList from './TasksList';
 import RoadmapPreview from './RoadmapPreview';
 import CommunityPreview from './CommunityPreview';
@@ -85,46 +86,54 @@ const Dashboard = () => {
 
       <DashboardNavbar />
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="bg-gradient-to-r from-white to-slate-50 rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-gray-500">Today</p>
-            <h1 className="text-3xl font-semibold text-gray-900 mt-3">
+<div className="bg-gradient-to-r from-white to-slate-50 rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 relative overflow-hidden">
+         
+          {/* Subtle background decoration */}
+          <div className="absolute top-0 right-0 -mt-20 -mr-20 w-80 h-80 bg-gradient-to-bl from-emerald-50 via-blue-50/50 to-transparent rounded-full blur-3xl opacity-60 pointer-events-none"></div>
+
+          <div className="relative z-10 w-full lg:max-w-[50%]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-100 rounded-full text-emerald-600 text-[11px] font-bold uppercase tracking-wider mb-5 shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+            </div>
+            
+            <h1 className="text-3xl sm:text-4xl font-semibold text-gray-900 tracking-tight">
               Welcome back, {user?.fullName || user?.name || 'User'}
             </h1>
-            <p className="text-gray-600 mt-2">
+            
+            <p className="text-slate-500 mt-4 text-[16px] leading-relaxed">
               {statistics?.totalEnrolled > 0 
-                ? `You're enrolled in ${statistics.totalEnrolled} ${statistics.totalEnrolled === 1 ? 'course' : 'courses'}. Your overall progress is ${statistics.overallProgress}%.`
-                : "You haven't enrolled in any courses yet. Browse skills to get started!"
+                ? `You're currently making progress in ${statistics.totalEnrolled - statistics.completedCourses} active ${statistics.totalEnrolled === 1 ? 'path' : 'paths'}. Keep up the great work and reaching for your goals!`
+                : "You haven't enrolled in any courses yet. Browse the skills catalog to start your learning journey today!"
               }
             </p>
           </div>
-          <div className="flex items-center gap-4">
+
+          <div className="relative z-10 flex items-center justify-start lg:justify-end w-full lg:w-auto mt-2 lg:mt-0">
             {statistics?.totalEnrolled > 0 && (
-              <div className="text-right">
+              <div className="text-left lg:text-right">
                 <p className="text-sm text-gray-600">Progress Summary</p>
-                <p className="text-lg font-medium text-gray-800">
+                <p className="text-[18px] font-medium text-gray-800 mt-1">
                   {statistics.completedCourses} completed · {statistics.inProgressCourses} in progress
                 </p>
               </div>
             )}
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xl font-semibold text-white shadow-lg">
-              {user?.fullName?.[0] || user?.name?.[0] || 'N'}
-            </div>
           </div>
         </div>
 
         <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
           <div className="space-y-6">
             <ProgressCard statistics={statistics} />
-            
-            <SkillLearningPreview 
-              inProgressCourses={inProgressCourses} 
-              statistics={statistics} 
+
+            <SkillLearningPreview
+              inProgressCourses={inProgressCourses}
+              statistics={statistics}
             />
           </div>
           <div className="space-y-6">
-            <BadgeGallery />
-            <TasksList />
+            <RecentCertificates />
+            {/* <BadgeGallery /> preserved but not displayed right now as requested */}
+            {/* <TasksList /> */}
           </div>
         </div>
 
