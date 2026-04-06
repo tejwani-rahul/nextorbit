@@ -94,6 +94,50 @@ const CareerRoadmapsList = () => {
 
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         <div className="max-w-5xl mx-auto">
+          {/* Header */}
+          <div className="mb-6 sm:mb-8 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
+                Career Roadmaps
+              </h1>
+              <p className="text-slate-500 font-medium text-xs sm:text-sm md:text-base">
+                Track and manage your AI-generated career learning paths.
+              </p>
+            </div>
+            {!loading && !error && roadmaps.length > 0 && (
+              <button
+                onClick={() => navigate('/career-roadmap/create')}
+                className="px-4 py-2 sm:px-5 sm:py-2.5 text-sm sm:text-base bg-gray-900 text-white rounded-full font-medium hover:bg-gray-800 transition-all duration-200 flex items-center gap-2 shadow-sm w-fit shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Roadmap</span>
+              </button>
+            )}
+          </div>
+
+
+                  {/* Header
+            <div className="bg-gradient-to-r from-white to-slate-50 rounded-2xl border border-slate-100 shadow-sm p-6 lg:p-8 mb-8">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Your Learning Paths</p>
+                    <h1 className="text-2xl lg:text-3xl font-semibold text-gray-900">
+                      Career Roadmaps
+                    </h1>
+                    <p className="text-gray-600 text-sm mt-1">
+                      {roadmaps.length} {roadmaps.length === 1 ? 'roadmap' : 'roadmaps'} created
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate('/career-roadmap/create')}
+                    className="px-5 py-2.5 bg-gray-900 text-white rounded-full font-medium hover:bg-gray-800 transition-all duration-200 flex items-center gap-2 shadow-sm w-fit"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Roadmap</span>
+                  </button>
+                </div>
+              </div> */}
+
 
           {/* Loading State */}
           {loading && (
@@ -127,11 +171,6 @@ const CareerRoadmapsList = () => {
           {/* ═══════ EMPTY STATE — No roadmaps yet ═══════ */}
           {!loading && !error && roadmaps.length === 0 && (
             <div className="flex flex-col min-h-[75vh]">
-              {/* Title - Top Left */}
-              <div className="w-full">
-                <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Your Learning Paths</p>
-                <h1 className="text-2xl lg:text-3xl font-semibold text-gray-900">Career Roadmaps</h1>
-              </div>
 
               {/* Premium CTA Card - Centered */}
               <div className="flex-1 flex items-center justify-center py-8">
@@ -186,28 +225,6 @@ const CareerRoadmapsList = () => {
           {/* ═══════ HAS ROADMAPS — Header + Grid ═══════ */}
           {!loading && !error && roadmaps.length > 0 && (
             <>
-              {/* Header */}
-              <div className="bg-gradient-to-r from-white to-slate-50 rounded-2xl border border-slate-100 shadow-sm p-6 lg:p-8 mb-8">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Your Learning Paths</p>
-                    <h1 className="text-2xl lg:text-3xl font-semibold text-gray-900">
-                      Career Roadmaps
-                    </h1>
-                    <p className="text-gray-600 text-sm mt-1">
-                      {roadmaps.length} {roadmaps.length === 1 ? 'roadmap' : 'roadmaps'} created
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => navigate('/career-roadmap/create')}
-                    className="px-5 py-2.5 bg-gray-900 text-white rounded-full font-medium hover:bg-gray-800 transition-all duration-200 flex items-center gap-2 shadow-sm w-fit"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>New Roadmap</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Roadmaps - List on mobile, Card grid on desktop */}
               <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-5">
                 {roadmaps.map((roadmap) => {
@@ -372,7 +389,7 @@ const CareerRoadmapsList = () => {
                               {roadmap.roadmapData?.domains?.length || 0} Domains
                             </span>
                             <div className="flex items-center gap-1 text-xs font-bold transition-colors text-gray-400 group-hover:text-gray-600">
-                              <span>Open Roadmap</span>
+                              <span>View Roadmap</span>
                               <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                             </div>
                           </div>
