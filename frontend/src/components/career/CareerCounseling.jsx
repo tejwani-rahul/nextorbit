@@ -373,12 +373,17 @@ const CareerCounseling = () => {
 
         {/* Chat Container - ALL UNCHANGED BELOW THIS POINT */}
         <div className="flex-1 flex flex-col max-w-auto mx-auto w-full overflow-hidden">
-          <div 
-            ref={scrollContainerRef} 
-            onScroll={handleScroll}  
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
             className="flex-1 overflow-y-auto"
           >
-            {messages.length === 0 && !isStreaming && (
+            {(loading || (urlChatId && currentChatId !== urlChatId)) && messages.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full px-4 py-20 space-y-4">
+                <Loader2 className="w-10 h-10 animate-spin text-blue-600 opacity-50" />
+                <p className="text-gray-500 font-medium animate-pulse">Loading your conversation...</p>
+              </div>
+            ) : messages.length === 0 && !isStreaming && (
               <div className="flex flex-col items-center justify-center h-full px-4 py-20">
                 <div className="mb-8">
                   <div className="w-20 h-20 rounded-2xl bg-blue-600 flex items-center justify-center shadow-md">
@@ -431,7 +436,7 @@ const CareerCounseling = () => {
             )}
 
             {messages.length > 0 && (
-              <div className="px-4 py-6 space-y-4 max-w-4xl mx-auto" aria-live="polite">
+              <div className="px-4 py-6 space-y-4 max-w-5xl mx-auto" aria-live="polite">
                 {messages.map((message, index) => (
                   <div key={message.id || `msg-${index}`}>
                     <div
@@ -439,19 +444,13 @@ const CareerCounseling = () => {
                         message.role === 'user' ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
-                      <div
-                        className={`flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center shadow-sm ${
-                          message.role === 'user'
-                            ? 'bg-gray-900 text-white'
-                            : 'bg-blue-600 text-white'
-                        }`}
-                      >
-                        {message.role === 'user' ? (
-                          <UserIcon className="w-4 h-4" />
-                        ) : (
+                      {message.role !== 'user' && (
+                        <div
+                          className="flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center shadow-sm bg-blue-600 text-white"
+                        >
                           <Sparkles className="w-5 h-5" />
-                        )}
-                      </div>
+                        </div>
+                      )}
 
                       <div className={`flex-1 max-w-[85%] md:max-w-[75%] ${message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}`}>
                         <div className="flex flex-col gap-2">
@@ -466,13 +465,6 @@ const CareerCounseling = () => {
                             <div className="text-[15px] leading-7 whitespace-pre-wrap break-words">
                               {message.message}
                             </div>
-                            {message.timestamp && (
-                              <div className={`text-xs mt-2 ${
-                                message.role === 'user' ? 'text-blue-100' : 'text-gray-400'
-                              }`}>
-                                {new Date(message.timestamp).toLocaleTimeString()}
-                              </div>
-                            )}
                           </div>
 
                           {/* Retry UI - Only for failed user messages */}
