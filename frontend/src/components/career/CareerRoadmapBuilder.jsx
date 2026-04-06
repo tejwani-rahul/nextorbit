@@ -539,7 +539,7 @@ const CareerRoadmapBuilder = () => {
         </div>
       </div>
 
-      <DashboardNavbar />
+      <DashboardNavbar mobileTitle="Career Roadmap"/>
       <main className={`flex-1 min-w-0 ${currentStep === 5 ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
         {/* Progress Indicator */}
         {currentStep < 5 && (
