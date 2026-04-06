@@ -7,7 +7,8 @@ import {
   selectEnrollments,
   selectInProgressSubCourses,
   selectLearningStatistics,
-  fetchEnrollments
+  fetchEnrollments,
+  selectLearningLoading
 } from '../../store/slices/learningSlice';
 import DashboardNavbar from './DashboardNavbar';
 
@@ -42,6 +43,7 @@ const Dashboard = () => {
   const enrollments = useSelector(selectEnrollments);
   const inProgressCourses = useSelector(selectInProgressSubCourses); // Only in-progress courses
   const statistics = useSelector(selectLearningStatistics);
+  const isLearningLoading = useSelector(selectLearningLoading);
 
   // Prevent repeated fetches - only fetch once when dashboard mounts
   const hasFetchedRef = useRef(false);
@@ -57,13 +59,30 @@ const Dashboard = () => {
 
   if (loading || !dataLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-600 font-medium">
-            {loading ? 'Authenticating...' : 'Loading your dashboard...'}
-          </p>
-        </div>
+      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+        <DashboardNavbar />
+        <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 relative overflow-hidden min-h-[160px]">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+            <div className="relative z-10 w-full lg:max-w-[50%] space-y-4">
+              <div className="w-32 h-6 bg-slate-100 rounded-full" />
+              <div className="w-3/4 h-10 bg-slate-100 rounded-lg" />
+              <div className="w-full h-12 bg-slate-50 rounded-md" />
+            </div>
+            <div className="relative z-10 w-full lg:w-48 h-12 bg-slate-100 rounded-md mt-4 lg:mt-0" />
+          </div>
+
+          <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+            <div className="space-y-6">
+              <DashboardSkeleton height="h-64" />
+              <DashboardSkeleton height="h-80" />
+            </div>
+            <div className="space-y-6">
+              <DashboardSkeleton height="h-56" />
+              <DashboardSkeleton height="h-96" />
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -138,6 +157,7 @@ const Dashboard = () => {
               <SkillLearningPreview
                 inProgressCourses={inProgressCourses}
                 statistics={statistics}
+                isLearningLoading={isLearningLoading}
               />
             </Suspense>
           </div>
