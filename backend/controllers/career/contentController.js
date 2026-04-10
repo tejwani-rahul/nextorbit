@@ -7,7 +7,6 @@ const CareerRoadmapEnrollment = require('../../models/CareerRoadmapEnrollment');
 
 function hasUnitResources(unit) {
   if (!unit || typeof unit !== 'object') return false;
-  if (unit.resourcesFetched === true) return true;
 
   const resources = unit.resources || {};
   const videos = Array.isArray(resources.videos) ? resources.videos : [];
@@ -15,6 +14,48 @@ function hasUnitResources(unit) {
   const tutorials = Array.isArray(resources.tutorials) ? resources.tutorials : [];
 
   return videos.length > 0 || documentation.length > 0 || tutorials.length > 0;
+}
+
+function mergeResourcePayloadIntoUnits(baseUnits, resourceUnits, requestedUnitId = null) {
+  if (!Array.isArray(baseUnits) || baseUnits.length === 0) return [];
+  if (!Array.isArray(resourceUnits) || resourceUnits.length === 0) return baseUnits;
+
+  const requestedUnitIdLower = requestedUnitId ? String(requestedUnitId).toLowerCase() : null;
+
+  return baseUnits.map(baseUnit => {
+    const baseUnitIdLower = String(baseUnit.id || '').toLowerCase();
+
+    if (requestedUnitIdLower && baseUnitIdLower && baseUnitIdLower !== requestedUnitIdLower) {
+      return baseUnit;
+    }
+
+    const match = resourceUnits.find(resourceUnit => {
+      const resourceUnitIdLower = String(resourceUnit.id || '').toLowerCase();
+      if (baseUnitIdLower && resourceUnitIdLower) {
+        return resourceUnitIdLower === baseUnitIdLower;
+      }
+
+      const baseTitle = String(baseUnit.title || '').toLowerCase().trim();
+      const resourceTitle = String(resourceUnit.title || '').toLowerCase().trim();
+      return baseTitle && resourceTitle && baseTitle === resourceTitle;
+    });
+
+    if (!match) {
+      return baseUnit;
+    }
+
+    const mergedResources = match.resources || baseUnit.resources;
+    const mergedHasResources = hasUnitResources({ resources: mergedResources });
+
+    return {
+      ...baseUnit,
+      resources: mergedResources,
+      resourcesFetched: mergedHasResources || match.resourcesFetched === true,
+      resourcesFetchedAt: match.resourcesFetchedAt || baseUnit.resourcesFetchedAt || null,
+      resourcesLastAttemptedAt: match.resourcesLastAttemptedAt || baseUnit.resourcesLastAttemptedAt || null,
+      resourcesFetchStatus: match.resourcesFetchStatus || baseUnit.resourcesFetchStatus || null
+    };
+  });
 }
 
 /**
@@ -131,7 +172,7 @@ exports.getModuleContent = async (req, res) => {
               context,
               { unitId }
             );
-            units = resourceResult.units;
+            units = mergeResourcePayloadIntoUnits(units, resourceResult.units, unitId);
             if (resourceResult.resourcesEnrichedCount > 0) {
               source = 'cache_resources_generated';
             }
@@ -176,7 +217,7 @@ exports.getModuleContent = async (req, res) => {
           context,
           { unitId }
         );
-        units = resourceResult.units;
+        units = mergeResourcePayloadIntoUnits(units, resourceResult.units, unitId);
         if (resourceResult.resourcesEnrichedCount > 0) {
           source = 'generated_with_resources';
         }

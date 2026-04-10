@@ -87,6 +87,12 @@ const EMPTY_RESOURCES = {
   tutorials: []
 };
 
+const DEFAULT_RESOURCE_RETRY_TTL_MS = 6 * 60 * 60 * 1000;
+const parsedRetryTtl = Number.parseInt(process.env.RESOURCE_FETCH_RETRY_TTL_MS || '', 10);
+const RESOURCE_FETCH_RETRY_TTL_MS = Number.isFinite(parsedRetryTtl) && parsedRetryTtl > 0
+  ? parsedRetryTtl
+  : DEFAULT_RESOURCE_RETRY_TTL_MS;
+
 function hasNonEmptyResources(resources) {
   if (!resources || typeof resources !== 'object') return false;
   const videos = Array.isArray(resources.videos) ? resources.videos : [];
@@ -102,6 +108,27 @@ function normalizeResources(resources) {
     documentation: Array.isArray(resources.documentation) ? resources.documentation : [],
     tutorials: Array.isArray(resources.tutorials) ? resources.tutorials : []
   };
+}
+
+function parseTimestamp(value) {
+  if (!value) return null;
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function shouldAttemptResourceFetch(unit, nowMs) {
+  if (hasNonEmptyResources(unit.resources)) {
+    return false;
+  }
+
+  const lastAttemptRaw = unit.resourcesLastAttemptedAt || unit.resourcesFetchedAt;
+  const lastAttemptMs = parseTimestamp(lastAttemptRaw);
+
+  if (!lastAttemptMs) {
+    return true;
+  }
+
+  return nowMs - lastAttemptMs >= RESOURCE_FETCH_RETRY_TTL_MS;
 }
 
 /**
@@ -152,6 +179,7 @@ exports.enrichRoadmapUnitResources = async (
 
   let resourcesEnrichedCount = 0;
   let isUpdated = false;
+  const nowMs = Date.now();
   const resourceScope = [toolName, moduleName, topic.name].filter(Boolean).join(' ');
   const resourceSkillName = [careerName, toolName].filter(Boolean).join(' ').trim() || 'Software Developer';
 
@@ -162,28 +190,52 @@ exports.enrichRoadmapUnitResources = async (
       continue;
     }
 
-    const alreadyFetched = unit.resourcesFetched === true || hasNonEmptyResources(unit.resources);
-    if (alreadyFetched) {
-      if (unit.resourcesFetched !== true) {
+    const hasResources = hasNonEmptyResources(unit.resources);
+    if (hasResources) {
+      if (unit.resourcesFetched !== true || unit.resourcesFetchStatus !== 'success') {
         unit.resourcesFetched = true;
+        unit.resourcesFetchStatus = 'success';
+        if (!unit.resourcesFetchedAt) {
+          unit.resourcesFetchedAt = new Date(nowMs).toISOString();
+        }
         isUpdated = true;
       }
       continue;
     }
 
+    if (!shouldAttemptResourceFetch(unit, nowMs)) {
+      continue;
+    }
+
+    const attemptedAt = new Date().toISOString();
+
     const resourceQuery = [resourceScope, unit.title].filter(Boolean).join(' ').trim() || unit.title;
 
     let fetchedResources = { ...EMPTY_RESOURCES };
+    let fetchStatus = 'empty';
     try {
       fetchedResources = normalizeResources(await fetchTopicResources(resourceQuery, resourceSkillName));
+      if (hasNonEmptyResources(fetchedResources)) {
+        fetchStatus = 'success';
+      }
     } catch (error) {
+      fetchStatus = 'failed';
       console.warn(`⚠️ [Content Resources] Resource fetch failed for unit "${unit.title}": ${error.message}`);
     }
 
     unit.resources = fetchedResources;
-    unit.resourcesFetched = true;
-    unit.resourcesFetchedAt = new Date().toISOString();
-    resourcesEnrichedCount += 1;
+    unit.resourcesLastAttemptedAt = attemptedAt;
+    unit.resourcesFetchStatus = fetchStatus;
+
+    if (fetchStatus === 'success') {
+      unit.resourcesFetched = true;
+      unit.resourcesFetchedAt = attemptedAt;
+      resourcesEnrichedCount += 1;
+    } else {
+      unit.resourcesFetched = false;
+      unit.resourcesFetchedAt = null;
+    }
+
     isUpdated = true;
   }
 
