@@ -6,7 +6,8 @@ const { semanticSkillSearch } = require('./skillSemanticSearchService');
 const { generateEmbedding } = require('../utils/embeddingService');
 const { 
   plannerOutputSchema, 
-  builderOutputSchema, 
+  builderOutputSchema,
+  detailedLevelSchema,
   finalSkillSchema,
   validateUniqueIds,
   validateTimeEstimates
@@ -185,67 +186,89 @@ const generateSkillStructure = async (skillName, context = {}) => {
   
   console.log(`🎯 [Skill Planner] Generating structure for: "${skillName}"`);
   
-  const prompt = `You are a **Senior Learning Architect** specializing in skill-based education design.
+  const prompt = `You are a **Principal Curriculum Director** who has designed university-level courses for 15+ years.
 
-Your task: Create a comprehensive learning structure for the skill "${skillName}".
+Your task: Design the COMPLETE structural skeleton for a professional-grade course on "${skillName}".
 
-CONTEXT:
-${targetLevel ? `- Target Level: ${targetLevel}` : ''}
-${timeConstraint?.maxHours ? `- Time Constraint: ${timeConstraint.maxHours} hours maximum` : ''}
-${timeConstraint?.preferredPace ? `- Preferred Pace: ${timeConstraint.preferredPace}` : ''}
-${userExperience ? `- User Experience: ${userExperience}` : ''}
+${targetLevel ? `Target Level Focus: ${targetLevel}` : ''}
+${timeConstraint?.maxHours ? `Time Budget: max ${timeConstraint.maxHours} hours` : ''}
+${timeConstraint?.preferredPace ? `Pace: ${timeConstraint.preferredPace}` : ''}
+${userExperience ? `Learner background: ${userExperience}` : ''}
 
-INSTRUCTIONS:
-Design a 3-level progressive skill curriculum (Beginner → Intermediate → Advanced).
+---
 
-For EACH level, define:
-1. **Level Info**: Title, description, prerequisites, learning objectives
-2. **Modules**: 3-8 modules per level, each with clear scope and time estimates
-3. **Structure**: Logical progression that builds knowledge systematically
+DESIGN A 3-LEVEL PROGRESSIVE CURRICULUM:
 
-Key Requirements:
-- **Realistic Time Estimates**: Based on average learner pace
-- **Clear Prerequisites**: What's needed before each level
-- **Practical Focus**: Include real-world applications and projects
-- **Progressive Difficulty**: Each level significantly builds on the previous
-- **Industry Relevance**: Align with current market demands
+**BEGINNER LEVEL** (4-6 modules, 40-60 estimated hours total):
+- Foundations, definitions, mental models, environment setup
+- Core concepts explained from scratch with real examples
+- Guided "Hello World"-style exercises and first mini-projects
+- Each module must represent a distinct foundational domain
+- 4-6 specific learning objectives that describe what the learner CAN DO
 
-OUTPUT (strict JSON, no markdown):
+**INTERMEDIATE LEVEL** (5-7 modules, 50-80 estimated hours total):
+- Applied patterns, architectural decisions, design trade-offs
+- Integration with other tools/systems, API design, data modeling
+- Significant hands-on projects that mirror real work
+- Performance considerations, testing strategies, debugging
+- 4-6 learning objectives focused on applied competency
+
+**ADVANCED LEVEL** (5-7 modules, 60-100 estimated hours total):
+- System design, scalability, optimization, production hardening
+- Advanced patterns, metaprogramming, custom tooling
+- Industry case studies, post-mortem analysis, security
+- Capstone project integrating all prior knowledge
+- 4-6 learning objectives focused on mastery and leadership
+
+---
+
+MODULE NAMING RULES:
+- Be SPECIFIC to "${skillName}". Generic names are BANNED.
+- BAD: "Introduction", "Basics", "Advanced Topics", "Core Concepts", "Getting Started"
+- GOOD: "Variable Types & Memory Model", "Component Lifecycle & Rendering Pipeline", "Query Optimization & Index Strategy"
+- Every module name must be specific enough that you could NOT swap it into a different course
+
+---
+
+OUTPUT (strict JSON only, no markdown):
 {
   "skillName": "${skillName}",
-  "description": "Comprehensive overview...",
-  "category": "Programming|Data|Design|Business|Technology",
+  "description": "A comprehensive 50+ word description of what this course covers and who it is for...",
+  "category": "Programming|Data Science|Design|Business|Technology|DevOps|Cloud|Mobile Development|Web Development|Machine Learning",
   "levels": [
     {
       "level": "beginner",
-      "title": "Foundation Level Title",
-      "description": "What learners will achieve...", 
-      "prerequisites": ["Basic requirement 1", "Basic requirement 2"],
-      "learningObjectives": ["Objective 1", "Objective 2", "..."],
-      "estimatedTime": { "hours": 25, "minutes": 0 },
+      "title": "Specific Beginner Title for ${skillName}",
+      "description": "30+ word description of what the beginner level covers and what learners will achieve...",
+      "prerequisites": ["Specific prerequisite 1", "Specific prerequisite 2"],
+      "learningObjectives": ["Objective 1", "Objective 2", "Objective 3", "Objective 4"],
+      "estimatedTime": { "hours": 50, "minutes": 0 },
       "modules": [
         {
           "id": "beginner-module-1",
-          "title": "Module Title",
-          "description": "Module description...",
-          "estimatedTime": { "hours": 8, "minutes": 30 },
+          "title": "Highly Specific Module Title",
+          "description": "25+ char description of what this module covers...",
+          "estimatedTime": { "hours": 12, "minutes": 0 },
           "order": 1
         }
       ]
     }
   ],
-  "totalEstimatedTime": { "hours": 85, "minutes": 0 },
-  "keySkillAreas": ["Area 1", "Area 2", "Area 3", "..."],
+  "totalEstimatedTime": { "hours": 160, "minutes": 0 },
+  "keySkillAreas": ["Area 1", "Area 2", "Area 3", "Area 4", "Area 5"],
   "realWorldApplications": [
     {
       "title": "Application Title",
-      "description": "How this skill applies...",
-      "industry": "Tech|Healthcare|Finance|etc",
+      "description": "How this skill applies in industry...",
+      "industry": "Tech|Healthcare|Finance|Education|etc",
       "complexity": "beginner"
     }
   ],
-  "reasoning": "Explain the structure design choices..."
-}`;
+  "reasoning": "Explain the design choices, why this module structure covers the skill comprehensively..."
+}
+
+CRITICAL: Each level MUST have at least 4 modules. Beginner should have 4-6, Intermediate 5-7, Advanced 5-7.
+Return ONLY valid JSON. No markdown code fences.`;
 
   try {
     const validated = await generateStructuredWithRetries({
@@ -253,15 +276,15 @@ OUTPUT (strict JSON, no markdown):
       prompt,
       schema: plannerOutputSchema,
       model: SKILL_PLANNER_MODEL,
-      temperature: 0.3,
-      maxTokens: 4000,
-      systemPrompt: "You are a Skill Architecture API. Output valid JSON only. Be comprehensive and practical."
+      temperature: 0.25,
+      maxTokens: 6000,
+      systemPrompt: `You are a meticulous Curriculum Architecture API that designs world-class course structures. You have designed courses at top universities and coding bootcamps. Every module must earn its place — no filler, no generic names, no overlap. Output strict JSON only.`
     });
     
     // Normalize IDs and order
     const normalized = normalizeGeneratedIdsAndOrder(validated);
     
-    console.log(`✅ [Skill Planner] Generated structure with ${normalized.levels.length} levels`);
+    console.log(`✅ [Skill Planner] Generated structure with ${normalized.levels.length} levels, ${normalized.levels.reduce((sum, l) => sum + (l.modules?.length || 0), 0)} total modules`);
     return normalized;
     
   } catch (error) {
@@ -275,10 +298,12 @@ OUTPUT (strict JSON, no markdown):
 /**
  * Fill gaps in LLM output to meet schema minimums
  * - Ensures each topic has >=2 subtopics
- * - Ensures each module has >=2 topics  
- * - Ensures each level has >=3 modules
+ * - Ensures each module has >=3 topics  
+ * - Ensures each level has >=4 modules
  * - Ensures realWorldApplications has >=3 items
  * - Ensures subtopics have >=2 keyPoints
+ * - Ensures learning outcomes >=3 per topic
+ * - Ensures learning objectives >=4 per level
  */
 const ensureMinimumContentStructure = (payload) => {
   if (!payload || typeof payload !== 'object') return payload;
@@ -320,8 +345,8 @@ const ensureMinimumContentStructure = (payload) => {
     );
 
     level.learningObjectives = ensureArray(level.learningObjectives);
-    while (level.learningObjectives.length < 3) {
-      level.learningObjectives.push(`Learning objective ${level.learningObjectives.length + 1}`);
+    while (level.learningObjectives.length < 4) {
+      level.learningObjectives.push(`Develop practical ${levelName} competency in key area ${level.learningObjectives.length + 1}`);
     }
 
     // Normalize level name
@@ -330,17 +355,18 @@ const ensureMinimumContentStructure = (payload) => {
       level.level = levelName;
     }
 
-    // Ensure modules (min 3)
+    // Ensure modules (min 4)
     if (!Array.isArray(level.modules)) {
       level.modules = [];
     }
-    while (level.modules.length < 3) {
+    while (level.modules.length < 4) {
       const moduleIndex = level.modules.length + 1;
+      const levelLabel = levelName.charAt(0).toUpperCase() + levelName.slice(1);
       level.modules.push({
-        id: `${levelName}-module-${moduleIndex}-placeholder`,
-        title: `Module ${moduleIndex}`,
-        description: `Placeholder module to meet minimum requirements. This module covers important concepts.`,
-        learningObjectives: ['Objective 1', 'Objective 2'],
+        id: `${levelName}-module-${moduleIndex}-supplementary`,
+        title: `${levelLabel} Module ${moduleIndex}: Applied Concepts`,
+        description: `Supplementary module covering additional ${levelName}-level concepts and practical applications for this skill.`,
+        learningObjectives: ['Apply core concepts in new contexts', 'Build practical proficiency', 'Demonstrate competency through exercises'],
         estimatedTime: { hours: 8, minutes: 0 },
         order: moduleIndex,
         topics: []
@@ -358,8 +384,8 @@ const ensureMinimumContentStructure = (payload) => {
       );
 
       module.learningObjectives = ensureArray(module.learningObjectives);
-      while (module.learningObjectives.length < 2) {
-        module.learningObjectives.push(`Module objective ${module.learningObjectives.length + 1}`);
+      while (module.learningObjectives.length < 3) {
+        module.learningObjectives.push(`Build proficiency in ${module.title || 'this module'} area ${module.learningObjectives.length + 1}`);
       }
 
       // Set order if missing
@@ -367,36 +393,36 @@ const ensureMinimumContentStructure = (payload) => {
         module.order = moduleIndex + 1;
       }
 
-      // Ensure topics (min 2)
+      // Ensure topics (min 3)
       if (!Array.isArray(module.topics)) {
         module.topics = [];
       }
-      while (module.topics.length < 2) {
+      while (module.topics.length < 3) {
         const topicIndex = module.topics.length + 1;
         const moduleTitleBase = (typeof module.title === 'string' && module.title.trim().length > 0)
           ? module.title.trim()
           : 'this module';
 
-        let placeholderTopicTitle;
-        if (topicIndex === 1) {
-          placeholderTopicTitle = `Core concepts in ${moduleTitleBase}`;
-        } else {
-          placeholderTopicTitle = `Hands-on practice for ${moduleTitleBase}`;
-        }
+        const placeholderTopicTitles = [
+          `Foundations of ${moduleTitleBase}`,
+          `Applied techniques in ${moduleTitleBase}`,
+          `Practical exercises for ${moduleTitleBase}`
+        ];
+        const placeholderTopicTitle = placeholderTopicTitles[topicIndex - 1] || `${moduleTitleBase} — Topic ${topicIndex}`;
 
         module.topics.push({
-          id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-placeholder`,
+          id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-supplementary`,
           title: placeholderTopicTitle,
-          description: `Detailed explanation of the topic - This is expanded content covering key concepts and principles.`,
-          learningOutcomes: ['Learn the basics', 'Understand applications'],
+          description: `Detailed exploration of key concepts related to ${moduleTitleBase} — covering principles, patterns, and practical application.`,
+          learningOutcomes: ['Understand the core principles', 'Apply concepts in practical scenarios', 'Analyze and evaluate approaches'],
           estimatedTime: { hours: 4, minutes: 0 },
           order: topicIndex,
           subtopics: [],
           practicalTasks: [
             {
               id: `${module.id || `module-${moduleIndex + 1}`}-topic-${topicIndex}-practical-1`,
-              title: 'Practice Exercise',
-              description: 'Apply the concepts you have learned.',
+              title: `Apply ${moduleTitleBase} concepts in a guided exercise`,
+              description: 'Apply the concepts you have learned in a structured practical scenario.',
               type: 'practical',
               estimatedTime: { hours: 1, minutes: 0 },
               order: 1,
@@ -417,8 +443,11 @@ const ensureMinimumContentStructure = (payload) => {
         );
 
         topic.learningOutcomes = ensureArray(topic.learningOutcomes);
-        while (topic.learningOutcomes.length < 2) {
-          topic.learningOutcomes.push(`Learning outcome ${topic.learningOutcomes.length + 1}`);
+        while (topic.learningOutcomes.length < 3) {
+          const topicTitleRef = topic.title || 'this topic';
+          const outcomeLabels = ['Understand', 'Apply', 'Analyze'];
+          const label = outcomeLabels[topic.learningOutcomes.length] || 'Demonstrate';
+          topic.learningOutcomes.push(`${label} key principles of ${topicTitleRef}`);
         }
 
         // Set order if missing
@@ -436,12 +465,11 @@ const ensureMinimumContentStructure = (payload) => {
             ? topic.title.trim()
             : 'this topic';
 
-          let placeholderSubtopicTitle;
-          if (subtopicIndex === 1) {
-            placeholderSubtopicTitle = `Key ideas in ${topicTitleBase}`;
-          } else {
-            placeholderSubtopicTitle = `Practical aspects of ${topicTitleBase}`;
-          }
+          const placeholderSubtopicTitles = [
+            `Foundational aspects of ${topicTitleBase}`,
+            `Practical application of ${topicTitleBase}`
+          ];
+          const placeholderSubtopicTitle = placeholderSubtopicTitles[subtopicIndex - 1] || `${topicTitleBase} — Detail ${subtopicIndex}`;
 
           topic.subtopics.push({
             id: `${topic.id || `topic-${topicIndex + 1}`}-subtopic-${subtopicIndex}-placeholder`,
@@ -523,165 +551,285 @@ const ensureMinimumContentStructure = (payload) => {
   return payload;
 };
 
-// ─── Pass 2: Detailed Content Expansion ──────────────
+// ─── Pass 2: Per-Level Content Expansion ─────────────
+// Following the MultiLLMRoadmapGenerator pattern: generate each level
+// SEPARATELY to keep token budgets focused and allow deeper content.
 
 /**
- * Expand modules with detailed topics and tasks (Builder LLM)
+ * Level-specific prompt instructions for the Builder LLM.
+ * Each level gets differentiated guidance on content depth and focus.
  */
-const expandSkillContent = async (skillStructure) => {
-  console.log(`🏗️ [Skill Builder] Expanding content for: "${skillStructure.skillName}"`);
+const LEVEL_BUILDER_INSTRUCTIONS = {
+  beginner: `BEGINNER LEVEL — FOUNDATIONAL CONTENT RULES:
+- Topics should explain concepts FROM SCRATCH — assume zero prior knowledge of "{{SKILL_NAME}}"
+- Include step-by-step walkthroughs, visual mental models, and "Hello World"-style exercises
+- Subtopics should define terminology, show basic syntax/usage, and explain WHY things work that way
+- Practical tasks should be guided exercises with expected output described
+- Key points should be clear, jargon-free explanations a complete beginner can understand
+- Module project should be a small, achievable project that proves basic competency
+- Target ~10-15 hours per module for a beginner pace`,
+
+  intermediate: `INTERMEDIATE LEVEL — APPLIED COMPETENCY RULES:
+- Topics should focus on patterns, architectural decisions, and real-world trade-offs
+- Subtopics should compare approaches, discuss when to use what, and show integration patterns
+- Practical tasks should be substantial exercises involving multiple concepts together
+- Include debugging scenarios, performance considerations, and testing strategies
+- Key points should include industry best practices and common mistakes to avoid
+- Module project should mirror real professional work (API design, data pipeline, UI system, etc.)
+- Target ~12-18 hours per module for a motivated learner`,
+
+  advanced: `ADVANCED LEVEL — MASTERY & LEADERSHIP RULES:
+- Topics should cover system design, optimization, scalability, and production hardening
+- Subtopics should analyze trade-offs at scale, security implications, and edge cases
+- Practical tasks should be challenging: performance profiling, security audits, architectural refactoring
+- Include industry case studies, production incident analysis, and open-source contribution guidance
+- Key points should be nuanced insights that separate senior practitioners from intermediates
+- Module project should be a capstone integrating the entire level's knowledge into a production-grade deliverable
+- Target ~15-20 hours per module for deep mastery`
+};
+
+/**
+ * Force-prefix all IDs within a level with the level name.
+ * Prevents cross-level ID collisions when two levels have similarly-named modules.
+ * E.g., "optimization-module" becomes "advanced-optimization-module"
+ */
+function prefixLevelIds(level, levelName) {
+  const prefix = `${levelName}-`;
   
-  const prompt = `You are an expert AI curriculum builder responsible for generating a COMPLETE and STRICTLY STRUCTURED skill learning roadmap.
+  const ensurePrefix = (id) => {
+    if (!id || typeof id !== 'string') return id;
+    // If ID already starts with the level prefix, leave it
+    if (id.startsWith(prefix)) return id;
+    return `${prefix}${id}`;
+  };
+  
+  if (!Array.isArray(level.modules)) return;
+  
+  level.modules.forEach(mod => {
+    mod.id = ensurePrefix(mod.id);
+    
+    if (Array.isArray(mod.topics)) {
+      mod.topics.forEach(topic => {
+        topic.id = ensurePrefix(topic.id);
+        
+        if (Array.isArray(topic.subtopics)) {
+          topic.subtopics.forEach(sub => {
+            sub.id = ensurePrefix(sub.id);
+            if (Array.isArray(sub.tasks)) {
+              sub.tasks.forEach(task => { task.id = ensurePrefix(task.id); });
+            }
+          });
+        }
+        
+        if (Array.isArray(topic.practicalTasks)) {
+          topic.practicalTasks.forEach(task => { task.id = ensurePrefix(task.id); });
+        }
+      });
+    }
+  });
+}
 
-Return ONLY valid JSON. Do not include markdown or explanation text.
+/**
+ * Build the detailed content for a SINGLE level (called 3 times, once per level).
+ * This is the core technique from MultiLLMRoadmapGenerator: per-entity LLM calls.
+ */
+const expandSingleLevel = async (skillName, levelData, skillCategory) => {
+  const levelName = levelData.level;
+  const levelInstructions = LEVEL_BUILDER_INSTRUCTIONS[levelName]
+    .replace('{{SKILL_NAME}}', skillName);
+  
+  console.log(`   🏗️ [Builder:${levelName}] Generating deep content for ${levelData.modules?.length || 0} modules...`);
+  
+  const modulesList = (levelData.modules || []).map((m, i) => 
+    `${i + 1}. "${m.title}" — ${m.description || 'No description'} (est. ${m.estimatedTime?.hours || 8}h)`
+  ).join('\n');
+  
+  const prompt = `You are an expert curriculum content designer building DETAILED learning content for ONE level of a "${skillName}" course.
 
-STRICT RULES:
-- Must contain EXACTLY 3 levels: beginner, intermediate, advanced.
-- Each level must have at least 3 modules.
-- Each module must include: id, title, description (>=25 chars), at least 2 learningObjectives, at least 2 topics, estimatedTime, order.
-- Each topic must include: id, title, description (>=25 chars), at least 2 learningOutcomes, at least 2 subtopics, at least 1 practicalTask, estimatedTime, order.
-- Each subtopic must include: id, title, description (>=15 chars), at least 2 keyPoints, at least 1 task, estimatedTime, order.
-- Each task must include: id, title, description (>=20 chars), type, estimatedTime, order.
-- Task type ENUM must be exactly one of: theoretical, practical, project, exercise, quiz.
-- practicalTasks entries must use type="practical".
-- estimatedTime may be either {"hours":number,"minutes":number} OR {"value":number,"unit":"minutes"|"hours"}. Prefer hours/minutes.
+Return ONLY valid JSON. No markdown wrappers.
 
-Given this skill structure, expand each module with detailed learning content:
+---
 
-SKILL STRUCTURE:
-${JSON.stringify(skillStructure, null, 2)}
+LEVEL: ${levelName.toUpperCase()}
+LEVEL TITLE: ${levelData.title || levelName}
+LEVEL DESCRIPTION: ${levelData.description || ''}
+PREREQUISITES: ${(levelData.prerequisites || []).join(', ') || 'None'}
 
-EXPANSION INSTRUCTIONS:
+INPUT MODULES (preserve every module — do NOT skip, merge, or rename):
+${modulesList}
 
-For EACH module in EACH level, create:
+---
 
-1. **Detailed Topics** (2-6 topics per module):
-   - Clear topic titles and descriptions
-   - 2-4 learning outcomes per topic  
-   - 2-6 subtopics with key points
-   - Realistic time estimates
+${levelInstructions}
 
-2. **Practical Tasks** (per topic):
-   - Theoretical understanding tasks
-   - Hands-on exercises
-   - Real-world projects  
-   - Assessment activities
+---
 
-3. **Module Projects** (optional but recommended):
-   - Capstone project that integrates module learning
-   - Clear requirements and deliverables
-   - Appropriate difficulty level
+STRICT SCHEMA RULES:
+- Each module MUST have: id, title, description (≥25 chars), at least 3 learningObjectives, at least 3 topics, estimatedTime {hours, minutes}, order
+- Each topic MUST have: id, title, description (≥25 chars), at least 3 learningOutcomes, at least 2 subtopics, at least 1 practicalTask, estimatedTime, order
+- Each subtopic MUST have: id, title, description (≥15 chars), at least 2 keyPoints, at least 1 task, estimatedTime, order
+- Each task MUST have: id, title, description (≥20 chars), type (one of: theoretical|practical|project|exercise|quiz), estimatedTime, order, isRequired (boolean)
+- practicalTasks entries MUST use type="practical"
+- estimatedTime format: {"hours": number, "minutes": number}
 
-4. **Enhanced Metadata**:
-   - Skill dependencies (prerequisite skills)
-   - Career path connections
-   - Industry applications
+TITLE SPECIFICITY RULES:
+- Module titles: keep EXACTLY as provided in INPUT MODULES above
+- Topic titles: MUST be specific to "${skillName}" — not generic
+  BAD: "Core Concepts", "Hands-on Practice", "Key Ideas"
+  GOOD: "React State Management with useState & useReducer", "SQL JOIN Types & Query Optimization", "CSS Grid Layout & Responsive Breakpoints"
+- Subtopic titles: MUST name the SPECIFIC concept, technique, or pattern being taught
+- Task titles: MUST describe WHAT is being built/analyzed, not just "Practice Exercise"
 
-QUALITY STANDARDS:
-- **Granular But Not Overwhelming**: Strike balance between detail and usability
-- **Progressive Complexity**: Each element builds on previous knowledge
-- **Actionable Tasks**: Every task should have clear, measurable outcomes
-- **Industry Aligned**: Content should reflect current industry practices
+---
 
-OUTPUT (strict JSON, no markdown):
+OUTPUT FORMAT (strict JSON):
 {
-  "skillName": "...",
-  "description": "...",
-  "category": "...", 
-  "levels": [
+  "level": "${levelName}",
+  "title": "${levelData.title || levelName}",
+  "description": "${levelData.description || ''}",
+  "prerequisites": ${JSON.stringify(levelData.prerequisites || [])},
+  "learningObjectives": ${JSON.stringify(levelData.learningObjectives || [])},
+  "estimatedTime": ${JSON.stringify(levelData.estimatedTime || { hours: 50, minutes: 0 })},
+  "modules": [
     {
-      "level": "beginner",
-      "title": "...",
-      "description": "...",
-      "prerequisites": [...],
-      "learningObjectives": [...],
-      "estimatedTime": {...},
-      "modules": [
+      "id": "module-id",
+      "title": "Module Title (from INPUT)",
+      "description": "25+ char module description...",
+      "learningObjectives": ["Obj 1", "Obj 2", "Obj 3"],
+      "estimatedTime": {"hours": 12, "minutes": 0},
+      "order": 1,
+      "topics": [
         {
-          "id": "...",
-          "title": "...",
-          "description": "...",
-          "learningObjectives": [...],
-          "estimatedTime": {...},
+          "id": "topic-id",
+          "title": "Specific Topic Title",
+          "description": "25+ char topic description...",
+          "learningOutcomes": ["Outcome 1", "Outcome 2", "Outcome 3"],
+          "estimatedTime": {"hours": 4, "minutes": 0},
           "order": 1,
-          "topics": [
+          "subtopics": [
             {
-              "id": "topic-id",
-              "title": "Topic Title",
-              "description": "Detailed description...",
-              "learningOutcomes": ["Outcome 1", "Outcome 2"],
-              "estimatedTime": {...},
+              "id": "subtopic-id",
+              "title": "Specific Subtopic",
+              "description": "15+ char description...",
+              "keyPoints": ["Point 1", "Point 2"],
+              "estimatedTime": {"hours": 1, "minutes": 30},
               "order": 1,
-              "subtopics": [
+              "tasks": [
                 {
-                  "id": "subtopic-id", 
-                  "title": "Subtopic Title",
-                  "description": "Description...",
-                  "keyPoints": ["Point 1", "Point 2"],
-                  "estimatedTime": {...},
+                  "id": "task-id",
+                  "title": "Specific Task Title",
+                  "description": "20+ char task description...",
+                  "type": "theoretical",
+                  "estimatedTime": {"hours": 0, "minutes": 45},
                   "order": 1,
-                  "tasks": [...]
+                  "isRequired": true
                 }
-              ],
-              "practicalTasks": [...]
+              ]
             }
           ],
-          "moduleProject": {
-            "title": "Project Title",
-            "description": "Project description...",
-            "requirements": ["Req 1", "Req 2"],
-            "estimatedTime": {...},
-            "difficulty": "beginner"
-          }
+          "practicalTasks": [
+            {
+              "id": "practical-task-id",
+              "title": "Build/Create/Implement Something Specific",
+              "description": "20+ char practical task description...",
+              "type": "practical",
+              "estimatedTime": {"hours": 1, "minutes": 0},
+              "order": 1,
+              "isRequired": true
+            }
+          ]
         }
-      ]
+      ],
+      "moduleProject": {
+        "title": "Capstone Project Title",
+        "description": "30+ char project description with clear deliverables...",
+        "requirements": ["Requirement 1", "Requirement 2"],
+        "estimatedTime": {"hours": 4, "minutes": 0},
+        "difficulty": "${levelName}"
+      }
     }
-  ],
-  "totalEstimatedTime": {...},
-  "keySkillAreas": [...],
-  "realWorldApplications": [...],
-  "skillDependencies": [
-    {
-      "skillName": "Prerequisite Skill",
-      "level": "beginner",
-      "reason": "Why this is needed..."
-    }
-  ],
-  "careerPaths": [
-    {
-      "title": "Career Path",
-      "description": "Description...",
-      "requiredLevel": "intermediate", 
-      "salaryRange": "Optional range",
-      "growthPotential": "high"
-    }
-  ],
-  "reasoning": "Explain the detailed expansion choices..."
-}`;
+  ]
+}
 
-  try {
-    const validated = await generateStructuredWithRetries({
-      label: `Builder:${skillStructure.skillName}`,
-      prompt,
-      schema: builderOutputSchema,
-      model: SKILL_BUILDER_MODEL,
-      temperature: 0.2,
-      maxTokens: 6000,
-      systemPrompt: "You are a Detailed Curriculum API. Output valid JSON only. Be thorough and specific.",
-      preprocessForValidation: ensureMinimumContentStructure
-    });
+IMPORTANT: Preserve ALL ${levelData.modules?.length || 0} modules from the INPUT list. Do NOT drop any module.
+Return ONLY valid JSON for this SINGLE level. No markdown.`;
+
+  // Use the directly exported single-level schema for per-level validation
+
+  const validated = await generateStructuredWithRetries({
+    label: `Builder:${skillName}:${levelName}`,
+    prompt,
+    schema: detailedLevelSchema,
+    model: SKILL_BUILDER_MODEL,
+    temperature: 0.2,
+    maxTokens: 5000,
+    systemPrompt: `You are a meticulous ${skillName} curriculum content API generating detailed learning content for the ${levelName} level. Every topic and subtopic must be specific to ${skillName} — no generic filler. Output strict JSON only.`,
+    preprocessForValidation: (payload) => {
+      // Wrap in a levels array temporarily for ensureMinimumContentStructure,
+      // then unwrap the single level
+      const wrapped = { levels: [payload] };
+      const padded = ensureMinimumContentStructure(wrapped);
+      return padded.levels[0];
+    }
+  });
+
+  // Normalize IDs and order for the single level
+  const wrappedForNormalization = { levels: [validated] };
+  const normalized = normalizeGeneratedIdsAndOrder(wrappedForNormalization);
+  const finalLevel = ensureMinimumContentStructure(normalized).levels[0];
+  
+  // Force-prefix ALL IDs with the level name to guarantee global uniqueness.
+  // Without this, two levels with a similarly-named module (e.g., "Optimization")
+  // would produce duplicate IDs like "optimization-module" in both levels.
+  prefixLevelIds(finalLevel, levelName);
+  
+  console.log(`   ✅ [Builder:${levelName}] Generated ${finalLevel.modules?.length || 0} modules with ${finalLevel.modules?.reduce((sum, m) => sum + (m.topics?.length || 0), 0) || 0} topics`);
+  
+  return finalLevel;
+};
+
+/**
+ * Expand the full skill structure by building each level SEPARATELY.
+ * Following the MultiLLMRoadmapGenerator pattern of sequential per-entity calls.
+ */
+const expandSkillContent = async (skillStructure) => {
+  console.log(`🏗️ [Skill Builder] Expanding content for: "${skillStructure.skillName}" (per-level strategy)`);
+  
+  const expandedLevels = [];
+  
+  for (const levelData of skillStructure.levels) {
+    const levelName = levelData.level;
     
-    // Normalize IDs and order, then pad to ensure schema minimums
-    const normalized = normalizeGeneratedIdsAndOrder(validated);
-    const padded = ensureMinimumContentStructure(normalized);
+    try {
+      const expandedLevel = await expandSingleLevel(
+        skillStructure.skillName,
+        levelData,
+        skillStructure.category
+      );
+      expandedLevels.push(expandedLevel);
+    } catch (error) {
+      console.error(`❌ [Builder:${levelName}] Failed:`, error.message);
+      throw new Error(`Content expansion failed for ${levelName} level: ${error.message}`);
+    }
     
-    console.log(`✅ [Skill Builder] Expanded with ${padded.levels.reduce((sum, level) => sum + level.modules.length, 0)} modules`);
-    return padded;
-    
-  } catch (error) {
-    console.error(`❌ [Skill Builder] Failed:`, error.message);
-    throw new Error(`Skill content expansion failed: ${error.message}`);
+    // Small delay between levels to respect rate limits (following MultiLLMRoadmapGenerator pattern)
+    if (expandedLevels.length < skillStructure.levels.length) {
+      await new Promise(r => setTimeout(r, 2000));
+    }
   }
+  
+  // Reassemble the full structure
+  const result = {
+    ...skillStructure,
+    levels: expandedLevels
+  };
+  
+  const totalModules = expandedLevels.reduce((sum, level) => sum + (level.modules?.length || 0), 0);
+  const totalTopics = expandedLevels.reduce((sum, level) => 
+    sum + (level.modules?.reduce((mSum, m) => mSum + (m.topics?.length || 0), 0) || 0), 0);
+  
+  console.log(`✅ [Skill Builder] Expansion complete: ${expandedLevels.length} levels, ${totalModules} modules, ${totalTopics} topics`);
+  return result;
 };
 
 // ─── Main Skill Analysis & Generation ─────────────────

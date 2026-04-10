@@ -116,25 +116,36 @@ const CourseOverview = () => {
     return 'text-purple-700';
   };
 
+  // Build levels data from skill.levels (module-aware) or skill.roadmap (legacy flat)
+  const buildLevelData = (levelName) => {
+    const levelData = skill?.levels?.find(l => l.level === levelName || l.name === levelName)
+      || skill?.roadmap?.find(r => r.name === levelName || r.level === levelName);
+    
+    if (!levelData) return { name: levelName, title: levelName.charAt(0).toUpperCase() + levelName.slice(1), description: '', topics: 0, modules: 0, estimatedHours: 0, learningObjectives: [] };
+    
+    const modules = levelData.modules?.length || 0;
+    const directTopics = levelData.topics?.length || 0;
+    const moduleTopics = (levelData.modules || []).reduce((sum, m) => sum + (m.topics?.length || 0), 0);
+    const totalTopics = directTopics + moduleTopics;
+    const hours = levelData.estimatedTime?.hours || 0;
+    const minutes = levelData.estimatedTime?.minutes || 0;
+    const estimatedHours = hours + Math.round(minutes / 60);
+    
+    return {
+      name: levelName,
+      title: levelData.title || levelName.charAt(0).toUpperCase() + levelName.slice(1),
+      description: levelData.description || '',
+      topics: totalTopics,
+      modules,
+      estimatedHours,
+      learningObjectives: levelData.learningObjectives || []
+    };
+  };
+
   const levels = [
-    { 
-      name: 'beginner', 
-      title: 'Beginner', 
-      description: 'Start your journey with fundamental concepts',
-      topics: skill?.roadmap?.find(r => r.name === 'beginner')?.topics?.length || 0
-    },
-    { 
-      name: 'intermediate', 
-      title: 'Intermediate', 
-      description: 'Build on basics with more advanced topics',
-      topics: skill?.roadmap?.find(r => r.name === 'intermediate')?.topics?.length || 0
-    },
-    { 
-      name: 'advanced', 
-      title: 'Advanced', 
-      description: 'Master complex concepts and real-world applications',
-      topics: skill?.roadmap?.find(r => r.name === 'advanced')?.topics?.length || 0
-    },
+    buildLevelData('beginner'),
+    buildLevelData('intermediate'),
+    buildLevelData('advanced'),
   ];
 
   if ((skillLoading || loading || (skill && skill._id !== id && skill.id !== id))) {
@@ -251,10 +262,28 @@ const CourseOverview = () => {
                   {skill.category} Track
                 </div>
                 <div className="w-px h-4 bg-slate-200"></div>
+                {levels.reduce((sum, l) => sum + l.modules, 0) > 0 && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-slate-400" />
+                      {levels.reduce((sum, l) => sum + l.modules, 0)} Modules
+                    </div>
+                    <div className="w-px h-4 bg-slate-200"></div>
+                  </>
+                )}
                 <div className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-slate-400" />
-                  {levels.reduce((sum, l) => sum + l.topics, 0)} Core Topics
+                  {levels.reduce((sum, l) => sum + l.topics, 0)} Topics
                 </div>
+                {levels.reduce((sum, l) => sum + l.estimatedHours, 0) > 0 && (
+                  <>
+                    <div className="w-px h-4 bg-slate-200"></div>
+                    <div className="flex items-center gap-2">
+                      <Award className="w-4 h-4 text-slate-400" />
+                      ~{levels.reduce((sum, l) => sum + l.estimatedHours, 0)}h
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -309,9 +338,24 @@ const CourseOverview = () => {
                     </div>
                   </div>
                   
-                  <p className="text-gray-500 text-sm leading-relaxed mb-8 flex-grow">
-                    {level.description}
+                  <p className="text-gray-500 text-sm leading-relaxed mb-4 flex-grow">
+                    {level.description || 'Build your skills progressively through structured learning content.'}
                   </p>
+
+                  {/* Learning Objectives (show up to 3) */}
+                  {level.learningObjectives?.length > 0 && (
+                    <ul className="mb-5 space-y-1.5">
+                      {level.learningObjectives.slice(0, 3).map((obj, objIdx) => (
+                        <li key={objIdx} className="text-xs text-gray-500 flex items-start gap-2">
+                          <span className="mt-1 w-1 h-1 rounded-full bg-blue-400 shrink-0"></span>
+                          <span className="leading-snug">{obj}</span>
+                        </li>
+                      ))}
+                      {level.learningObjectives.length > 3 && (
+                        <li className="text-xs text-gray-400 pl-3">+{level.learningObjectives.length - 3} more</li>
+                      )}
+                    </ul>
+                  )}
                   
                   <div className="mb-6">
                     {status.isEnrolled && !status.isCompleted ? (
@@ -328,8 +372,14 @@ const CourseOverview = () => {
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center text-sm font-medium text-gray-500">
-                        <span className="bg-gray-100 px-3 py-1 rounded-lg">{level.topics} Topics</span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-500">
+                        {level.modules > 0 && (
+                          <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg">{level.modules} Modules</span>
+                        )}
+                        <span className="bg-gray-100 px-2.5 py-1 rounded-lg">{level.topics} Topics</span>
+                        {level.estimatedHours > 0 && (
+                          <span className="bg-gray-100 px-2.5 py-1 rounded-lg">~{level.estimatedHours}h</span>
+                        )}
                       </div>
                     )}
                   </div>
