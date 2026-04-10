@@ -19,6 +19,212 @@ const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('..
 const { ensureSkillCompletionCertificate } = require('../services/certificateService');
 const { callLLMWithFallback, parseJSONResponse } = require('../services/roadmapLLMService');
 
+const VALID_LEVELS = ['beginner', 'intermediate', 'advanced'];
+const QUIZ_PASS_THRESHOLD = 70;
+const QUIZ_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
+
+const normalizeId = (value) => (value === undefined || value === null ? '' : String(value));
+
+const sortByOrder = (items = []) => {
+  return items
+    .map((item, index) => ({
+      item,
+      index,
+      order: Number.isFinite(Number(item?.order)) ? Number(item.order) : Number.MAX_SAFE_INTEGER,
+    }))
+    .sort((a, b) => (a.order - b.order) || (a.index - b.index))
+    .map(({ item }) => item);
+};
+
+const getLevelDataFromSkill = (skill, levelName) => {
+  if (!skill || !levelName) return null;
+
+  const levelFromLevels = (skill.levels || []).find(
+    (level) => (level.level || level.name) === levelName
+  );
+  if (levelFromLevels) return levelFromLevels;
+
+  return (skill.roadmap || []).find((level) => (level.level || level.name) === levelName) || null;
+};
+
+const getOrderedTopicsForLevel = (skill, levelName) => {
+  const levelData = getLevelDataFromSkill(skill, levelName);
+  if (!levelData) return [];
+
+  const orderedTopics = [];
+
+  if (Array.isArray(levelData.modules) && levelData.modules.length) {
+    const sortedModules = sortByOrder(levelData.modules);
+    sortedModules.forEach((module) => {
+      const moduleId = normalizeId(module.id || module._id);
+      sortByOrder(module.topics || []).forEach((topic) => {
+        const topicId = normalizeId(topic.id || topic._id);
+        if (!topicId) return;
+        orderedTopics.push({ topicId, moduleId: moduleId || null, topic });
+      });
+    });
+  }
+
+  if (!orderedTopics.length) {
+    sortByOrder(levelData.topics || []).forEach((topic) => {
+      const topicId = normalizeId(topic.id || topic._id);
+      if (!topicId) return;
+      orderedTopics.push({ topicId, moduleId: null, topic });
+    });
+  }
+
+  return orderedTopics;
+};
+
+const getQuizAttemptStatsByTopic = (enrollment, levelName) => {
+  const stats = new Map();
+
+  for (const attempt of enrollment.quizScores || []) {
+    if (attempt.level !== levelName) continue;
+
+    const topicId = normalizeId(attempt.topicId);
+    if (!topicId) continue;
+
+    const percentage = Number(attempt.percentage);
+    const attemptedAtTs = new Date(attempt.attemptedAt || 0).getTime() || 0;
+
+    const current = stats.get(topicId) || {
+      attempts: 0,
+      bestScore: 0,
+      lastScore: null,
+      lastAttemptedAtTs: 0,
+    };
+
+    current.attempts += 1;
+
+    if (Number.isFinite(percentage)) {
+      current.bestScore = Math.max(current.bestScore, percentage);
+      if (attemptedAtTs >= current.lastAttemptedAtTs) {
+        current.lastAttemptedAtTs = attemptedAtTs;
+        current.lastScore = percentage;
+      }
+    }
+
+    stats.set(topicId, current);
+  }
+
+  return stats;
+};
+
+const buildDefaultTopicProgress = (topicId) => ({
+  topicId,
+  completed: false,
+  completedAt: null,
+  quizPassed: false,
+  quizPassedAt: null,
+  lastQuizScore: null,
+  bestQuizScore: 0,
+  quizAttempts: 0,
+});
+
+const ensureOrderedTopicProgress = (enrollment, levelName, orderedTopicIds) => {
+  if (!enrollment.progress[levelName]) {
+    enrollment.progress[levelName] = [];
+  }
+
+  const existingProgress = enrollment.progress[levelName] || [];
+  const existingByTopicId = new Map();
+
+  existingProgress.forEach((entry) => {
+    const topicId = normalizeId(entry.topicId);
+    if (!topicId) return;
+    existingByTopicId.set(topicId, entry);
+  });
+
+  const quizStatsByTopic = getQuizAttemptStatsByTopic(enrollment, levelName);
+
+  const normalizedOrderedProgress = orderedTopicIds.map((topicId) => {
+    const existing = existingByTopicId.get(topicId);
+    const quizStats = quizStatsByTopic.get(topicId);
+
+    const bestQuizScore = Math.max(Number(existing?.bestQuizScore || 0), Number(quizStats?.bestScore || 0));
+    const quizAttempts = Math.max(Number(existing?.quizAttempts || 0), Number(quizStats?.attempts || 0));
+    const lastQuizScore = Number.isFinite(Number(existing?.lastQuizScore))
+      ? Number(existing.lastQuizScore)
+      : (quizStats?.lastScore ?? null);
+
+    return {
+      ...buildDefaultTopicProgress(topicId),
+      ...(existing ? existing.toObject?.() || existing : {}),
+      topicId,
+      bestQuizScore,
+      quizAttempts,
+      lastQuizScore,
+      quizPassed: Boolean(existing?.quizPassed || bestQuizScore >= QUIZ_PASS_THRESHOLD),
+    };
+  });
+
+  const topicIdSet = new Set(orderedTopicIds);
+  const extraProgress = existingProgress.filter((entry) => !topicIdSet.has(normalizeId(entry.topicId)));
+
+  enrollment.progress[levelName] = [...normalizedOrderedProgress, ...extraProgress];
+
+  const persistedByTopicId = new Map();
+  (enrollment.progress[levelName] || []).forEach((entry) => {
+    const topicId = normalizeId(entry.topicId);
+    if (!topicId) return;
+    persistedByTopicId.set(topicId, entry);
+  });
+
+  return orderedTopicIds
+    .map((topicId) => persistedByTopicId.get(topicId))
+    .filter(Boolean);
+};
+
+const isTopicUnlockedByIndex = (orderedProgress, topicIndex) => {
+  if (topicIndex === 0) return true;
+  const previousTopic = orderedProgress[topicIndex - 1];
+  return Boolean(previousTopic?.completed && previousTopic?.quizPassed);
+};
+
+const resetTopicProgress = (topicProgress) => {
+  topicProgress.completed = false;
+  topicProgress.completedAt = null;
+  topicProgress.quizPassed = false;
+  topicProgress.quizPassedAt = null;
+  topicProgress.lastQuizScore = null;
+  topicProgress.bestQuizScore = 0;
+  topicProgress.quizAttempts = 0;
+};
+
+const getLatestQuizAttemptForTopic = (enrollment, level, topicId) => {
+  const normalizedTopicId = normalizeId(topicId);
+
+  const attempts = (enrollment.quizScores || [])
+    .filter((attempt) => attempt.level === level && normalizeId(attempt.topicId) === normalizedTopicId)
+    .sort((a, b) => new Date(b.attemptedAt || 0).getTime() - new Date(a.attemptedAt || 0).getTime());
+
+  return attempts[0] || null;
+};
+
+const getQuizRetryInfo = (latestAttempt) => {
+  if (!latestAttempt) return null;
+
+  const latestPercentage = Number(latestAttempt.percentage);
+  // Cooldown applies only after a failed attempt.
+  if (Number.isFinite(latestPercentage) && latestPercentage >= QUIZ_PASS_THRESHOLD) {
+    return null;
+  }
+
+  const attemptedAtMs = new Date(latestAttempt.attemptedAt || 0).getTime();
+  if (!attemptedAtMs) return null;
+
+  const retryAtMs = attemptedAtMs + QUIZ_RETRY_COOLDOWN_MS;
+  const remainingMs = retryAtMs - Date.now();
+  if (remainingMs <= 0) return null;
+
+  return {
+    retryAtMs,
+    remainingMs,
+    retryAfterSeconds: Math.ceil(remainingMs / 1000),
+  };
+};
+
 // ═══════════════════════════════════════════════════════
 //  LEGACY — Basic Skill CRUD
 // ═══════════════════════════════════════════════════════
@@ -94,16 +300,14 @@ const enrollInSkill = async (req, res) => {
     let enrollment = await SkillEnrollment.findOne({ userId, skillId });
     if (enrollment) return res.json({ success: true, enrollment, message: 'Already enrolled' });
 
-    // Build beginner topic progress from roadmap / levels
-    const beginnerLevel = skill.roadmap?.find(r => r.name === 'beginner') || skill.levels?.find(l => l.level === 'beginner');
-    const topics = beginnerLevel?.topics || [];
+    const beginnerTopics = getOrderedTopicsForLevel(skill, 'beginner');
 
     enrollment = await SkillEnrollment.create({
       userId,
       skillId,
       levels: { beginner: { enrolled: true, enrolledAt: new Date() } },
       progress: {
-        beginner: topics.map(t => ({ topicId: t.id || t._id?.toString(), completed: false }))
+        beginner: beginnerTopics.map((topic) => ({ topicId: topic.topicId, completed: false }))
       }
     });
 
@@ -207,7 +411,7 @@ const enrollInLevel = async (req, res) => {
     const skillId = req.params.id;
     const userId = req.user._id;
 
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
+    if (!VALID_LEVELS.includes(level)) {
       return res.status(400).json({ success: false, message: 'Invalid level' });
     }
 
@@ -230,11 +434,9 @@ const enrollInLevel = async (req, res) => {
 
     enrollment.levels[level] = { enrolled: true, enrolledAt: new Date(), completed: false };
 
-    // Build progress array from roadmap / levels
-    const levelData = skill.roadmap?.find(r => r.name === level) || skill.levels?.find(l => l.level === level);
-    const topics = levelData?.topics || [];
-    enrollment.progress[level] = topics.map(t => ({
-      topicId: t.id || t._id?.toString(),
+    const levelTopics = getOrderedTopicsForLevel(skill, level);
+    enrollment.progress[level] = levelTopics.map((topic) => ({
+      topicId: topic.topicId,
       completed: false
     }));
 
@@ -256,18 +458,35 @@ const enrollInLevel = async (req, res) => {
 const completeLevel = async (req, res) => {
   try {
     const { level } = req.body;
-    const enrollment = await SkillEnrollment.findOne({
-      userId: req.user._id,
-      skillId: req.params.id
-    });
+    if (!VALID_LEVELS.includes(level)) {
+      return res.status(400).json({ success: false, message: 'Invalid level' });
+    }
+
+    const [skill, enrollment] = await Promise.all([
+      Skill.findById(req.params.id),
+      SkillEnrollment.findOne({
+        userId: req.user._id,
+        skillId: req.params.id
+      })
+    ]);
+
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
     if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
     if (!enrollment.levels[level]?.enrolled) {
       return res.status(400).json({ success: false, message: 'Not enrolled in this level' });
     }
 
-    const allDone = (enrollment.progress[level] || []).every(t => t.completed);
+    const orderedTopics = getOrderedTopicsForLevel(skill, level);
+    const orderedTopicIds = orderedTopics.map((topic) => topic.topicId);
+    const orderedProgress = ensureOrderedTopicProgress(enrollment, level, orderedTopicIds);
+    const allDone = orderedProgress.length > 0
+      && orderedProgress.every((topicProgress) => topicProgress.completed && topicProgress.quizPassed);
+
     if (!allDone) {
-      return res.status(400).json({ success: false, message: 'Complete all topics first' });
+      return res.status(400).json({
+        success: false,
+        message: `Complete all topics and pass every quiz with at least ${QUIZ_PASS_THRESHOLD}% first`
+      });
     }
 
     enrollment.levels[level].completed = true;
@@ -295,19 +514,59 @@ const completeLevel = async (req, res) => {
 const updateTopicProgress = async (req, res) => {
   try {
     const { level, topicId, completed } = req.body;
-    const enrollment = await SkillEnrollment.findOne({
-      userId: req.user._id,
-      skillId: req.params.id
-    });
-    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    if (!VALID_LEVELS.includes(level)) {
+      return res.status(400).json({ success: false, message: 'Invalid level' });
+    }
 
-    const topic = (enrollment.progress[level] || []).find(t => t.topicId === topicId);
-    if (topic) {
-      topic.completed = completed;
-      if (completed) topic.completedAt = new Date();
+    const normalizedTopicId = normalizeId(topicId);
+    if (!normalizedTopicId) {
+      return res.status(400).json({ success: false, message: 'topicId is required' });
+    }
+
+    const [skill, enrollment] = await Promise.all([
+      Skill.findById(req.params.id),
+      SkillEnrollment.findOne({
+        userId: req.user._id,
+        skillId: req.params.id
+      })
+    ]);
+
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    if (!enrollment.levels[level]?.enrolled) {
+      return res.status(400).json({ success: false, message: `Not enrolled in ${level} level` });
+    }
+
+    const orderedTopics = getOrderedTopicsForLevel(skill, level);
+    const orderedTopicIds = orderedTopics.map((topic) => topic.topicId);
+    const topicIndex = orderedTopicIds.indexOf(normalizedTopicId);
+
+    if (topicIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Topic not found in this level' });
+    }
+
+    const orderedProgress = ensureOrderedTopicProgress(enrollment, level, orderedTopicIds);
+    const targetTopicProgress = orderedProgress[topicIndex];
+
+    if (completed) {
+      if (!isTopicUnlockedByIndex(orderedProgress, topicIndex)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Complete and pass the previous topic quiz before unlocking this topic'
+        });
+      }
+
+      targetTopicProgress.completed = true;
+      targetTopicProgress.completedAt = new Date();
     } else {
-      if (!enrollment.progress[level]) enrollment.progress[level] = [];
-      enrollment.progress[level].push({ topicId, completed, completedAt: completed ? new Date() : null });
+      // Reset this topic and all following topics to keep progression invariants intact.
+      const resetTopicIds = orderedTopicIds.slice(topicIndex);
+      orderedProgress.slice(topicIndex).forEach((topicProgress) => resetTopicProgress(topicProgress));
+
+      const resetTopicIdSet = new Set(resetTopicIds);
+      enrollment.quizScores = (enrollment.quizScores || []).filter(
+        (attempt) => !(attempt.level === level && resetTopicIdSet.has(normalizeId(attempt.topicId)))
+      );
     }
 
     enrollment.lastAccessedAt = new Date();
@@ -585,28 +844,8 @@ const getSkillOverviewEnhanced = async (req, res) => {
 
 /** POST /api/skills/:skillId/progress/update */
 const updateLearningProgress = async (req, res) => {
-  try {
-    const { level, topicId, completed } = req.body;
-    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId: req.params.skillId });
-    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
-
-    if (topicId && level) {
-      const topic = (enrollment.progress[level] || []).find(p => p.topicId === topicId);
-      if (topic) {
-        topic.completed = completed;
-        if (completed) topic.completedAt = new Date();
-      }
-    }
-
-    enrollment.lastAccessedAt = new Date();
-    enrollment.recalculateMasteryScore();
-    await enrollment.save();
-
-    res.json({ success: true, data: { enrollment, progressStats: { overallProgress: enrollment.overallProgress } } });
-  } catch (error) {
-    console.error('❌ [Skill] updateLearningProgress failed:', error);
-    res.status(500).json({ success: false, message: error.message });
-  }
+  req.params.id = req.params.skillId;
+  return updateTopicProgress(req, res);
 };
 
 /** POST /api/skills/:id/modules/:moduleId/feedback */
@@ -615,7 +854,7 @@ const submitModuleFeedback = async (req, res) => {
     const { level, rating, feedback } = req.body;
     const { id: skillId, moduleId } = req.params;
 
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
+    if (!VALID_LEVELS.includes(level)) {
       return res.status(400).json({ success: false, message: 'Invalid level' });
     }
     if (typeof rating !== 'number' || rating < 1 || rating > 5) {
@@ -656,23 +895,88 @@ const submitQuizScore = async (req, res) => {
     const { level, topicId, score, maxScore = 100 } = req.body;
     const { id: skillId, moduleId } = req.params;
 
-    if (!['beginner', 'intermediate', 'advanced'].includes(level)) {
+    if (!VALID_LEVELS.includes(level)) {
       return res.status(400).json({ success: false, message: 'Invalid level' });
     }
 
-    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId });
-    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    const normalizedTopicId = normalizeId(topicId);
+    if (!normalizedTopicId) {
+      return res.status(400).json({ success: false, message: 'topicId is required' });
+    }
 
-    const percentage = Math.max(0, Math.min(100, Math.round((Number(score) / Number(maxScore)) * 100)));
+    const numericScore = Number(score);
+    const numericMaxScore = Number(maxScore);
+    if (!Number.isFinite(numericScore) || !Number.isFinite(numericMaxScore) || numericMaxScore <= 0) {
+      return res.status(400).json({ success: false, message: 'score and maxScore must be valid numbers' });
+    }
+
+    const [skill, enrollment] = await Promise.all([
+      Skill.findById(skillId),
+      SkillEnrollment.findOne({ userId: req.user._id, skillId })
+    ]);
+
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
+    if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
+    if (!enrollment.levels[level]?.enrolled) {
+      return res.status(400).json({ success: false, message: `Not enrolled in ${level} level` });
+    }
+
+    const orderedTopics = getOrderedTopicsForLevel(skill, level);
+    const orderedTopicIds = orderedTopics.map((topic) => topic.topicId);
+    const topicIndex = orderedTopicIds.indexOf(normalizedTopicId);
+
+    if (topicIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Topic not found in this level' });
+    }
+
+    const orderedProgress = ensureOrderedTopicProgress(enrollment, level, orderedTopicIds);
+    const targetTopicProgress = orderedProgress[topicIndex];
+
+    if (!isTopicUnlockedByIndex(orderedProgress, topicIndex)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Complete and pass the previous topic quiz before attempting this quiz'
+      });
+    }
+
+    if (!targetTopicProgress.completed) {
+      return res.status(400).json({
+        success: false,
+        message: 'Complete this topic first to unlock its quiz'
+      });
+    }
+
+    const latestAttempt = getLatestQuizAttemptForTopic(enrollment, level, normalizedTopicId);
+    const retryInfo = getQuizRetryInfo(latestAttempt);
+    if (retryInfo) {
+      return res.status(429).json({
+        success: false,
+        message: `Retry available in ${Math.ceil(retryInfo.remainingMs / 60000)} minute(s).`,
+        retryAfterSeconds: retryInfo.retryAfterSeconds,
+        retryAt: new Date(retryInfo.retryAtMs).toISOString(),
+      });
+    }
+
+    const percentage = Math.max(0, Math.min(100, Math.round((numericScore / numericMaxScore) * 100)));
+    const isPassed = percentage >= QUIZ_PASS_THRESHOLD;
+
     enrollment.quizScores.push({
       level,
       moduleId,
-      topicId,
-      score: Number(score),
-      maxScore: Number(maxScore),
+      topicId: normalizedTopicId,
+      score: numericScore,
+      maxScore: numericMaxScore,
       percentage,
       attemptedAt: new Date()
     });
+
+    targetTopicProgress.quizAttempts = Number(targetTopicProgress.quizAttempts || 0) + 1;
+    targetTopicProgress.lastQuizScore = percentage;
+    targetTopicProgress.bestQuizScore = Math.max(Number(targetTopicProgress.bestQuizScore || 0), percentage);
+    if (isPassed) {
+      targetTopicProgress.quizPassed = true;
+      targetTopicProgress.quizPassedAt = targetTopicProgress.quizPassedAt || new Date();
+    }
 
     let moduleEntry = enrollment.moduleProgress.find(m => m.level === level && m.moduleId === moduleId);
     if (!moduleEntry) {
@@ -690,7 +994,19 @@ const submitQuizScore = async (req, res) => {
     enrollment.recalculateMasteryScore();
     await enrollment.save();
 
-    res.json({ success: true, data: enrollment, message: 'Quiz score recorded' });
+    res.json({
+      success: true,
+      data: enrollment,
+      assessment: {
+        topicId: normalizedTopicId,
+        score: percentage,
+        passed: isPassed,
+        passingScore: QUIZ_PASS_THRESHOLD
+      },
+      message: isPassed
+        ? `Quiz passed! ${percentage}% achieved.`
+        : `Quiz submitted. You need at least ${QUIZ_PASS_THRESHOLD}% to unlock the next topic.`
+    });
   } catch (error) {
     console.error('❌ [Skill] submitQuizScore failed:', error);
     res.status(500).json({ success: false, message: error.message });
@@ -815,7 +1131,53 @@ const generateTopicQuiz = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Topic not found' });
     }
 
-    const effectiveLevel = requestedLevel || topicLevel || 'beginner';
+    const effectiveLevel = topicLevel || requestedLevel || 'beginner';
+    if (!VALID_LEVELS.includes(effectiveLevel)) {
+      return res.status(400).json({ success: false, message: 'Invalid level for topic quiz' });
+    }
+
+    const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId });
+    if (!enrollment) {
+      return res.status(403).json({ success: false, message: 'Enroll in this skill to attempt quizzes' });
+    }
+    if (!enrollment.levels[effectiveLevel]?.enrolled) {
+      return res.status(403).json({ success: false, message: `You are not enrolled in ${effectiveLevel} level` });
+    }
+
+    const orderedTopics = getOrderedTopicsForLevel(skill, effectiveLevel);
+    const orderedTopicIds = orderedTopics.map((topic) => topic.topicId);
+    const normalizedTopicId = normalizeId(topicId);
+    const topicIndex = orderedTopicIds.indexOf(normalizedTopicId);
+
+    if (topicIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Topic not found in this level' });
+    }
+
+    const orderedProgress = ensureOrderedTopicProgress(enrollment, effectiveLevel, orderedTopicIds);
+    if (!isTopicUnlockedByIndex(orderedProgress, topicIndex)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Complete and pass the previous topic quiz to unlock this quiz'
+      });
+    }
+
+    if (!orderedProgress[topicIndex]?.completed) {
+      return res.status(403).json({
+        success: false,
+        message: 'Complete this topic first to unlock its quiz'
+      });
+    }
+
+    const latestAttempt = getLatestQuizAttemptForTopic(enrollment, effectiveLevel, normalizedTopicId);
+    const retryInfo = getQuizRetryInfo(latestAttempt);
+    if (retryInfo) {
+      return res.status(429).json({
+        success: false,
+        message: `Retry available in ${Math.ceil(retryInfo.remainingMs / 60000)} minute(s).`,
+        retryAfterSeconds: retryInfo.retryAfterSeconds,
+        retryAt: new Date(retryInfo.retryAtMs).toISOString(),
+      });
+    }
 
     const learningOutcomes = Array.isArray(targetTopic.learningOutcomes)
       ? targetTopic.learningOutcomes
