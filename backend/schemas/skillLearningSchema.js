@@ -64,8 +64,8 @@ const levelStructureSchema = z.object({
   description: z.string().min(20, 'Level description must be at least 20 characters'),
   prerequisites: z.array(nonEmptyString).optional().default([]),
   learningObjectives: z.array(nonEmptyString)
-    .min(3, 'Must have at least 3 learning objectives')
-    .max(8, 'Too many objectives (max 8) — keep focused'),
+    .min(4, 'Must have at least 4 learning objectives')
+    .max(10, 'Too many objectives (max 10) — keep focused'),
   estimatedTime: estimatedTimeSchema,
   modules: z.array(z.object({
     id: nonEmptyString,
@@ -73,7 +73,7 @@ const levelStructureSchema = z.object({
     description: z.string().min(20),
     estimatedTime: estimatedTimeSchema,
     order: z.number().min(1)
-  })).min(3, 'Each level must have at least 3 modules')
+  })).min(4, 'Each level must have at least 4 modules')
     .max(12, 'Too many modules (max 12) — consider grouping')
 });
 
@@ -97,8 +97,8 @@ const plannerOutputSchema = z.object({
   totalEstimatedTime: estimatedTimeSchema,
   
   keySkillAreas: z.array(nonEmptyString)
-    .min(4, 'Must identify at least 4 key skill areas')
-    .max(10, 'Too many skill areas (max 10) — focus on core areas'),
+    .min(5, 'Must identify at least 5 key skill areas')
+    .max(12, 'Too many skill areas (max 12) — focus on core areas'),
 
   realWorldApplications: z.array(z.object({
     title: nonEmptyString,
@@ -141,27 +141,27 @@ const topicSchema = z.object({
   title: nonEmptyString,
   description: z.string().min(25),
   learningOutcomes: z.array(nonEmptyString)
-    .min(2, 'Must have at least 2 learning outcomes')
-    .max(5, 'Too many outcomes (max 5)'),
+    .min(3, 'Must have at least 3 learning outcomes')
+    .max(6, 'Too many outcomes (max 6)'),
   estimatedTime: estimatedTimeSchema,
   order: z.number().min(1),
   subtopics: z.array(subtopicSchema)
     .min(2, 'Each topic must have at least 2 subtopics')
-    .max(8, 'Too many subtopics (max 8)'),
+    .max(10, 'Too many subtopics (max 10)'),
   practicalTasks: z.array(taskSchema).optional().default([])
 });
 
 const moduleSchema = z.object({
   id: nonEmptyString,
   title: nonEmptyString,
-  description: z.string().min(30),
+  description: z.string().min(25),
   learningObjectives: z.array(nonEmptyString)
-    .min(2, 'Must have at least 2 objectives')
-    .max(6, 'Too many objectives (max 6)'),
+    .min(3, 'Must have at least 3 objectives')
+    .max(8, 'Too many objectives (max 8)'),
   estimatedTime: estimatedTimeSchema,
   order: z.number().min(1),
   topics: z.array(topicSchema)
-    .min(2, 'Each module must have at least 2 topics')
+    .min(3, 'Each module must have at least 3 topics')
     .max(10, 'Too many topics (max 10)'),
   moduleProject: z.object({
     title: nonEmptyString,
@@ -177,9 +177,9 @@ const detailedLevelSchema = z.object({
   title: nonEmptyString,
   description: z.string().min(20),
   prerequisites: z.array(nonEmptyString).default([]),
-  learningObjectives: z.array(nonEmptyString).min(3),
+  learningObjectives: z.array(nonEmptyString).min(4),
   estimatedTime: estimatedTimeSchema,
-  modules: z.array(moduleSchema).min(3).max(12),
+  modules: z.array(moduleSchema).min(4).max(12),
   levelAssessment: z.object({
     type: z.enum(['quiz', 'project', 'mixed']),
     description: z.string().min(20),
@@ -196,7 +196,7 @@ const builderOutputSchema = z.object({
   levels: z.array(detailedLevelSchema).length(3),
   
   totalEstimatedTime: estimatedTimeSchema,
-  keySkillAreas: z.array(nonEmptyString).min(4),
+  keySkillAreas: z.array(nonEmptyString).min(5),
   
   realWorldApplications: z.array(z.object({
     title: nonEmptyString,
@@ -230,7 +230,7 @@ const finalSkillSchema = z.object({
   category: nonEmptyString,
   levels: z.array(detailedLevelSchema).length(3),
   totalEstimatedTime: estimatedTimeSchema,
-  keySkillAreas: z.array(nonEmptyString).min(4),
+  keySkillAreas: z.array(nonEmptyString).min(5),
   realWorldApplications: z.array(z.object({
     title: nonEmptyString,
     description: z.string().min(15),
@@ -366,6 +366,7 @@ const skillEnrollmentRequestSchema = z.object({
 module.exports = {
   plannerOutputSchema,
   builderOutputSchema, 
+  detailedLevelSchema,
   finalSkillSchema,
   skillAnalysisRequestSchema,
   skillEnrollmentRequestSchema,
