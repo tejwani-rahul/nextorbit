@@ -311,15 +311,37 @@ const SecuritySection = () => {
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={passwordLoading}
-                className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-              >
-                {passwordLoading && <Loader2 className="w-3 h-3 animate-spin" />}
-                Save
-              </button>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pt-4 mt-2 border-t border-gray-100">
+              {hasPassword && (
+                <div className="text-sm text-gray-500">
+                  Don't remember your password?{' '}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (window.confirm("You will be signed out to reset your password. Continue?")) {
+                        try {
+                          await signOut();
+                        } finally {
+                          window.location.href = '/forgot-password';
+                        }
+                      }
+                    }}
+                    className="text-blue-600 font-semibold hover:text-blue-800 hover:underline transition-colors"
+                  >
+                    Forgot password
+                  </button>
+                </div>
+              )}
+              <div className="flex justify-end w-full sm:w-auto">
+                <button
+                  type="submit"
+                  disabled={passwordLoading}
+                  className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {passwordLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                  Save
+                </button>
+              </div>
             </div>
           </form>
         </div>

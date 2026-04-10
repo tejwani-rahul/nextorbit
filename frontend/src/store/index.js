@@ -13,6 +13,7 @@ import roadmapContentReducer from './slices/roadmapContentSlice';
 import careerRoadmapReducer from './slices/careerRoadmapSlice';
 import forumReducer from './slices/forumSlice';
 import communityReducer from './slices/communitySlice';
+import notificationReducer from './slices/notificationSlice';
 
 export const store = configureStore({
   reducer: {
@@ -30,6 +31,7 @@ export const store = configureStore({
     careerRoadmap: careerRoadmapReducer,
     forum: forumReducer,
     community: communityReducer,
+    notifications: notificationReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

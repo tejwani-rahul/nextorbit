@@ -24,7 +24,8 @@ export const fetchCareerRoadmaps = createAsyncThunk(
     {
         condition: (_, { getState }) => {
             const { careerRoadmap } = getState();
-            if (careerRoadmap.loading) return false;
+            // Prevent concurrent fetches if a request is already in-flight.
+            if (careerRoadmap.isFetching) return false;
 
             // Only fetch if we haven't fetched before, or if data is older than 5 minutes
             if (careerRoadmap.lastFetched) {
@@ -56,6 +57,7 @@ export const deleteCareerRoadmap = createAsyncThunk(
 const initialState = {
     roadmaps: [],
     loading: false,
+    isFetching: false,
     error: null,
     lastFetched: null, // To prevent over-fetching
 };
@@ -67,6 +69,7 @@ const careerRoadmapSlice = createSlice({
         clearCareerRoadmaps: (state) => {
             state.roadmaps = [];
             state.loading = false;
+            state.isFetching = false;
             state.error = null;
             state.lastFetched = null;
         },
@@ -98,6 +101,7 @@ const careerRoadmapSlice = createSlice({
         builder
             // Fetch Roadmaps
             .addCase(fetchCareerRoadmaps.pending, (state) => {
+                state.isFetching = true;
                 // Only set loading true if we don't have roadmaps yet to avoid spinner flash
                 if (state.roadmaps.length === 0) {
                     state.loading = true;
@@ -107,10 +111,12 @@ const careerRoadmapSlice = createSlice({
             .addCase(fetchCareerRoadmaps.fulfilled, (state, action) => {
                 state.roadmaps = action.payload;
                 state.loading = false;
+                state.isFetching = false;
                 state.lastFetched = Date.now();
             })
             .addCase(fetchCareerRoadmaps.rejected, (state, action) => {
                 state.loading = false;
+                state.isFetching = false;
                 state.error = action.payload;
             })
 

@@ -69,6 +69,15 @@ const TYPE_INSTRUCTIONS = {
     '"exampleCode" should show a key architectural snippet from the finished project.',
     '"keyTakeaways" should summarize the skills demonstrated by completing this project.',
     '"commonMistakes" should list architectural mistakes to avoid in this type of project.'
+  ].join(' '),
+
+  'real-world-case': [
+    'This is a case-study grounded in a realistic production scenario.',
+    '"description" should set the context: the system, constraints, and problem being solved.',
+    '"whyItMatters" should connect the case to common situations engineers face in real teams and codebases.',
+    '"exampleCode" should show key excerpts or simplified versions of the real-world implementation.',
+    '"commonMistakes" should describe incorrect decisions or approaches that teams often take in this scenario.',
+    '"challenge" should be an optional follow-up task asking the learner to adapt the case to a new but similar context (or null if not applicable).'
   ].join(' ')
 };
 
@@ -265,7 +274,7 @@ FOR EVERY UNIT, produce a JSON object with these 7 fields:
 6. "exampleCode" — A practical ${toolName || ''} code snippet (or null if purely conceptual).
    - Use ${currentYear} syntax and modern APIs. Include inline comments.
    - For pitfall units: show WRONG code first (commented "// ❌ Wrong"), then CORRECT (commented "// ✅ Correct").
-7. "challenge" — For practice/capstone units ONLY (null for concept/pattern/pitfall):
+7. "challenge" — Required for practice/capstone, optional for real-world-case, null for concept/deep-dive/pattern/pitfall:
    { "prompt": "What to build...", "hints": ["Hint 1", "Hint 2"], "starterCode": "// optional starter" }
 
 ---

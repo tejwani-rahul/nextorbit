@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSignUp, useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { AuthInput, AuthButton, GoogleButton, Divider, ErrorAlert, InfoAlert, LoadingSpinner, AuthCard } from '../components/auth/CustomAuthComponents';
+import VerificationCodeInput from '../components/auth/VerificationCodeInput';
+
 
 export default function SignUpPage() {
   const navigate = useNavigate();
@@ -105,8 +107,8 @@ export default function SignUpPage() {
           ) : (
             <form onSubmit={handleVerifyEmail} className="space-y-4 mt-6">
               <InfoAlert message="Check your email for the 6-digit verification code" icon="📧" />
-              <AuthInput id="verificationCode" label="Verification Code" type="text" value={verificationCode} onChange={(e) => setVerificationCode(e.target.value)} placeholder="123456" required disabled={loading} />
-              <AuthButton type="submit" loading={loading} disabled={loading || !verificationCode}>Verify & Continue</AuthButton>
+              <VerificationCodeInput length={6} value={verificationCode} onChange={setVerificationCode} disabled={loading} />
+              <AuthButton type="submit" loading={loading} disabled={loading || verificationCode.length < 6}>Verify & Continue</AuthButton>
               <div className="mt-4 text-center">
                 <button onClick={() => { setPendingVerification(false); setVerificationCode(''); setError(''); }} className="text-sm text-slate-600 hover:text-black transition-colors">← Back to sign up</button>
               </div>
