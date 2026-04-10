@@ -69,18 +69,43 @@ const subtopicSchema = new mongoose.Schema({
   },
   description: {
     type: String,
-    required: true
+    default: ''
   },
-  keyPoints: [{
-    type: String,
-    required: true
-  }],
+  keyPoints: {
+    type: [String],
+    default: []
+  },
   estimatedTime: estimatedTimeSchema,
   order: {
     type: Number,
     required: true
   },
   tasks: [taskSchema],
+  resources: {
+    videos: [{
+      title: String,
+      url: String,
+      source: String,
+      thumbnail: String,
+      description: String
+    }],
+    documentation: [{
+      title: String,
+      url: String,
+      source: String,
+      description: String
+    }],
+    tutorials: [{
+      title: String,
+      url: String,
+      source: String,
+      description: String
+    }]
+  },
+  resourcesGeneratedAt: {
+    type: Date,
+    default: null
+  },
   // Enhanced content fields
   isEnriched: {
     type: Boolean,
@@ -100,7 +125,7 @@ const topicSchema = new mongoose.Schema({
   },
   description: {
     type: String,
-    required: true,
+    default: '',
   },
   // Legacy field for backward compatibility
   quizId: {
@@ -177,7 +202,7 @@ const moduleSchema = new mongoose.Schema({
   },
   description: {
     type: String,
-    required: true
+    default: ''
   },
   learningObjectives: [{
     type: String,
