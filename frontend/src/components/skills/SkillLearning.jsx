@@ -25,6 +25,8 @@ const SkillLearning = () => {
   const [aiError, setAiError] = useState('');
   const [aiResult, setAiResult] = useState(null);
   const [creatingSkill, setCreatingSkill] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 6;
 
   const { clerkUser, dataLoaded } = useAuth();
   const skills = useSelector(selectSkills);
@@ -122,6 +124,12 @@ const SkillLearning = () => {
       )
     : skills;
 
+  const totalPages = Math.ceil(filteredSkills.length / itemsPerPage);
+  const paginatedSkills = filteredSkills.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
   const getAiResultLevels = (skill) => {
     if (!skill) return [];
     const levels = Array.isArray(skill.levels) && skill.levels.length
@@ -149,52 +157,51 @@ const SkillLearning = () => {
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
-          <div className="mb-8">
+          <div className="mb-8 mt-2">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">
               Skill Learning
             </h1>
-            <p className="text-gray-500">
-              Browse courses, enroll, and track your learning progress
+            <p className="text-gray-500 font-medium">
+              Find and enroll in your next career-defining course
             </p>
           </div>
 
           {/* Search Bar */}
-          <form onSubmit={handleSearchSubmit} className="mb-8">
-            <div className="relative">
-              <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <div className="mb-8" bg ="white" border border-slate-600 rounded-2xl p-6 shadow-sm >
+            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+              <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setAiError('');
+                  setCurrentPage(1);
                   if (!e.target.value.trim()) {
                     setAiResult(null);
                   }
                 }}
-                placeholder="Search for courses (Python, Java, Data Science...)"
-                className="w-full pl-14 pr-5 py-4 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-gray-300 transition-all shadow-xl"
+                placeholder="Enter course name (e.g., Advanced Python, UX Design)"
+                className="w-full pl-14 pr-[140px] py-4 bg-slate-50/50 border border-slate-100 rounded-2xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#416BB3]/20 transition-all"
               />
-            </div>
-            <div className="mt-3 flex gap-3">
               <button
                 type="submit"
                 disabled={aiLoading || !searchQuery.trim()}
-                className="px-5 py-2.5 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 transition"
+                className="absolute right-3 top-1/2 -translate-y-1/2 px-6 py-2.5 bg-[#416BB3] text-white rounded-xl hover:bg-[#345999] disabled:opacity-60 transition font-medium shadow-sm"
               >
-                {aiLoading ? 'Searching...' : 'Search'}
+                {aiLoading ? 'Wait...' : 'Enroll Now'}
               </button>
-            </div>
-          </form>
+            </form>
+          </div>
 
           {aiError && (
-            <div className="mb-6 bg-white/80 backdrop-blur-xl border border-red-200 rounded-3xl p-4 text-red-700 shadow-xl">
+            <div className="mb-6 bg-white border border-red-200 rounded-2xl p-4 text-red-700 shadow-sm">
               {aiError}
             </div>
           )}
 
           {aiResult && (
-            <div className="mb-6 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-3xl p-5 shadow-xl">
+            <div className="mb-6 bg-slate-50 border border-slate-200 rounded-2xl p-5 shadow-sm">
               {aiResult.status === 'GENERATED' && aiResult.skill ? (
                 <div>
                   <p className="text-sm text-gray-500 mb-1">AI-generated roadmap</p>
@@ -231,7 +238,7 @@ const SkillLearning = () => {
                     type="button"
                     onClick={handleCreateGeneratedSkill}
                     disabled={creatingSkill}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] disabled:opacity-60 text-sm font-medium transition"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-full hover:bg-gray-800 disabled:opacity-60 text-sm font-medium transition"
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>{creatingSkill ? 'Creating roadmap…' : 'Open roadmap'}</span>
@@ -266,11 +273,14 @@ const SkillLearning = () => {
 
           {/* Trending Courses Section */}
           <div className="mb-8">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-2xl bg-white/80 backdrop-blur-xl border border-gray-200 shadow-xl flex items-center justify-center">
-                <TrendingUp className="w-5 h-5 text-gray-700" />
-              </div>
-              <h2 className="text-2xl font-bold text-gray-900">Trending Courses</h2>
+            <div className="flex items-center justify-between mb-6 px-1">
+              <h2 className="text-xl lg:text-2xl font-bold text-gray-900">Trending Courses</h2>
+              <button 
+                onClick={() => navigate('/skills/catalog')}
+                className="text-sm font-semibold text-[#416BB3] hover:text-[#345999] flex items-center gap-1 transition-colors"
+               >
+                Browse all catalog <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
 
             {loading && (
@@ -281,79 +291,128 @@ const SkillLearning = () => {
             )}
 
             {error && (
-              <div className="bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl p-6 text-center shadow-xl">
+              <div className="bg-white border border-red-200 rounded-2xl p-6 text-center shadow-sm">
                 <p className="text-red-600">{error}</p>
               </div>
             )}
 
             {!loading && !error && filteredSkills.length === 0 && (
-              <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl p-12 text-center shadow-xl">
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center shadow-sm">
                 <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
                 <p className="text-gray-500">No courses found</p>
               </div>
             )}
 
             {!loading && !error && filteredSkills.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredSkills.map((skill) => {
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {paginatedSkills.map((skill) => {
                   const completed = isSkillCompleted(skill._id);
                   
                   return (
                     <div
                       key={skill._id}
                       onClick={() => handleCourseClick(skill._id)}
-                      className={`group backdrop-blur-xl border rounded-4xl p-6 hover:shadow-xl transition-all cursor-pointer ${
-                        completed 
-                          ? 'bg-linear-to-br from-blue-50 to-purple-50 border-purple-300 border-2' 
-                          : 'bg-white/80 border-gray-200'
-                      }`}
+                      className={`group border rounded-[2rem] overflow-hidden hover:shadow-lg transition-all cursor-pointer flex flex-col h-full bg-white border-slate-100 shadow-sm relative`}
                     >
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="w-14 h-14 rounded-3xl bg-linear-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-3xl shadow-sm">
-                          {skill.icon}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {completed && (
-                            <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-linear-to-r from-blue-500 to-purple-600 text-white text-xs font-semibold shadow-lg">
-                              <Award className="w-3.5 h-3.5" />
-                              <span>Completed</span>
-                            </div>
-                          )}
-                          <div className="flex items-center gap-1 text-sm text-gray-500">
-                            <Users className="w-4 h-4" />
-                            <span>{skill.enrollmentCount || 0}</span>
-                          </div>
-                        </div>
+                      {/* Top Cover */}
+                      <div className="h-44 bg-slate-800 relative w-full flex items-center justify-center overflow-hidden">
+                         <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 opacity-90 transition-transform duration-700 group-hover:scale-105"></div>
+                         <div className="relative text-7xl opacity-40 group-hover:opacity-60 group-hover:scale-110 transition-all duration-500 drop-shadow-xl">
+                           {skill.icon}
+                         </div>
+                         {completed ? (
+                           <div className="absolute top-4 right-4 bg-emerald-500/90 backdrop-blur text-white text-[10px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm uppercase tracking-wider">
+                             <Award className="w-3.5 h-3.5" /> Completed
+                           </div>
+                         ) : (
+                           <div className="absolute top-4 right-4 bg-orange-600/90 backdrop-blur text-white text-[10px] font-bold px-3 py-1.5 rounded-full shadow-sm uppercase tracking-wider">
+                             HOT
+                           </div>
+                         )}
                       </div>
 
-                    <h3 className="text-xl font-bold text-gray-900 mb-2">
-                      {skill.name}
-                    </h3>
-                    <p className="text-gray-500 text-sm mb-4 line-clamp-2">
-                      {skill.description}
-                    </p>
+                      {/* Content */}
+                      <div className="p-6 flex flex-col flex-1">
+                        {/* Tags */}
+                        <div className="flex items-center gap-2 mb-4">
+                           <span className="inline-flex items-center justify-center px-3 py-1.5 bg-blue-50 text-[#416BB3] text-[10px] font-bold uppercase tracking-wider rounded-md">
+                             {skill.category || 'Development'}
+                           </span>
+                           <span className="inline-flex items-center justify-center px-3 py-1.5 bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded-md">
+                             {skill.enrollmentCount ? `${skill.enrollmentCount} Enrolls` : 'Beginner'}
+                           </span>
+                        </div>
 
-                      <div className="flex items-center justify-between">
-                        <span className="inline-block px-3 py-1.5 bg-slate-100 text-gray-700 text-xs font-medium rounded-full border border-gray-200">
-                          {skill.category}
-                        </span>
-                        {completed ? (
-                          <div onClick={(e) => e.stopPropagation()}>
-                            <DownloadCertificate 
-                              skillId={skill._id}
-                              skillName={skill.name}
-                              progress={100}
-                              compact={true}
-                            />
-                          </div>
-                        ) : (
-                          <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-[#416BB3] group-hover:translate-x-1 transition-all" />
-                        )}
+                        <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-[#416BB3] transition-colors leading-tight">
+                          {skill.name}
+                        </h3>
+                        <p className="text-gray-500 text-sm mb-6 line-clamp-2 leading-relaxed">
+                          {skill.description}
+                        </p>
+
+                        {/* Footer section of card */}
+                        <div className="mt-auto pt-5 border-t border-slate-100 flex items-center justify-between">
+                          {completed ? (
+                            <div onClick={(e) => e.stopPropagation()}>
+                              <DownloadCertificate 
+                                skillId={skill._id}
+                                skillName={skill.name}
+                                progress={100}
+                                compact={true}
+                              />
+                            </div>
+                          ) : (
+                            <span className="text-sm font-bold text-gray-700 group-hover:text-[#416BB3] flex items-center gap-1 transition-colors">
+                              View Details
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                  })}
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="mt-10 flex justify-center items-center gap-2">
+                    <button
+                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+                    >
+                      Previous
+                    </button>
+                    
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: totalPages }).map((_, idx) => {
+                        const page = idx + 1;
+                        return (
+                          <button
+                            key={page}
+                            onClick={() => setCurrentPage(page)}
+                            className={`w-10 h-10 rounded-xl text-sm font-semibold transition flex items-center justify-center ${
+                              currentPage === page 
+                                ? 'bg-gray-900 text-white shadow-sm' 
+                                : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                      disabled={currentPage === totalPages}
+                      className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

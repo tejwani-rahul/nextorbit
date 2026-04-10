@@ -137,7 +137,7 @@ const CourseOverview = () => {
     },
   ];
 
-  if ((skillLoading || loading) && !skill) {
+  if ((skillLoading || loading || (skill && skill._id !== id && skill.id !== id))) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -151,7 +151,7 @@ const CourseOverview = () => {
     );
   }
 
-  if (!skill) {
+  if (!skill || (skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -171,15 +171,18 @@ const CourseOverview = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F9FAFB] flex flex-col lg:flex-row antialiased">
       <DashboardNavbar mobileTitle="Skill Learning" />
       
-      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
+      <main className="flex-1 max-w-6xl mx-auto px-4 lg:px-8 py-12 pt-20 w-full relative">
         {/* Success Message */}
         {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
-            <span>{successMessage}</span>
-            <button onClick={() => dispatch(clearSuccessMessage())} className="text-green-700 hover:text-green-900">
+          <div className="mb-8 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="flex items-center gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-600" />
+              <span className="font-medium text-sm">{successMessage}</span>
+            </div>
+            <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-600 hover:text-emerald-900 transition-colors">
               ✕
             </button>
           </div>
@@ -187,52 +190,70 @@ const CourseOverview = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
-            <span>{error}</span>
-            <button onClick={() => dispatch(clearError())} className="text-red-700 hover:text-red-900">
+          <div className="mb-8 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
+            <span className="font-medium text-sm">{error}</span>
+            <button onClick={() => dispatch(clearError())} className="text-red-600 hover:text-red-900 transition-colors">
               ✕
             </button>
           </div>
         )}
 
-        {/* Course Header */}
-        <div className="mb-8">
-          <button
-            onClick={() => navigate('/skills')}
-            className="hidden lg:flex text-gray-600 hover:text-gray-900 mb-4 items-center space-x-2 transition-colors"
-          >
-            <span>←</span>
-            <span>Back to Courses</span>
-          </button>
+        {/* Premium Dashboard Header */}
+        <div className="mb-14 border-b border-gray-200/70 pb-12">
+          {/* Breadcrumb Navigation */}
+          <nav className="flex items-center text-sm font-medium text-gray-500 mb-8 space-x-2">
+            <button 
+              onClick={() => navigate('/skills')} 
+              className="hover:text-gray-900 transition-colors"
+            >
+              Courses
+            </button>
+            <span className="text-gray-300">/</span>
+            <span className="text-gray-900">{skill.category}</span>
+          </nav>
           
-          <div className={`backdrop-blur-xl border rounded-4xl shadow-xl p-8 ${
-            enrollment?.levels?.beginner?.completed && 
-            enrollment?.levels?.intermediate?.completed && 
-            enrollment?.levels?.advanced?.completed
-              ? 'bg-linear-to-br from-blue-50 to-purple-50 border-purple-300 border-2'
-              : 'bg-white/80 border-gray-200'
-          }`}>
-            <div className="flex items-start gap-6">
-              <div className="w-20 h-20 rounded-3xl bg-linear-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-4xl shrink-0 shadow-sm">
-                {skill.icon || <BookOpen className="w-10 h-10 text-gray-700" />}
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="text-4xl font-bold text-gray-900">{skill.name}</h1>
-                  {enrollment?.levels?.beginner?.completed && 
-                   enrollment?.levels?.intermediate?.completed && 
-                   enrollment?.levels?.advanced?.completed && (
-                    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r from-blue-500 to-purple-600 text-white shadow-lg">
-                      <Award className="w-5 h-5" />
-                      <span className="font-semibold">Completed</span>
-                    </div>
-                  )}
+          <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start lg:items-center">
+            {/* Elegant Icon Container */}
+            <div className="w-24 h-24 lg:w-32 lg:h-32 shrink-0 bg-white border border-gray-200 rounded-[1.5rem] flex items-center justify-center shadow-xs overflow-hidden relative group">
+              <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
+              {skill.icon ? (
+                <div className="w-full h-full text-blue-600 scale-125 transition-transform duration-700 group-hover:scale-150">
+                  {skill.icon}
                 </div>
-                <p className="text-lg text-gray-500 mb-4">{skill.description}</p>
-                <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
-                  <span className="px-3 py-1 bg-slate-100 text-gray-700 rounded-full border border-gray-200">{skill.category}</span>
-                  <span>•</span>
-                  <span>{levels.reduce((sum, l) => sum + l.topics, 0)} total topics</span>
+              ) : (
+                <BookOpen className="w-12 h-12 lg:w-14 lg:h-14 text-blue-600/90 transition-transform duration-700 group-hover:scale-110" />
+              )}
+            </div>
+
+            {/* Title & Metadata */}
+            <div className="flex-1 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <h1 className="text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight">
+                  {skill.name}
+                </h1>
+                {enrollment?.levels?.beginner?.completed && 
+                 enrollment?.levels?.intermediate?.completed && 
+                 enrollment?.levels?.advanced?.completed && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/50 text-xs font-bold tracking-wider uppercase mt-1">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    Mastered
+                  </span>
+                )}
+              </div>
+              
+              <p className="text-lg lg:text-xl text-slate-500 max-w-3xl leading-relaxed">
+                {skill.description}
+              </p>
+              
+              <div className="flex items-center gap-6 text-sm font-medium text-slate-500 pt-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                  {skill.category} Track
+                </div>
+                <div className="w-px h-4 bg-slate-200"></div>
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-slate-400" />
+                  {levels.reduce((sum, l) => sum + l.topics, 0)} Core Topics
                 </div>
               </div>
             </div>
@@ -240,85 +261,116 @@ const CourseOverview = () => {
         </div>
 
         {/* Level Cards */}
-        <div className="grid gap-6 md:grid-cols-3">
-          {levels.map((level) => {
-            const status = getLevelStatus(level.name);
-            const progress = getLevelProgress(level.name);
-            
-            return (
-              <div
-                key={level.name}
-                className={`bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl p-6 shadow-xl ${
-                  !status.isUnlocked ? 'opacity-60' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-2xl font-bold text-gray-900">
-                    {level.title}
-                  </h3>
-                  {getLevelIcon(level.name)}
-                </div>
-                
-                <p className="text-gray-500 mb-4 min-h-12">{level.description}</p>
-                
-                <div className="mb-4">
-                  <div className="flex justify-between text-sm text-gray-700 mb-2">
-                    <span>{level.topics} topics</span>
-                    {status.isEnrolled && (
-                      <span className="font-semibold">{progress.percentage}%</span>
+        <div className="mb-8">
+          <h2 className="text-2xl font-bold text-gray-900 mb-6 px-2">Learning Path</h2>
+          <div className="grid gap-6 md:grid-cols-3">
+            {levels.map((level, index) => {
+              const status = getLevelStatus(level.name);
+              const progress = getLevelProgress(level.name);
+              
+              // Determine card styling based on state
+              let cardStyle = "bg-white border-gray-100 shadow-sm hover:shadow-md hover:border-gray-200";
+              let iconBg = "bg-gray-50";
+              let iconColor = "text-gray-400";
+              
+              if (status.isCompleted) {
+                cardStyle = "bg-emerald-50/30 border-emerald-100 shadow-sm";
+                iconBg = "bg-emerald-100";
+                iconColor = "text-emerald-600";
+              } else if (status.isEnrolled) {
+                cardStyle = "bg-blue-50/30 border-blue-200 shadow-md ring-1 ring-blue-100";
+                iconBg = "bg-blue-100";
+                iconColor = "text-blue-600";
+              } else if (!status.isUnlocked) {
+                cardStyle = "bg-gray-50/80 border-gray-100 opacity-75";
+              }
+              
+              return (
+                <div
+                  key={level.name}
+                  className={`relative rounded-[1.5rem] p-7 border transition-all duration-300 flex flex-col ${cardStyle}`}
+                >
+                  {/* Connection indicator between cards (visible on desktop) */}
+                  {index > 0 && (
+                    <div className="hidden md:block absolute top-1/2 -left-3 w-6 border-t-2 border-dashed border-gray-200 -translate-y-1/2 -z-10"></div>
+                  )}
+
+                  <div className="flex items-start justify-between mb-5">
+                    <div>
+                      <div className="text-xs font-bold tracking-wider text-gray-400 uppercase mb-1">Level 0{index + 1}</div>
+                      <h3 className={`text-xl font-bold ${status.isEnrolled ? 'text-gray-900' : 'text-gray-700'}`}>
+                        {level.title}
+                      </h3>
+                    </div>
+                    <div className={`p-3 rounded-xl ${iconBg} ${iconColor}`}>
+                      {status.isCompleted ? <CheckCircle className="w-6 h-6" /> :
+                       status.isUnlocked ? <Unlock className="w-6 h-6" /> :
+                       <Lock className="w-6 h-6" />}
+                    </div>
+                  </div>
+                  
+                  <p className="text-gray-500 text-sm leading-relaxed mb-8 flex-grow">
+                    {level.description}
+                  </p>
+                  
+                  <div className="mb-6">
+                    {status.isEnrolled && !status.isCompleted ? (
+                      <div>
+                        <div className="flex justify-between text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">
+                          <span>Progress</span>
+                          <span className={status.isCompleted ? 'text-emerald-600' : 'text-blue-600'}>{progress.percentage}%</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-700 ease-out ${status.isCompleted ? 'bg-emerald-500' : 'bg-blue-600'}`}
+                            style={{ width: `${progress.percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center text-sm font-medium text-gray-500">
+                        <span className="bg-gray-100 px-3 py-1 rounded-lg">{level.topics} Topics</span>
+                      </div>
                     )}
                   </div>
-                  {status.isEnrolled && (
-                    <div className="w-full bg-slate-100 rounded-full h-3 border border-gray-200">
-                      <div
-                        className={`h-3 rounded-full ${
-                          level.name === 'beginner' ? 'bg-[#416BB3]' :
-                          level.name === 'intermediate' ? 'bg-[#416BB3]' :
-                          'bg-[#416BB3]'
-                        }`}
-                        style={{ width: `${progress.percentage}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
 
-                {/* Action Button */}
-                {!status.isUnlocked ? (
-                  <button
-                    disabled
-                    className="w-full py-3 bg-slate-100 text-gray-400 rounded-full font-medium cursor-not-allowed border border-gray-200"
-                  >
-                    <Lock className="w-4 h-4 inline mr-2" />
-                    Complete Previous Level
-                  </button>
-                ) : status.isCompleted ? (
-                  <button
-                    onClick={() => handleContinueLevel(level.name)}
-                    className="w-full py-3 bg-[#416BB3] text-white rounded-full hover:bg-[#35588f] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
-                  >
-                    <CheckCircle className="w-5 h-5" />
-                    <span>Review</span>
-                  </button>
-                ) : status.isEnrolled ? (
-                  <button
-                    onClick={() => handleContinueLevel(level.name)}
-                    className="w-full py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
-                  >
-                    <span>Continue</span>
-                    <ArrowRight className="w-5 h-5" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleEnrollInLevel(level.name)}
-                    disabled={loading}
-                    className="w-full py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium disabled:opacity-50 shadow-lg"
-                  >
-                    {loading ? 'Enrolling...' : 'Enroll in Level'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+                  {/* Action Button */}
+                  <div className="mt-auto">
+                    {!status.isUnlocked ? (
+                      <div className="w-full py-3 bg-gray-100/50 text-gray-400 rounded-xl font-medium text-center border border-gray-200/50 flex items-center justify-center gap-2">
+                        <Lock className="w-4 h-4" />
+                        <span className="text-sm">Locked</span>
+                      </div>
+                    ) : status.isCompleted ? (
+                      <button
+                        onClick={() => handleContinueLevel(level.name)}
+                        className="w-full py-3 bg-white text-emerald-700 rounded-xl hover:bg-emerald-50 transition-colors font-semibold flex items-center justify-center gap-2 border border-emerald-200 shadow-sm"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        <span>Review</span>
+                      </button>
+                    ) : status.isEnrolled ? (
+                      <button
+                        onClick={() => handleContinueLevel(level.name)}
+                        className="group w-full py-3 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-all duration-200 font-semibold flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <span>Continue</span>
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleEnrollInLevel(level.name)}
+                        disabled={loading}
+                        className="w-full py-3 bg-white text-gray-900 rounded-xl hover:bg-gray-50 transition-all duration-200 border border-gray-200 font-semibold disabled:opacity-50 shadow-sm"
+                      >
+                        {loading ? 'Enrolling...' : 'Start Level'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </main>
     </div>
