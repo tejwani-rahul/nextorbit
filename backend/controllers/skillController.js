@@ -29,7 +29,7 @@ const getSkills = async (req, res) => {
     const { trending } = req.query;
 
     const isTrending = trending === 'true';
-    const filter = isTrending ? { status: 'active', trending: true } : { status: 'active' };
+    const filter = { status: 'active' };
 
     // Basic pagination support – defaults keep existing behaviour but limit
     // trending results to 20 per page as requested.

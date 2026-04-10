@@ -19,7 +19,7 @@ import {
 import {
   syncLearningProgress,
 } from '../../store/slices/learningSlice';
-import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, BookOpen } from 'lucide-react';
+import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, BookOpen, AlertTriangle, Navigation, ArrowRight } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
@@ -324,7 +324,7 @@ const LevelLearning = () => {
 
   const colorClass = getLevelColor();
 
-  if ((skillLoading || loading) && !skill) {
+  if (skillLoading || loading || (skill && skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -338,7 +338,7 @@ const LevelLearning = () => {
     );
   }
 
-  if (!skill) {
+  if (!skill || (skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -363,7 +363,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center">
             <Lock className="w-20 h-20 text-gray-300 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               This Level is Locked
@@ -373,7 +373,7 @@ const LevelLearning = () => {
             </p>
             <button
               onClick={() => navigate(`/skills/${id}`)}
-              className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition shadow-lg"
+              className="px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 transition shadow-sm"
             >
               Go to Course Overview
             </button>
@@ -397,7 +397,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Not Enrolled in This Level
             </h2>
@@ -406,7 +406,7 @@ const LevelLearning = () => {
             </p>
             <button
               onClick={() => navigate(`/skills/${id}`)}
-              className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition shadow-lg"
+              className="px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 transition shadow-sm"
             >
               Go to Course Overview
             </button>
@@ -424,14 +424,14 @@ const LevelLearning = () => {
       <DashboardNavbar mobileTitle="Skill Learning" />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        {/* Success Message */}
+                {/* Success Message */}
         {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
-            <span>{successMessage}</span>
-            <button
-              onClick={() => dispatch(clearSuccessMessage())}
-              className="text-green-700 hover:text-green-900"
-            >
+          <div className="mb-8 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="flex items-center gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-600" />
+              <span className="font-medium text-sm">{successMessage}</span>
+            </div>
+            <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-600 hover:text-emerald-900 transition-colors">
               ✕
             </button>
           </div>
@@ -439,12 +439,12 @@ const LevelLearning = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
-            <span>{error}</span>
-            <button
-              onClick={() => dispatch(clearError())}
-              className="text-red-700 hover:text-red-900"
-            >
+          <div className="mb-8 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="flex items-center gap-3">
+              <XCircle className="w-5 h-5 text-red-600" />
+              <span className="font-medium text-sm">{error}</span>
+            </div>
+            <button onClick={() => dispatch(clearError())} className="text-red-600 hover:text-red-900 transition-colors">
               ✕
             </button>
           </div>
@@ -453,49 +453,59 @@ const LevelLearning = () => {
         {/* Back Button - Hidden on Mobile */}
         <button
           onClick={() => navigate(`/skills/${id}`)}
-          className="hidden lg:flex text-gray-600 hover:text-gray-900 mb-6 items-center space-x-2 transition-colors"
+          className="group hidden lg:flex text-slate-400 hover:text-slate-800 mb-8 items-center space-x-2 transition-colors font-medium text-sm tracking-wide"
         >
-          <ArrowLeft className="w-5 h-5" />
-          <span>Back to Course Overview</span>
+          <span className="transform group-hover:-translate-x-1 transition-transform">←</span>
+          <span>Course Overview</span>
         </button>
 
-        {/* Header */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                {skill.name} - {level.charAt(0).toUpperCase() + level.slice(1)}
-              </h1>
-              <p className="text-gray-500">
-                Complete all topics to finish this level
-              </p>
+        {/* Premium Topic Header */}
+        <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm p-8 md:p-12 mb-8 relative overflow-hidden">
+          <div className="absolute top-0 right-0 -mt-16 -mr-16 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl pointer-events-none"></div>
+          
+          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-8">
+            <div className="flex items-start gap-5">
+              <div className={`w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-2xl flex items-center justify-center border shadow-sm ${
+                isLevelCompleted() ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-blue-50 border-blue-100 text-blue-600'
+              }`}>
+                {isLevelCompleted() ? <Trophy className="w-8 h-8" /> : <BookOpen className="w-8 h-8" />}
+              </div>
+              <div>
+                <h1 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight mb-2">
+                  {skill.name} <span className="text-slate-300 font-light mx-1">|</span> {level.charAt(0).toUpperCase() + level.slice(1)}
+                </h1>
+                <p className="text-slate-500 text-lg">
+                  {isLevelCompleted() ? "You have mastered this level!" : "Complete all topics to finish this level"}
+                </p>
+              </div>
             </div>
-            {isLevelCompleted() && (
-              <Trophy className="w-12 h-12 text-[#416BB3]" />
-            )}
           </div>
 
-          {/* Progress Bar */}
-          <div className="mb-4">
-            <div className="flex justify-between text-sm text-gray-700 mb-2">
-              <span>Progress</span>
-              <span className="font-semibold">{progressPercentage}%</span>
+          {/* Progress Bar Container */}
+          <div className="mb-8 p-6 bg-slate-50 rounded-2xl border border-slate-100">
+            <div className="flex justify-between items-center text-sm font-bold text-slate-700 uppercase tracking-wide mb-3">
+              <span>Overall Progress</span>
+              <span className={isLevelCompleted() ? "text-emerald-600" : "text-blue-600"}>{progressPercentage}%</span>
             </div>
-            <div className="w-full bg-slate-100 rounded-full h-4 border border-gray-200">
+            <div className="w-full bg-slate-200/80 rounded-full h-2.5 overflow-hidden">
               <div
-                className="h-4 rounded-full bg-[#416BB3] transition-all duration-500"
+                className={`h-full rounded-full transition-all duration-1000 ease-out relative ${
+                  isLevelCompleted() ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-500 to-indigo-500'
+                }`}
                 style={{ width: `${progressPercentage}%` }}
-              />
+              >
+                <div className="absolute inset-0 bg-white/20 animate-[shimmer_2s_infinite]"></div>
+              </div>
             </div>
           </div>
 
           {/* Action Buttons */}
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-4">
             {canCompleteLevel && (
               <button
                 onClick={handleCompleteLevel}
                 disabled={loading}
-                className="flex-1 py-3 bg-[#416BB3] text-white rounded-full hover:bg-[#35588f] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
+                className="flex-1 py-4 bg-slate-900 text-white rounded-xl hover:bg-slate-800 transition font-bold text-sm tracking-wide flex items-center justify-center space-x-2 shadow-lg shadow-slate-900/20"
               >
                 <Trophy className="w-5 h-5" />
                 <span>Complete {level.charAt(0).toUpperCase() + level.slice(1)} Level</span>
@@ -506,7 +516,7 @@ const LevelLearning = () => {
               <button
                 onClick={handleUnenroll}
                 disabled={loading}
-                className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-full hover:bg-gray-50 transition font-medium flex items-center justify-center space-x-2"
+                className="px-6 py-4 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900 transition font-bold text-sm flex items-center justify-center space-x-2 shadow-sm"
               >
                 <XCircle className="w-5 h-5" />
                 <span>Unenroll</span>
@@ -514,9 +524,9 @@ const LevelLearning = () => {
             )}
           </div>
 
-          {/* Level Certificate (shown when level is completed) */}
+          {/* Level Certificate */}
           {isLevelCompleted() && (
-            <div className="mt-6">
+            <div className="mt-8 pt-8 border-t border-slate-100">
               <DownloadCertificate
                 skillId={id}
                 skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
@@ -527,223 +537,262 @@ const LevelLearning = () => {
             </div>
           )}
         </div>
-
-        {/* Topics List */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Topics</h2>
-          <div className="space-y-4">
+        {/* Topics List Timeline */}
+        <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm p-4 md:p-8">
+          <div className="flex flex-col mb-8 md:mb-10 pl-2">
+            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center border border-blue-100 shrink-0">
+                <BookOpen className="w-5 h-5 text-blue-600" />
+              </div>
+              Curriculum Map
+            </h2>
+            <p className="text-slate-500 mt-2 ml-14">Your journey step-by-step for the {level} level</p>
+          </div>
+          
+          <div className="relative before:absolute before:inset-0 before:ml-[1.95rem] md:before:ml-[2.85rem] before:-translate-x-px before:h-full before:w-1 before:bg-slate-100 before:rounded-full space-y-6 md:space-y-8 pl-2 md:pl-4">
             {topics.map((topic, index) => {
               const isCompleted = getTopicProgress(topic.id);
               const enrichmentState = topicEnrichment[topic.id] || {};
               const quizState = topicQuizState[topic.id] || {};
 
               return (
-                <div
-                  key={topic.id}
-                  className={`p-6 border rounded-3xl transition-all duration-300 ${
-                    isCompleted
-                      ? 'border-[#416BB3] bg-blue-50/50'
-                      : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start gap-4">
-                    <button
-                      onClick={() => handleTopicToggle(topic.id, isCompleted)}
-                      type="button"
-                      className={`shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300 ease-out ${
-                        isCompleted
-                          ? 'bg-[#416BB3] border-[#416BB3] scale-110'
-                          : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
-                      } cursor-pointer hover:scale-110 active:scale-95`}
-                      title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle className="w-5 h-5 text-white transition-transform duration-200" />
-                      ) : (
-                        <Circle className="w-5 h-5 text-gray-400 transition-transform duration-200" />
+                <div key={topic.id} className="relative pl-12 md:pl-16 group">
+                  {/* Timeline Node */}
+                  <div
+                    className={`absolute left-0 top-6 -translate-x-[50%] w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 z-10 border-[3.5px] border-white shadow-sm
+                      ${
+                      isCompleted 
+                        ? 'bg-emerald-500 text-white shadow-emerald-500/30' 
+                        : 'bg-slate-100 text-slate-400 group-hover:bg-blue-100 group-hover:text-blue-500'
+                    }`}
+                  >
+                    {isCompleted ? <CheckCircle className="w-4 h-4 ml-px" /> : <span className="text-xs font-bold">{index + 1}</span>}
+                  </div>
+
+                  {/* Topic Card */}
+                  <div
+                    className={`p-6 md:p-8 rounded-[1.5rem] border transition-all duration-300 
+                      ${
+                      isCompleted
+                        ? 'bg-emerald-50/20 border-emerald-100 hover:shadow-md'
+                        : 'bg-white border-slate-200/60 hover:border-blue-200 hover:shadow-lg hover:-translate-y-0.5'
+                    }`}
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5 mb-5">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3 mb-3">
+                          <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                            isCompleted ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                          }`}>
+                            Phase 0{index + 1}
+                          </span>
+                        </div>
+                        <h3 className={`text-xl font-bold mb-2 ${isCompleted ? 'text-emerald-950' : 'text-slate-900'}`}>
+                          {topic.title}
+                        </h3>
+                        <p className={`text-[15px] leading-relaxed mb-4 ${isCompleted ? 'text-emerald-700/80' : 'text-slate-500'}`}>
+                          {topic.description}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 pt-2">
+                          <button
+                            onClick={() => handleAttemptQuiz(topic)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition duration-200"
+                          >
+                            <PlayCircle className="w-4 h-4" />
+                            <span>{quizState.loading ? 'Loading...' : 'Check Knowledge'}</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleOpenTopicResources(topic)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm transition duration-200"
+                          >
+                            <BookOpen className="w-4 h-4" />
+                            <span>Resources</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Interactive Action */}
+                      <button
+                        onClick={() => handleTopicToggle(topic.id, isCompleted)}
+                        className={`shrink-0 self-start lg:self-center flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all duration-200 border ${
+                          isCompleted
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                            : 'bg-slate-900 border-slate-900 text-white hover:bg-blue-600 hover:border-blue-600 shadow-md'
+                        }`}
+                      >
+                        {isCompleted ? (
+                          <>
+                            <CheckCircle className="w-4 h-4" />
+                            <span>Done Check</span>
+                          </>
+                        ) : (
+                          <>
+                            <Circle className="w-4 h-4 opacity-50" />
+                            <span>Mark Complete</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    
+                    {/* Inline AI Resources Panel */}
+                    <div className="mt-4 space-y-3">
+                      {enrichmentState.loading && (
+                        <div className="animate-pulse flex items-center text-sm text-slate-500 gap-2 p-4 bg-slate-50 rounded-xl"><div className="w-4 h-4 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin"></div> Fetching resources...</div>
                       )}
-                    </button>
+                      {enrichmentState.error && (
+                        <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm">{enrichmentState.error}</div>
+                      )}
+                      {!enrichmentState.loading && !enrichmentState.error && enrichmentState.data && (
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-6 mt-6">
+                          <p className="text-xs font-bold text-slate-500 mb-4 uppercase tracking-wide flex items-center gap-2"><BookOpen className="w-4 h-4"/> Recommended Study Materials</p>
+                          <div className="grid gap-6 md:grid-cols-3">
+                            <div>
+                              <p className="font-bold text-slate-900 mb-3 text-sm border-b border-slate-200 pb-2">Watch <span className="text-slate-400 font-normal">({(enrichmentState.data.resources?.videos || []).length})</span></p>
+                              <div className="space-y-2">
+                                {(enrichmentState.data.resources?.videos || []).slice(0, 3).map((item, i) => (
+                                  <a key={`${item.url}-${i}`} href={item.url} target="_blank" rel="noreferrer" className="block text-sm text-blue-600 hover:text-blue-700 hover:underline truncate">
+                                    • {item.title}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <p className="font-bold text-slate-900 mb-3 text-sm border-b border-slate-200 pb-2">Read <span className="text-slate-400 font-normal">({(enrichmentState.data.resources?.documentation || []).length})</span></p>
+                              <div className="space-y-2">
+                                {(enrichmentState.data.resources?.documentation || []).slice(0, 3).map((item, i) => (
+                                  <a key={`${item.url}-${i}`} href={item.url} target="_blank" rel="noreferrer" className="block text-sm text-blue-600 hover:text-blue-700 hover:underline truncate">
+                                    • {item.title}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <p className="font-bold text-slate-900 mb-3 text-sm border-b border-slate-200 pb-2">Practice <span className="text-slate-400 font-normal">({(enrichmentState.data.resources?.tutorials || []).length})</span></p>
+                              <div className="space-y-2">
+                                {(enrichmentState.data.resources?.tutorials || []).slice(0, 3).map((item, i) => (
+                                  <a key={`${item.url}-${i}`} href={item.url} target="_blank" rel="noreferrer" className="block text-sm text-blue-600 hover:text-blue-700 hover:underline truncate">
+                                    • {item.title}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
 
-                    <div className="flex-1">
-                      <h3 className="text-lg font-bold mb-2 text-gray-900">
-                        {topic.title}
-                      </h3>
-                      <p className="text-gray-500 text-sm mb-3">
-                        {topic.description}
-                      </p>
-                      
-                      {/* Attempt Quiz Button */}
-                      <button
-                        onClick={() => handleAttemptQuiz(topic)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
-                      >
-                        <PlayCircle className="w-4 h-4" />
-                        <span>{quizState.loading ? 'Loading quiz...' : 'Attempt Quiz'}</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleOpenTopicResources(topic)}
-                        className="ml-2 inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        <span>Load resources</span>
-                      </button>
-
-                      {/* Inline AI Resources Panel */}
-                      <div className="mt-4 space-y-3">
-                        {enrichmentState.loading && (
-                          <p className="text-sm text-gray-500">Loading resources for this topic...</p>
+                    {/* Inline Quiz Panel */}
+                    {quizState.expanded && !quizState.loading && (
+                      <div className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
+                        {quizState.error && (
+                          <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm">{quizState.error}</div>
                         )}
-                        {enrichmentState.error && (
-                          <p className="text-sm text-red-600">{enrichmentState.error}</p>
+                        {!quizState.error && (!quizState.questions || quizState.questions.length === 0) && (
+                          <div className="p-6 bg-slate-50 border border-slate-200 text-center rounded-xl">
+                            <BookOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                            <p className="text-sm font-medium text-slate-600">Quiz is not available right now. Please try again later.</p>
+                          </div>
                         )}
-                        {!enrichmentState.loading && !enrichmentState.error && enrichmentState.data && (
-                          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-4">
-                            <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Recommended learning resources</p>
-                            <div className="grid gap-4 md:grid-cols-3">
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Watch</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.videos || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
+                        {quizState.questions && quizState.questions.length > 0 && (
+                          <div className="space-y-6">
+                            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                              <h4 className="font-bold text-slate-900 flex items-center gap-2">
+                                <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center border border-blue-100">
+                                  <Trophy className="w-4 h-4 text-blue-500"/>
                                 </div>
-                              </div>
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Read</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.documentation || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
+                                Topic Checklist
+                              </h4>
+                              <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">{quizState.questions.length} Questions</span>
+                            </div>
+                            {quizState.questions.map((q, qIndex) => (
+                              <div key={q.id}>
+                                <h5 className="text-[15px] font-semibold text-slate-900 mb-4 px-2 tracking-tight">
+                                  <span className="text-blue-500 mr-2">{qIndex + 1}.</span> {q.question}
+                                </h5>
+                                <div className="space-y-2.5">
+                                  {q.options.map((opt, optIndex) => {
+                                    const selected = quizState.answers?.[qIndex];
+                                    const isCorrect = optIndex === q.correctIndex;
+                                    const showResult = quizState.submitted;
+
+                                    let optionClasses = 'w-full text-left text-[14px] px-5 py-4 rounded-xl border transition-all duration-200 bg-white hover:bg-slate-50 ';
+                                    if (showResult) {
+                                      if (isCorrect) {
+                                        optionClasses += 'border-emerald-500 bg-emerald-50/30 text-emerald-900 ring-1 ring-emerald-500 shadow-sm';
+                                      } else if (selected === optIndex) {
+                                        optionClasses += 'border-red-400 bg-red-50/30 text-red-900 opacity-70';
+                                      } else {
+                                        optionClasses += 'border-slate-100 text-slate-400';
+                                      }
+                                    } else if (selected === optIndex) {
+                                      optionClasses += 'border-blue-600 bg-blue-50/30 text-blue-900 ring-1 ring-blue-600 shadow-sm font-medium hover:bg-blue-50/50 hover:border-blue-600';
+                                    } else {
+                                      optionClasses += 'border-slate-200 text-slate-700 hover:border-blue-300 hover:-translate-y-px hover:shadow-sm';
+                                    }
+
+                                    return (
+                                      <button
+                                        key={optIndex}
+                                        type="button"
+                                        disabled={quizState.submitted}
+                                        onClick={() => {
+                                          setTopicQuizState((prev) => ({
+                                            ...prev,
+                                            [topic.id]: {
+                                              ...prev[topic.id],
+                                              error: '',
+                                              answers: {
+                                                ...(prev[topic.id]?.answers || {}),
+                                                [qIndex]: optIndex,
+                                              },
+                                            },
+                                          }));
+                                        }}
+                                        className={optionClasses}
+                                      >
+                                        <div className="flex items-center gap-4">
+                                          <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${showResult && isCorrect ? 'bg-emerald-500 border-emerald-500 text-white' : showResult && selected === optIndex ? 'bg-red-500 border-red-500 text-white' : selected === optIndex ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-slate-50'}`}>
+                                            {(showResult && isCorrect) ? <CheckCircle className="w-3 h-3" /> : (showResult && selected === optIndex) ? <XCircle className="w-3 h-3" /> : selected === optIndex ? <div className="w-1.5 h-1.5 bg-white rounded-full"/> : null}
+                                          </div>
+                                          <span className="leading-snug">{opt}</span>
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
+                                {quizState.submitted && q.explanation && (
+                                  <div className="mt-4 p-4 bg-amber-50/50 rounded-xl border border-amber-100 flex items-start gap-3 shadow-sm">
+                                    <div className="text-amber-500 shrink-0">💡</div>
+                                    <p className="text-sm text-slate-700 leading-relaxed font-medium">{q.explanation}</p>
+                                  </div>
+                                )}
                               </div>
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Practice</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.tutorials || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
+                            ))}
+
+                            <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+                              {quizState.submitted && (
+                                <div className={`flex items-center gap-3 px-5 py-3 rounded-xl text-sm font-bold shadow-sm ${quizState.passed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                                  {quizState.passed ? <Trophy className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+                                  <span>Score: {quizState.score}% ({quizState.correct}/{quizState.total})<span className="hidden sm:inline"> – {quizState.passed ? 'Passed!' : 'Try Again'}</span></span>
                                 </div>
-                              </div>
+                              )}
+                              {!quizState.submitted && quizState.questions && quizState.questions.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSubmitQuiz(topic)}
+                                  className="ml-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-bold transition-all hover:shadow-lg shadow-sm"
+                                >
+                                  <span>Submit Answers</span>
+                                  <ArrowRight className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}
                       </div>
-
-                      {/* Inline Quiz Panel */}
-                      {quizState.expanded && !quizState.loading && (
-                        <div className="mt-4 rounded-2xl border border-gray-200 bg-slate-50 p-4 space-y-3">
-                          {quizState.error && (
-                            <p className="text-sm text-red-600">{quizState.error}</p>
-                          )}
-                          {!quizState.error && (!quizState.questions || quizState.questions.length === 0) && (
-                            <p className="text-sm text-gray-500">Quiz is not available right now. Please try again later.</p>
-                          )}
-                          {quizState.questions && quizState.questions.length > 0 && (
-                            <div className="space-y-4">
-                              {quizState.questions.map((q, qIndex) => (
-                                <div key={q.id} className="border border-gray-200 rounded-xl bg-white p-3">
-                                  <p className="text-sm font-semibold text-gray-900 mb-2">
-                                    {qIndex + 1}. {q.question}
-                                  </p>
-                                  <div className="space-y-1">
-                                    {q.options.map((opt, optIndex) => {
-                                      const selected = quizState.answers?.[qIndex];
-                                      const isCorrect = optIndex === q.correctIndex;
-                                      const showResult = quizState.submitted;
-
-                                      let optionClasses = 'w-full text-left text-xs px-3 py-2 rounded-full border transition ';
-                                      if (showResult) {
-                                        if (isCorrect) {
-                                          optionClasses += 'border-green-500 bg-green-50 text-green-800';
-                                        } else if (selected === optIndex) {
-                                          optionClasses += 'border-red-500 bg-red-50 text-red-800';
-                                        } else {
-                                          optionClasses += 'border-gray-200 text-gray-700';
-                                        }
-                                      } else if (selected === optIndex) {
-                                        optionClasses += 'border-[#416BB3] bg-blue-50 text-gray-900';
-                                      } else {
-                                        optionClasses += 'border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-slate-50';
-                                      }
-
-                                      return (
-                                        <button
-                                          key={optIndex}
-                                          type="button"
-                                          disabled={quizState.submitted}
-                                          onClick={() => {
-                                            setTopicQuizState((prev) => ({
-                                              ...prev,
-                                              [topic.id]: {
-                                                ...prev[topic.id],
-                                                error: '',
-                                                answers: {
-                                                  ...(prev[topic.id]?.answers || {}),
-                                                  [qIndex]: optIndex,
-                                                },
-                                              },
-                                            }));
-                                          }}
-                                          className={optionClasses}
-                                        >
-                                          {opt}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                  {quizState.submitted && q.explanation && (
-                                    <p className="mt-2 text-xs text-gray-600">{q.explanation}</p>
-                                  )}
-                                </div>
-                              ))}
-
-                              <div className="flex items-center justify-between pt-2 border-t border-dashed border-gray-200 mt-2">
-                                {quizState.submitted && (
-                                  <p className={`text-sm font-semibold ${quizState.passed ? 'text-green-700' : 'text-red-700'}`}>
-                                    Score: {quizState.score}% ({quizState.correct}/{quizState.total} correct) – {quizState.passed ? 'Great job, you passed!' : 'Keep practicing and try again.'}
-                                  </p>
-                                )}
-                                {!quizState.submitted && quizState.questions && quizState.questions.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSubmitQuiz(topic)}
-                                    className="ml-auto inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] text-xs font-medium transition"
-                                  >
-                                    <CheckCircle className="w-4 h-4" />
-                                    <span>Submit quiz</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </div>
                 </div>
               );
@@ -751,12 +800,15 @@ const LevelLearning = () => {
           </div>
 
           {topics.length === 0 && (
-            <p className="text-center text-gray-500 py-8">
-              No topics available for this level
-            </p>
+            <div className="text-center py-16 bg-slate-50/50 rounded-[1.5rem] border-2 border-slate-200 border-dashed m-4">
+              <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-slate-200">
+                <Navigation className="w-6 h-6 text-slate-400" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-800 mb-2">No Content Listed</h3>
+              <p className="text-slate-500">There are currently no topics available to display for this level.</p>
+            </div>
           )}
         </div>
-
       </main>
     </div>
   );
