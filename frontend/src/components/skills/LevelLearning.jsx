@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
@@ -24,10 +24,14 @@ import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
 
+const normalizeTopicId = (topicId) => String(topicId || '');
+const getTopicId = (topic) => normalizeTopicId(topic?.id || topic?._id);
+
 const LevelLearning = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const level = searchParams.get('level') || 'beginner';
+  const highlightedTopicFromQuery = normalizeTopicId(searchParams.get('topic'));
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { user: clerkUser } = useUser();
@@ -40,7 +44,6 @@ const LevelLearning = () => {
   const error = useSelector(selectError);
   const successMessage = useSelector(selectSuccessMessage);
 
-  const [canCompleteLevel, setCanCompleteLevel] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null); // Track the opened topic
   const [topicEnrichment, setTopicEnrichment] = useState({}); // { [topicId]: { loading, error, data } }
   const [topicQuizState, setTopicQuizState] = useState({}); // { [topicId]: { loading, error, questions, answers, submitted, score, passed, moduleId, expanded } }
@@ -61,19 +64,34 @@ const LevelLearning = () => {
     }
   }, [successMessage, dispatch]);
 
-  useEffect(() => {
-    // Check if all topics are completed
-    if (enrollment && enrollment.progress && enrollment.progress[level]) {
-      const allCompleted = enrollment.progress[level].every((t) => t.completed);
-      setCanCompleteLevel(allCompleted && !enrollment.levels[level]?.completed);
-    }
-  }, [enrollment, level]);
+  const sortByOrder = (items = []) => {
+    return [...items].sort((a, b) => {
+      const aOrder = Number.isFinite(Number(a?.order)) ? Number(a.order) : Number.MAX_SAFE_INTEGER;
+      const bOrder = Number.isFinite(Number(b?.order)) ? Number(b.order) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder;
+    });
+  };
 
   const handleTopicClick = (topicId) => {
     setActiveTopicId((prev) => (prev === topicId ? null : topicId));
   };
 
   const handleTopicToggle = async (topicId, currentStatus) => {
+    if (!currentStatus) {
+      const gate = getTopicGate(topicId);
+      if (!gate.isUnlocked) {
+        alert('This topic is locked. Complete and pass the previous topic quiz first.');
+        return;
+      }
+    }
+
+    if (currentStatus) {
+      const shouldReset = window.confirm(
+        'Marking this topic as incomplete will reset this topic and all following topics in this level. Continue?'
+      );
+      if (!shouldReset) return;
+    }
+
     // Optimistic update - UI updates immediately, API call happens in background
     dispatch(
       updateTopicProgress({
@@ -133,66 +151,40 @@ const LevelLearning = () => {
   };
 
   const handleAttemptQuiz = async (topic) => {
-    if (!topic?.id) return;
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
 
-    const existing = topicQuizState[topic.id];
-    if (existing && existing.questions && !existing.error) {
+    const gate = getTopicGate(topicId);
+    if (!gate.isUnlocked) {
+      alert('This topic is locked. Complete and pass the previous topic quiz first.');
+      return;
+    }
+    if (!gate.quizUnlocked) {
+      alert('Mark this topic as completed to unlock its quiz.');
+      return;
+    }
+
+    navigate(`/skills/${id}/learn/quiz/${topicId}?level=${level}`);
+  };
+
+  const handleSubmitQuiz = async (topic) => {
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
+
+    const state = topicQuizState[topicId];
+    if (!state || !state.questions || state.submitted) return;
+
+    const gate = getTopicGate(topicId);
+    if (!gate.isUnlocked || !gate.quizUnlocked) {
       setTopicQuizState((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...existing,
-          expanded: !existing.expanded,
+        [topicId]: {
+          ...(prev[topicId] || {}),
+          error: 'This quiz is locked. Complete the required topic progression first.',
         },
       }));
       return;
     }
-
-    setTopicQuizState((prev) => ({
-      ...prev,
-      [topic.id]: {
-        loading: true,
-        error: '',
-        questions: [],
-        answers: {},
-        submitted: false,
-        score: 0,
-        passed: false,
-        expanded: true,
-        moduleId: null,
-      },
-    }));
-
-    try {
-      const response = await apiClient.post(
-        `/skills/${id}/topics/${topic.id}/quiz`,
-        { level }
-      );
-      const payload = response.data?.data || {};
-
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topic.id]: {
-          ...prev[topic.id],
-          loading: false,
-          questions: payload.questions || [],
-          moduleId: payload.moduleId || null,
-        },
-      }));
-    } catch (err) {
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
-          loading: false,
-          error: err.message || 'Failed to generate quiz for this topic',
-        },
-      }));
-    }
-  };
-
-  const handleSubmitQuiz = async (topic) => {
-    const state = topicQuizState[topic.id];
-    if (!state || !state.questions || state.submitted) return;
 
     const total = state.questions.length;
     // Require an answer for every question before scoring
@@ -203,8 +195,8 @@ const LevelLearning = () => {
     if (hasUnanswered) {
       setTopicQuizState((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...prev[topic.id],
+        [topicId]: {
+          ...prev[topicId],
           error: 'Please select an answer for every question before submitting the quiz.',
         },
       }));
@@ -225,8 +217,8 @@ const LevelLearning = () => {
 
     setTopicQuizState((prev) => ({
       ...prev,
-      [topic.id]: {
-        ...prev[topic.id],
+      [topicId]: {
+        ...prev[topicId],
         submitted: true,
         score,
         passed,
@@ -235,26 +227,50 @@ const LevelLearning = () => {
       },
     }));
 
-    const moduleId = state.moduleId || topic.id;
+    const moduleId = state.moduleId || topicId;
     try {
-      await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
+      const response = await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
         level,
-        topicId: topic.id,
+        topicId,
         score,
         maxScore: 100,
       });
+
+      const passedOnServer = Boolean(response.data?.assessment?.passed ?? passed);
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topicId]: {
+          ...prev[topicId],
+          passed: passedOnServer,
+          score: Number(response.data?.assessment?.score ?? score),
+        },
+      }));
+
+      dispatch(fetchSkillEnrollment(id));
+      if (clerkUser?.id) {
+        dispatch(syncLearningProgress(clerkUser.id));
+      }
     } catch (err) {
+      const errorMessage = err.response?.data?.message || err.message || 'Failed to record quiz score';
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topicId]: {
+          ...prev[topicId],
+          error: errorMessage,
+        },
+      }));
       console.error('Failed to record quiz score:', err);
     }
   };
 
   const handleOpenTopicResources = async (topic) => {
-    if (!topic?.id) return;
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
 
     setTopicEnrichment((prev) => ({
       ...prev,
-      [topic.id]: {
-        ...(prev[topic.id] || {}),
+      [topicId]: {
+        ...(prev[topicId] || {}),
         loading: true,
         error: '',
       },
@@ -262,12 +278,12 @@ const LevelLearning = () => {
 
     try {
       const response = await apiClient.get(
-        `/skills/${id}/topics/${topic.id}/enriched?expand=true&userLevel=${level}&includePractice=true`
+        `/skills/${id}/topics/${topicId}/enriched?expand=true&userLevel=${level}&includePractice=true`
       );
       setTopicEnrichment((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
+        [topicId]: {
+          ...(prev[topicId] || {}),
           loading: false,
           data: response.data?.data || null,
           error: '',
@@ -276,8 +292,8 @@ const LevelLearning = () => {
     } catch (err) {
       setTopicEnrichment((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
+        [topicId]: {
+          ...(prev[topicId] || {}),
           loading: false,
           data: null,
           error: err.message || 'Failed to fetch enriched topic',
@@ -305,43 +321,164 @@ const LevelLearning = () => {
   const getLevelTopics = () => {
     // Prefer skill.levels (module-aware) over skill.roadmap (legacy flat)
     const levelFromLevels = skill?.levels?.find((l) => l.level === level || l.name === level);
-    if (levelFromLevels?.topics?.length) {
-      return levelFromLevels.topics;
+    if (levelFromLevels) {
+      if (levelFromLevels.topics?.length) {
+        return sortByOrder(levelFromLevels.topics);
+      }
+      if (levelFromLevels.modules?.length) {
+        return sortByOrder(levelFromLevels.modules).flatMap((module) => sortByOrder(module.topics || []));
+      }
     }
     const levelFromRoadmap = skill?.roadmap?.find((r) => r.name === level || r.level === level);
-    return levelFromRoadmap?.topics || [];
+    return sortByOrder(levelFromRoadmap?.topics || []);
   };
 
   // Get module grouping info for the curriculum map heading
   const getModuleGroups = () => {
     const levelData = skill?.levels?.find((l) => l.level === level || l.name === level);
     if (!levelData?.modules?.length) return [];
-    return levelData.modules;
+    return sortByOrder(levelData.modules);
   };
 
   const moduleGroups = getModuleGroups();
 
-  const getTopicProgress = (topicId) => {
-    const topicProgress = enrollment?.progress?.[level]?.find(
-      (t) => t.topicId === topicId
+  const orderedTopics = useMemo(() => {
+    const levelData = skill?.levels?.find((l) => l.level === level || l.name === level)
+      || skill?.roadmap?.find((r) => r.name === level || r.level === level);
+
+    if (!levelData) return [];
+
+    if (levelData.modules?.length) {
+      return sortByOrder(levelData.modules).flatMap((module) => sortByOrder(module.topics || []));
+    }
+
+    return sortByOrder(levelData.topics || []);
+  }, [skill, level]);
+
+  const topicIndexById = useMemo(() => {
+    const map = {};
+    orderedTopics.forEach((topic, index) => {
+      map[getTopicId(topic)] = index;
+    });
+    return map;
+  }, [orderedTopics]);
+
+  const topicProgressMap = useMemo(() => {
+    const progress = enrollment?.progress?.[level] || [];
+    return progress.reduce((acc, topicProgress) => {
+      acc[normalizeTopicId(topicProgress.topicId)] = topicProgress;
+      return acc;
+    }, {});
+  }, [enrollment, level]);
+
+  const quizStatsByTopic = useMemo(() => {
+    const stats = {};
+    (enrollment?.quizScores || []).forEach((attempt) => {
+      if (attempt.level !== level) return;
+
+      const topicId = normalizeTopicId(attempt.topicId);
+      const percentage = Number(attempt.percentage);
+      if (!Number.isFinite(percentage)) return;
+
+      if (!stats[topicId]) {
+        stats[topicId] = {
+          bestScore: percentage,
+          attempts: 1,
+        };
+        return;
+      }
+
+      stats[topicId].attempts += 1;
+      stats[topicId].bestScore = Math.max(stats[topicId].bestScore, percentage);
+    });
+    return stats;
+  }, [enrollment, level]);
+
+  const getTopicQuizStatus = (topicId) => {
+    const normalizedTopicId = normalizeTopicId(topicId);
+    const topicProgress = topicProgressMap[normalizedTopicId] || {};
+    const fallbackStats = quizStatsByTopic[normalizedTopicId] || {};
+
+    const bestScore = Math.max(
+      Number(topicProgress.bestQuizScore || 0),
+      Number(fallbackStats.bestScore || 0)
     );
-    return topicProgress?.completed || false;
+    const attempts = Math.max(
+      Number(topicProgress.quizAttempts || 0),
+      Number(fallbackStats.attempts || 0)
+    );
+
+    return {
+      passed: Boolean(topicProgress.quizPassed || bestScore >= 70),
+      bestScore,
+      attempts,
+    };
+  };
+
+  const getTopicGate = (topicId) => {
+    const normalizedTopicId = normalizeTopicId(topicId);
+    const topicIndex = topicIndexById[normalizedTopicId];
+
+    if (topicIndex === undefined) {
+      return {
+        isUnlocked: false,
+        quizUnlocked: false,
+        completed: false,
+        quizPassed: false,
+        lockReason: 'Topic mapping not found for this level.',
+      };
+    }
+
+    const currentProgress = topicProgressMap[normalizedTopicId] || {};
+    const currentQuizStatus = getTopicQuizStatus(normalizedTopicId);
+
+    if (topicIndex === 0) {
+      return {
+        isUnlocked: true,
+        quizUnlocked: Boolean(currentProgress.completed),
+        completed: Boolean(currentProgress.completed),
+        quizPassed: currentQuizStatus.passed,
+        lockReason: '',
+      };
+    }
+
+    const previousTopic = orderedTopics[topicIndex - 1];
+    const previousTopicId = getTopicId(previousTopic);
+    const previousProgress = topicProgressMap[previousTopicId] || {};
+    const previousQuizStatus = getTopicQuizStatus(previousTopicId);
+    const isUnlocked = Boolean(previousProgress.completed && previousQuizStatus.passed);
+
+    return {
+      isUnlocked,
+      quizUnlocked: isUnlocked && Boolean(currentProgress.completed),
+      completed: Boolean(currentProgress.completed),
+      quizPassed: currentQuizStatus.passed,
+      lockReason: isUnlocked ? '' : 'Finish and pass the previous topic quiz (70%+) to unlock this topic.',
+    };
   };
 
   const getProgressPercentage = () => {
-    if (!enrollment || !enrollment.progress?.[level]) return 0;
-    const topics = enrollment.progress[level];
-    const completed = topics.filter((t) => t.completed).length;
-    return topics.length > 0 ? Math.round((completed / topics.length) * 100) : 0;
+    if (!orderedTopics.length) return 0;
+    const completed = orderedTopics.filter((topic) => getTopicGate(getTopicId(topic)).completed).length;
+    return Math.round((completed / orderedTopics.length) * 100);
   };
 
-  const getLevelColor = () => {
-    if (level === 'beginner') return 'green';
-    if (level === 'intermediate') return 'blue';
-    return 'purple';
-  };
+  const canCompleteLevel = Boolean(
+    enrollment?.levels?.[level]
+    && !enrollment.levels[level]?.completed
+    && orderedTopics.length > 0
+    && orderedTopics.every((topic) => {
+      const topicGate = getTopicGate(getTopicId(topic));
+      return topicGate.completed && topicGate.quizPassed;
+    })
+  );
 
-  const colorClass = getLevelColor();
+  useEffect(() => {
+    if (!highlightedTopicFromQuery) return;
+    const existsInLevel = orderedTopics.some((topic) => getTopicId(topic) === highlightedTopicFromQuery);
+    if (!existsInLevel) return;
+    setActiveTopicId(highlightedTopicFromQuery);
+  }, [highlightedTopicFromQuery, orderedTopics]);
 
   if (skillLoading || loading || (skill && skill._id !== id && skill.id !== id)) {
     return (
@@ -588,7 +725,7 @@ const LevelLearning = () => {
               // NEW NESTED MODULE-TOPIC VIEW
               <div className="space-y-12 pl-2">
                 {moduleGroups.map((module, mIdx) => (
-                  <div key={module.id} className="mb-10 last:mb-0">
+                  <div key={module.id || `module-${mIdx}`} className="mb-10 last:mb-0">
 
                     {/* Modern Module Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6 relative">
@@ -607,18 +744,25 @@ const LevelLearning = () => {
                     {/* Topics Timeline Wrapper */}
                     <div className="relative border-l-2 border-slate-200 ml-[1.125rem] md:ml-[1.125rem] space-y-6">
 
-                      {(module.topics || []).map((topic, tIdx) => {
-                        const isActive = activeTopicId === topic.id;
-                        const isCompleted = getTopicProgress(topic.id);
-                        const enrichmentState = topicEnrichment[topic.id] || {};
-                        const quizState = topicQuizState[topic.id] || {};
+                      {sortByOrder(module.topics || []).map((topic, tIdx) => {
+                        const topicId = getTopicId(topic);
+                        const isActive = activeTopicId === topicId;
+                        const topicGate = getTopicGate(topicId);
+                        const isUnlocked = topicGate.isUnlocked;
+                        const isCompleted = topicGate.completed;
+                        const isQuizPassed = topicGate.quizPassed;
+                        const enrichmentState = topicEnrichment[topicId] || {};
+                        const quizState = topicQuizState[topicId] || {};
+                        const topicIndex = topicIndexById[topicId] ?? tIdx;
 
                         return (
-                          <div key={topic.id} className="relative pl-8 md:pl-10">
+                          <div key={topicId || `topic-${mIdx}-${tIdx}`} className="relative pl-8 md:pl-10">
                             {/* Timeline Node */}
                             <div
                               className={`absolute left-0 top-6 -translate-x-[50%] w-7 h-7 rounded-full border-[3px] flex items-center justify-center transition-colors shadow-sm
-                                ${isCompleted
+                                ${!isUnlocked
+                                  ? 'bg-slate-100 border-slate-300 text-slate-400'
+                                  : isCompleted
                                   ? 'bg-emerald-50 border-emerald-500 text-emerald-600'
                                   : isActive
                                     ? 'bg-blue-50 border-blue-600 text-blue-700'
@@ -626,15 +770,21 @@ const LevelLearning = () => {
                                 }
                               `}
                             >
-                              {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : <span className="text-[11px] font-bold">{tIdx + 1}</span>}
+                              {!isUnlocked
+                                ? <Lock className="w-3.5 h-3.5" />
+                                : isCompleted
+                                  ? <CheckCircle className="w-3.5 h-3.5" />
+                                  : <span className="text-[11px] font-bold">{topicIndex + 1}</span>}
                             </div>
 
                             {/* Topic Interactive Card */}
                             <div
-                              onClick={() => handleTopicClick(topic.id)}
+                              onClick={() => handleTopicClick(topicId)}
                               className={`
                                 group border rounded-xl cursor-pointer transition-all duration-200 relative overflow-hidden
-                                ${isActive
+                                ${!isUnlocked
+                                  ? 'bg-slate-50 border-slate-200 opacity-80'
+                                  : isActive
                                   ? 'bg-white border-slate-300 shadow-md ring-1 ring-slate-100'
                                   : isCompleted
                                     ? 'bg-emerald-50/30 border-emerald-100 hover:bg-emerald-50/60 hover:border-emerald-200'
@@ -650,8 +800,13 @@ const LevelLearning = () => {
                                       {topic.title}
                                     </h5>
                                     {isCompleted && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-100 text-emerald-700">Done</span>}
+                                    {isQuizPassed && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-blue-100 text-blue-700">Quiz Passed</span>}
+                                    {!isUnlocked && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-slate-200 text-slate-700">Locked</span>}
                                   </div>
                                   <p className="text-sm text-slate-500 leading-relaxed pr-4">{topic.description}</p>
+                                  {!isUnlocked && (
+                                    <p className="text-xs text-slate-500 mt-2 font-medium">{topicGate.lockReason}</p>
+                                  )}
                                 </div>
 
                                 {/* Stats pills inline */}
@@ -675,10 +830,19 @@ const LevelLearning = () => {
                                     <div className="flex flex-wrap items-center gap-3">
                                       <button
                                         onClick={() => handleAttemptQuiz(topic)}
-                                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm transition duration-200"
+                                        disabled={!isUnlocked || !topicGate.quizUnlocked || quizState.loading}
+                                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                                       >
                                         <PlayCircle className="w-4 h-4 text-blue-500" />
-                                        <span>{quizState.loading ? 'Generating...' : 'Check Knowledge'}</span>
+                                        <span>
+                                          {quizState.loading
+                                            ? 'Generating...'
+                                            : !isUnlocked
+                                              ? 'Locked'
+                                              : !topicGate.quizUnlocked
+                                                ? 'Complete Topic First'
+                                                : 'Check Knowledge'}
+                                        </span>
                                       </button>
 
                                       <button
@@ -692,11 +856,12 @@ const LevelLearning = () => {
                                       <div className="hidden md:block flex-1" />
 
                                       <button
-                                        onClick={() => handleTopicToggle(topic.id, isCompleted)}
+                                        onClick={() => handleTopicToggle(topicId, isCompleted)}
+                                        disabled={progressLoading || (!isUnlocked && !isCompleted)}
                                         className={`shrink-0 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all duration-200 border shadow-sm ${isCompleted
                                             ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
                                             : 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 hover:border-indigo-700'
-                                          }`}
+                                          } disabled:opacity-50 disabled:cursor-not-allowed`}
                                       >
                                         {isCompleted ? (
                                           <>
@@ -705,8 +870,8 @@ const LevelLearning = () => {
                                           </>
                                         ) : (
                                           <>
-                                            <Circle className="w-4 h-4 opacity-70 border-white/50" />
-                                            <span>Mark Complete</span>
+                                            {!isUnlocked ? <Lock className="w-4 h-4" /> : <Circle className="w-4 h-4 opacity-70 border-white/50" />}
+                                            <span>{!isUnlocked ? 'Locked' : 'Mark Complete'}</span>
                                           </>
                                         )}
                                       </button>
@@ -813,11 +978,11 @@ const LevelLearning = () => {
                                                           e.stopPropagation();
                                                           setTopicQuizState((prev) => ({
                                                             ...prev,
-                                                            [topic.id]: {
-                                                              ...prev[topic.id],
+                                                            [topicId]: {
+                                                              ...prev[topicId],
                                                               error: '',
                                                               answers: {
-                                                                ...(prev[topic.id]?.answers || {}),
+                                                                ...(prev[topicId]?.answers || {}),
                                                                 [qIndex]: optIndex,
                                                               },
                                                             },
@@ -886,24 +1051,45 @@ const LevelLearning = () => {
               // LEGACY FLAT TOPIC VIEW (For older generated courses without modules)
               <div className="relative before:absolute before:inset-0 before:ml-[1.125rem] before:-translate-x-px before:h-full before:w-0.5 before:bg-slate-200 space-y-6 pl-2">
                 <div className="text-sm font-medium text-slate-500 italic mb-4">Legacy Format View</div>
-                {topics.map((topic, index) => {
-                  const isActive = activeTopicId === topic.id;
-                  const isCompleted = getTopicProgress(topic.id);
+                {topics.map((topic) => {
+                  const topicId = getTopicId(topic);
+                  const isActive = activeTopicId === topicId;
+                  const topicGate = getTopicGate(topicId);
+                  const isUnlocked = topicGate.isUnlocked;
+                  const isCompleted = topicGate.completed;
+                  const isQuizPassed = topicGate.quizPassed;
                   return (
-                    <div key={topic.id} className="relative pl-10 group" onClick={() => handleTopicClick(topic.id)}>
-                      <div className={`absolute left-0 top-5 -translate-x-[50%] w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white transition-colors group-hover:border-blue-400 cursor-pointer ${isCompleted ? 'border-emerald-500' : isActive ? 'border-blue-500' : 'border-slate-300'}`}>
-                        {isCompleted ? <CheckCircle className="w-4 h-4 text-emerald-500" /> : <Circle className="w-2 h-2 fill-current text-slate-300 group-hover:text-blue-400 transition-colors" />}
+                    <div key={topicId || topic.title} className="relative pl-10 group" onClick={() => handleTopicClick(topicId)}>
+                      <div className={`absolute left-0 top-5 -translate-x-[50%] w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white transition-colors group-hover:border-blue-400 cursor-pointer ${!isUnlocked ? 'border-slate-300 bg-slate-100' : isCompleted ? 'border-emerald-500' : isActive ? 'border-blue-500' : 'border-slate-300'}`}>
+                        {!isUnlocked
+                          ? <Lock className="w-3 h-3 text-slate-400" />
+                          : isCompleted
+                            ? <CheckCircle className="w-4 h-4 text-emerald-500" />
+                            : <Circle className="w-2 h-2 fill-current text-slate-300 group-hover:text-blue-400 transition-colors" />}
                       </div>
-                      <div className={`p-5 border rounded-xl transition-all duration-200 cursor-pointer ${isActive ? 'bg-white border-blue-300 shadow-sm ring-1 ring-blue-100' : isCompleted ? 'bg-emerald-50/30 border-emerald-200' : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}>
+                      <div className={`p-5 border rounded-xl transition-all duration-200 cursor-pointer ${!isUnlocked ? 'bg-slate-50 border-slate-200 opacity-80' : isActive ? 'bg-white border-blue-300 shadow-sm ring-1 ring-blue-100' : isCompleted ? 'bg-emerald-50/30 border-emerald-200' : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}>
                         <h5 className="font-semibold text-slate-800">{topic.title}</h5>
                         <p className="text-sm text-slate-500 mt-1">{topic.description}</p>
+                        {!isUnlocked && <p className="text-xs text-slate-500 mt-2 font-medium">{topicGate.lockReason}</p>}
+                        {isQuizPassed && <p className="text-xs text-blue-600 mt-2 font-semibold">Quiz passed (70%+)</p>}
 
                         <div className={`grid transition-all duration-300 ease-in-out ${isActive ? `grid-rows-[1fr] opacity-100 mt-4` : 'grid-rows-[0fr] opacity-0'}`}>
                           <div className="overflow-hidden">
                             <div className="flex items-center gap-3">
-                              <button onClick={(e) => { e.stopPropagation(); handleAttemptQuiz(topic); }} className="text-sm font-semibold flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50"><PlayCircle className="w-4 h-4 text-blue-500" /> Quiz</button>
-                              <button onClick={(e) => { e.stopPropagation(); handleOpenTopicResources(topic); }} className="text-sm font-semibold flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50"><BookOpen className="w-4 h-4 text-emerald-500" /> Resources</button>
-                              <button onClick={(e) => { e.stopPropagation(); handleTopicToggle(topic.id, isCompleted); }} className="ml-auto text-sm font-semibold px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800">{isCompleted ? 'Completed' : 'Mark Complete'}</button>
+                              <button
+                                disabled={!isUnlocked || !topicGate.quizUnlocked}
+                                onClick={(e) => { e.stopPropagation(); handleAttemptQuiz(topic); }}
+                                className="text-sm font-semibold flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                              ><PlayCircle className="w-4 h-4 text-blue-500" /> Quiz</button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleOpenTopicResources(topic); }}
+                                className="text-sm font-semibold flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50"
+                              ><BookOpen className="w-4 h-4 text-emerald-500" /> Resources</button>
+                              <button
+                                disabled={progressLoading || (!isUnlocked && !isCompleted)}
+                                onClick={(e) => { e.stopPropagation(); handleTopicToggle(topicId, isCompleted); }}
+                                className="ml-auto text-sm font-semibold px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                              >{isCompleted ? 'Completed' : !isUnlocked ? 'Locked' : 'Mark Complete'}</button>
                             </div>
                           </div>
                         </div>
