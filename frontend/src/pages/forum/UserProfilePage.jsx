@@ -6,13 +6,13 @@ import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
 import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
-import { Loader2, User as UserIcon, X, CalendarDays, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Loader2, User as UserIcon, Users, X, CalendarDays, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
 
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate(); // Used for Edit Profile routing
-  
+
   // Separate state for profile user data and posts
   const [profileUser, setProfileUser] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -31,6 +31,14 @@ export default function UserProfilePage() {
   // Username editing state
   const currentUser = useSelector((state) => state.auth.user);
   const isOwnProfile = currentUser?.clerkUserId === userId;
+
+  // Follow state
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isFollowingViewer, setIsFollowingViewer] = useState(false);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followingCount, setFollowingCount] = useState(0);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [followHover, setFollowHover] = useState(false);
 
   const pageFromQuery = Number(searchParams.get('page') || '1');
   const currentPage = Number.isFinite(pageFromQuery) && pageFromQuery > 0 ? Math.floor(pageFromQuery) : 1;
@@ -53,6 +61,13 @@ export default function UserProfilePage() {
       const res = await api.get(`/user/${userId}`);
       if (res.data.success && res.data.data) {
         setProfileUser(res.data.data);
+        // Hydrate follow state from profile response
+        if (res.data.data.followStats) {
+          setIsFollowing(res.data.data.followStats.isFollowing || false);
+          setIsFollowingViewer(res.data.data.followStats.isFollowingViewer || false);
+          setFollowerCount(res.data.data.followStats.followerCount || 0);
+          setFollowingCount(res.data.data.followStats.followingCount || 0);
+        }
         setLoadError(null);
       } else {
         throw new Error('Failed to load user profile');
@@ -86,6 +101,33 @@ export default function UserProfilePage() {
   const memberSince = profileUser?.createdAt
     ? new Date(profileUser.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
     : 'Unknown';
+
+  const handleFollowToggle = async () => {
+    if (followLoading || isOwnProfile) return;
+    setFollowLoading(true);
+
+    // Optimistic update
+    const wasFollowing = isFollowing;
+    setIsFollowing(!wasFollowing);
+    setFollowerCount((c) => (wasFollowing ? Math.max(0, c - 1) : c + 1));
+
+    try {
+      const res = await api.post(`/follow/${userId}`);
+      if (res.data.success) {
+        setIsFollowing(res.data.data.isFollowing);
+        if (res.data.data.followerCount !== undefined) {
+          setFollowerCount(res.data.data.followerCount);
+        }
+      }
+    } catch (err) {
+      // Revert optimistic update
+      setIsFollowing(wasFollowing);
+      setFollowerCount((c) => (wasFollowing ? c + 1 : Math.max(0, c - 1)));
+      console.error('Follow toggle failed:', err);
+    } finally {
+      setFollowLoading(false);
+    }
+  };
 
   /**
    * On component mount, fetch both user profile and posts in parallel
@@ -200,15 +242,15 @@ export default function UserProfilePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans">
-      <DashboardNavbar 
+      <DashboardNavbar
         mobileCenterContent={<ForumMobileSearchBar />}
         mobileActions={<ForumMobileActions />}
       />
       <main className="flex-1 h-screen relative scroll-smooth selection:bg-indigo-100 selection:text-indigo-900 w-full overflow-y-auto pt-14 lg:pt-0">
         <GlobalHeader />
-        
+
         <div className="max-w-6xl mx-auto pt-6 px-4 sm:px-6 pb-20 lg:pb-8">
-          
+
           {/* Top Integrated Banner Header */}
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden mb-6">
             <div className="w-full h-32 sm:h-48 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700 relative">
@@ -232,22 +274,22 @@ export default function UserProfilePage() {
                 <rect width="100%" height="100%" fill="url(#grid-pattern)" />
               </svg>
             </div>
-            
+
             <div className="px-6 sm:px-10 pb-6 relative">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-16 mb-2">
-                
+
                 {/* Avatar and Name */}
                 <div className="flex items-end gap-5">
                   {profileLoading ? (
                     <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl border-4 border-white bg-slate-100 shadow-lg animate-pulse relative z-10" />
                   ) : (
-                    <img 
-                      src={profileUser?.profilePhoto || `https://ui-avatars.com/api/?name=${profileUser?.fullName || 'User'}`} 
+                    <img
+                      src={profileUser?.profilePhoto || `https://ui-avatars.com/api/?name=${profileUser?.fullName || 'User'}`}
                       alt="Avatar"
                       className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl border-4 border-white bg-white shadow-lg object-cover relative z-10 -rotate-2 hover:rotate-0 transition-transform duration-300"
                     />
                   )}
-                  
+
                   <div className="mb-2">
                     <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight tracking-tight">
                       {profileLoading ? (
@@ -256,7 +298,7 @@ export default function UserProfilePage() {
                         profileUser?.fullName || 'User Profile'
                       )}
                     </h1>
-                    
+
                     {/* Username */}
                     <div className="flex items-center gap-2 mt-1">
                       <div className="flex items-center gap-2">
@@ -271,14 +313,41 @@ export default function UserProfilePage() {
                 {/* Cover Actions */}
                 <div className="flex gap-3 mb-2">
                   {!isOwnProfile ? (
-                    <button className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm transition-all shadow-sm hover:shadow-md active:scale-95">
-                      Follow User
+                    <button
+                      onClick={handleFollowToggle}
+                      disabled={followLoading}
+                      aria-busy={followLoading}
+                      aria-label={followLoading
+                        ? (isFollowing ? 'Following...' : 'Unfollowing...')
+                        : (isFollowing
+                          ? (followHover ? 'Unfollow' : 'Following')
+                          : (isFollowingViewer ? 'Follow Back' : 'Follow'))}
+                      onMouseEnter={() => setFollowHover(true)}
+                      onMouseLeave={() => setFollowHover(false)}
+                      className={`px-6 py-2.5 font-semibold rounded-xl text-sm transition-all shadow-sm active:scale-95 disabled:opacity-60 ${isFollowing
+                          ? followHover
+                            ? 'bg-red-50 border border-red-300 text-red-600 hover:bg-red-100'
+                            : 'bg-white border border-emerald-300 text-emerald-700'
+                          : 'bg-slate-900 hover:bg-slate-800 text-white hover:shadow-md'
+                        }`}
+                      id="follow-toggle-button"
+                    >
+                      {followLoading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin mx-auto" aria-hidden="true" />
+                          <span className="sr-only">{isFollowing ? 'Following...' : 'Unfollowing...'}</span>
+                        </>
+                      ) : isFollowing ? (
+                        followHover ? 'Unfollow' : 'Following'
+                      ) : (
+                        isFollowingViewer ? 'Follow Back' : 'Follow'
+                      )}
                     </button>
                   ) : (
-                      <button
-                        onClick={() => navigate('/settings/profile')}
-                        className="px-6 py-2.5 bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-semibold rounded-xl text-sm transition-all shadow-sm active:scale-95"
-                      >
+                    <button
+                      onClick={() => navigate('/settings/profile')}
+                      className="px-6 py-2.5 bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-semibold rounded-xl text-sm transition-all shadow-sm active:scale-95"
+                    >
                       Edit Profile
                     </button>
                   )}
@@ -289,16 +358,16 @@ export default function UserProfilePage() {
 
           {/* Layout Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            
+
             {/* Left Sidebar Info Card */}
             <div className="lg:col-span-4 space-y-6">
-              
+
               <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
                 <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <UserIcon className="w-5 h-5 text-indigo-500" /> 
+                  <UserIcon className="w-5 h-5 text-indigo-500" />
                   About
                 </h3>
-                
+
                 <div className="text-slate-600 text-sm leading-relaxed mb-6">
                   {profileLoading ? (
                     <div className="space-y-2">
@@ -316,13 +385,27 @@ export default function UserProfilePage() {
                     <CalendarDays className="w-4 h-4 text-slate-400" />
                     <span>Member since <span className="font-medium text-slate-900">{memberSince}</span></span>
                   </div>
+                  <div className="flex items-center gap-3 text-slate-600 text-sm">
+                    <Users className="w-4 h-4 text-slate-400" />
+                    {profileLoading ? (
+                      <div className="flex items-center gap-4">
+                        <div className="h-4 bg-slate-200 rounded animate-pulse w-24" />
+                        <div className="h-4 bg-slate-200 rounded animate-pulse w-24" />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-4">
+                        <span><span className="font-bold text-slate-900">{followerCount}</span> Followers</span>
+                        <span><span className="font-bold text-slate-900">{followingCount}</span> Following</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* 3-Column Contribution Stats */}
                 <div className="mt-6 pt-6 border-t border-slate-100">
                   <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4">Contributions</h4>
                   <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                    
+
                     {/* Votes (Highlight) */}
                     <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-3 rounded-2xl border border-indigo-100 text-center shadow-sm flex flex-col justify-center items-center group hover:shadow-md transition-all relative overflow-hidden">
                       <div className="absolute -right-2 -top-2 w-10 h-10 bg-indigo-500/10 rounded-full blur-xl group-hover:bg-indigo-500/20 transition-all"></div>
@@ -332,7 +415,7 @@ export default function UserProfilePage() {
                       </div>
                       <div className="text-[10px] font-bold text-indigo-900/60 mt-1.5 uppercase tracking-wider relative z-10">Votes</div>
                     </div>
-                    
+
                     {/* Posts */}
                     <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center hover:bg-slate-100 transition-colors flex flex-col justify-center items-center">
                       <MessagesSquare className="w-4 h-4 text-slate-400 mb-1.5" />
@@ -343,7 +426,7 @@ export default function UserProfilePage() {
                     </div>
 
                     {/* Communities */}
-                    <button 
+                    <button
                       onClick={() => {
                         if (profileUser?.topCommunities?.length > 0) {
                           setShowCommunitiesModal(true);
@@ -385,7 +468,7 @@ export default function UserProfilePage() {
                           <span className="text-lg font-bold text-slate-900 leading-none">0</span>
                         </div>
                       )}
-                      
+
                       <div className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-wider">Communities</div>
                     </button>
 
@@ -396,54 +479,52 @@ export default function UserProfilePage() {
 
             {/* Right Main Feed */}
             <div className="lg:col-span-8 flex flex-col min-h-0">
-              
+
               {/* Tab Navigation & Filters */}
               <div className="bg-white rounded-2xl p-2 shadow-sm border border-slate-200 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-1 w-full sm:w-auto">
-                  <button 
+                  <button
                     onClick={() => onChangeFeedType('posts')}
-                    className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all ${
-                      feedType === 'posts' 
-                        ? 'bg-slate-900 text-white shadow-sm hover:shadow' 
+                    className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all ${feedType === 'posts'
+                        ? 'bg-slate-900 text-white shadow-sm hover:shadow'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <MessagesSquare className="w-4 h-4" />
                     Posts
                   </button>
-                  <button 
+                  <button
                     onClick={() => onChangeFeedType('upvoted')}
-                    className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all ${
-                      feedType === 'upvoted' 
-                        ? 'bg-slate-900 text-white shadow-sm hover:shadow' 
+                    className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all ${feedType === 'upvoted'
+                        ? 'bg-slate-900 text-white shadow-sm hover:shadow'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <ThumbsUp className="w-4 h-4" />
                     Upvoted
                   </button>
                 </div>
-                
+
                 <div className="flex items-center gap-2 w-full sm:w-auto px-2 sm:px-0">
                   <div className="h-4 w-px bg-slate-200 hidden sm:block mx-1"></div>
                   <div className="flex bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
-                    <button 
+                    <button
                       onClick={() => onChangeSort('latest')}
                       className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${sort === 'latest' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       New
                     </button>
-                    <button 
+                    <button
                       onClick={() => onChangeSort('top')}
                       className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${sort === 'top' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       Top
                     </button>
                   </div>
-                  
+
                   {sort === 'top' && (
-                    <select 
-                      value={timeframe} 
+                    <select
+                      value={timeframe}
                       onChange={(e) => onChangeTimeframe(e.target.value)}
                       className="bg-white border text-xs border-slate-200 text-slate-700 font-medium rounded-lg focus:ring-indigo-500 focus:border-indigo-500 py-2 px-2 outline-none shadow-sm transition-colors cursor-pointer"
                     >
@@ -462,8 +543,8 @@ export default function UserProfilePage() {
               <div ref={feedTopRef} className="space-y-4">
                 {postsLoading ? (
                   <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm flex flex-col items-center justify-center">
-                     <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-4" />
-                     <p className="text-slate-500 font-medium text-sm">Loading activity...</p>
+                    <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-4" />
+                    <p className="text-slate-500 font-medium text-sm">Loading activity...</p>
                   </div>
                 ) : posts.length > 0 ? (
                   <>
@@ -490,11 +571,10 @@ export default function UserProfilePage() {
                           <button
                             key={`page-${item}`}
                             onClick={() => goToPage(item)}
-                            className={`min-w-10 px-3 py-2 text-sm font-semibold rounded-xl border transition-all shadow-sm ${
-                              currentPage === item
+                            className={`min-w-10 px-3 py-2 text-sm font-semibold rounded-xl border transition-all shadow-sm ${currentPage === item
                                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-indigo-200'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-                            }`}
+                              }`}
                           >
                             {item}
                           </button>
@@ -519,7 +599,7 @@ export default function UserProfilePage() {
                 ) : (
                   <div className="bg-white rounded-3xl p-16 text-center border border-slate-200 shadow-sm flex flex-col items-center">
                     <div className="w-20 h-20 bg-gradient-to-br from-indigo-50 to-purple-50 rounded-full flex items-center justify-center mb-5 text-indigo-400 border-8 border-white shadow-sm ring-1 ring-slate-100">
-                       <MessagesSquare className="w-8 h-8" />
+                      <MessagesSquare className="w-8 h-8" />
                     </div>
                     <h3 className="text-xl font-bold text-slate-800 mb-2">
                       It's quiet here...
@@ -531,7 +611,7 @@ export default function UserProfilePage() {
                 )}
               </div>
             </div>
-            
+
           </div>
         </div>
       </main>
@@ -545,26 +625,26 @@ export default function UserProfilePage() {
                 <Activity className="w-5 h-5 text-indigo-500" />
                 Active Communities
               </h3>
-              <button 
+              <button
                 onClick={() => setShowCommunitiesModal(false)}
                 className="p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 rounded-full transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="p-4 max-h-[60vh] overflow-y-auto space-y-2">
               {currentComms.map((community) => (
                 <CommunityCard key={community._id} community={community} />
               ))}
-              
+
               {currentComms.length === 0 && (
                 <div className="py-8 text-center text-slate-500 text-sm">
                   No communities found.
                 </div>
               )}
             </div>
-            
+
             {/* Pagination */}
             {commTotalPages > 1 && (
               <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
@@ -606,8 +686,8 @@ function CommunityCard({ community }) {
       className="flex items-center gap-3 w-full p-2.5 bg-white hover:bg-indigo-50/50 border border-transparent hover:border-indigo-100 rounded-2xl transition-all duration-200 group text-left"
     >
       {community.avatar ? (
-        <img 
-          src={community.avatar} 
+        <img
+          src={community.avatar}
           alt={community.name}
           className="w-10 h-10 rounded-xl object-cover shadow-sm bg-slate-100"
         />
@@ -626,7 +706,7 @@ function CommunityCard({ community }) {
         </div>
       </div>
       <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-indigo-100 group-hover:text-indigo-600 transition-colors">
-        <svg className="w-4 h-4 translate-x-px" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        <svg className="w-4 h-4 translate-x-px" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
       </div>
     </button>
   );

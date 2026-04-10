@@ -272,9 +272,39 @@ exports.updateUserPreferences = async (req, res) => {
       });
     }
 
-    // Update preferences
+    // Deep-merge preferences (handles nested notifications object)
     if (preferences) {
-      user.preferences = { ...user.preferences, ...preferences };
+      const current = user.preferences?.toObject?.() || user.preferences || {};
+
+      // Ensure user.preferences exists and is in sync with current snapshot
+      user.preferences = current;
+
+      if (preferences.notifications !== undefined) {
+        // Handle new object-shaped notifications payload
+        if (preferences.notifications && typeof preferences.notifications === 'object' && !Array.isArray(preferences.notifications)) {
+          const currentNotifs = (typeof current.notifications === 'object' && current.notifications !== null)
+            ? current.notifications
+            : { enabled: true, reply: true, like: true, mention: true, modAction: true };
+
+          user.preferences.notifications = { ...currentNotifs, ...preferences.notifications };
+        // Handle legacy boolean notifications payload (e.g., { notifications: false })
+        } else if (typeof preferences.notifications === 'boolean') {
+          const currentNotifs = (typeof current.notifications === 'object' && current.notifications !== null)
+            ? current.notifications
+            : { enabled: true, reply: true, like: true, mention: true, modAction: true };
+
+          user.preferences.notifications = { ...currentNotifs, enabled: preferences.notifications };
+        }
+      }
+
+      if (preferences.emailUpdates !== undefined) {
+        user.preferences.emailUpdates = preferences.emailUpdates;
+      }
+
+      if (preferences.theme !== undefined) {
+        user.preferences.theme = preferences.theme;
+      }
+
       await user.save();
     }
 
@@ -634,12 +664,20 @@ exports.getUserProfile = async (req, res) => {
     const Comment = require('../models/Comment');
     const Community = require('../models/Community');
     const CommunityFollower = require('../models/CommunityFollower');
+    const UserFollow = require('../models/UserFollow');
+
+    // Resolve viewer for follow status (may be unauthenticated)
+    let viewerMongoId = null;
+    if (req.auth?.userId) {
+      const viewer = await User.findOne({ clerkUserId: req.auth.userId }).select('_id').lean();
+      if (viewer) viewerMongoId = viewer._id;
+    }
 
     /**
      * OPTIMIZED: Parallel aggregations to get all metrics efficiently
      * Using Promise.all to execute queries in parallel
      */
-    const [postMetrics, commentMetrics, communityMetrics] = await Promise.all([
+    const [postMetrics, commentMetrics, communityMetrics, followerCount, followingCount, viewerFollowDoc, viewerIsFollowedByDoc] = await Promise.all([
       // Count posts and sum upvotes from posts
       Post.aggregate([
         { $match: { author: user._id } },
@@ -714,7 +752,16 @@ exports.getUserProfile = async (req, res) => {
           }
         },
         { $sort: { postCount: -1 } }
-      ])
+      ]),
+      // Follow stats
+      UserFollow.countDocuments({ followingId: user._id }),
+      UserFollow.countDocuments({ followerId: user._id }),
+      viewerMongoId
+        ? UserFollow.findOne({ followerId: viewerMongoId, followingId: user._id }).lean()
+        : null,
+      viewerMongoId
+        ? UserFollow.findOne({ followerId: user._id, followingId: viewerMongoId }).lean()
+        : null,
     ]);
 
     // Extract metrics from results
@@ -744,7 +791,13 @@ exports.getUserProfile = async (req, res) => {
           avatar: c.avatar?.url || '',
           slug: c.slug,
           postCount: c.postCount
-        }))
+        })),
+        followStats: {
+          followerCount,
+          followingCount,
+          isFollowing: !!viewerFollowDoc,
+          isFollowingViewer: !!viewerIsFollowedByDoc,
+        },
       }
     });
   } catch (error) {
