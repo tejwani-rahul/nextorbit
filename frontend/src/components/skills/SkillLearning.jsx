@@ -75,8 +75,8 @@ const SkillLearning = () => {
       setAiResult(result);
 
       // Navigate directly to course overview when we have a concrete skill
-      const skillId = result?.skill?._id;
-      if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED')) {
+      const skillId = result?.skill?._id || result?.savedSkillId;
+      if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED' || result.status === 'GENERATED_AND_SAVED')) {
         navigate(`/skills/${skillId}`);
       }
     } catch (err) {
@@ -202,9 +202,11 @@ const SkillLearning = () => {
 
           {aiResult && (
             <div className="mb-6 bg-slate-50 border border-slate-200 rounded-2xl p-5 shadow-sm">
-              {aiResult.status === 'GENERATED' && aiResult.skill ? (
+              {(aiResult.status === 'GENERATED' || aiResult.status === 'GENERATED_AND_SAVED') && aiResult.skill ? (
                 <div>
-                  <p className="text-sm text-gray-500 mb-1">AI-generated roadmap</p>
+                  <p className="text-sm text-gray-500 mb-1">
+                    {aiResult.status === 'GENERATED_AND_SAVED' ? 'Roadmap generated and saved' : 'AI-generated roadmap'}
+                  </p>
                   <h3 className="text-lg font-semibold text-gray-900 mb-3">
                     {aiResult.skill.name || 'New course roadmap'}
                   </h3>
@@ -234,15 +236,26 @@ const SkillLearning = () => {
                     Open the roadmap to enroll in levels, load resources per topic, and attempt quizzes.
                   </p>
 
-                  <button
-                    type="button"
-                    onClick={handleCreateGeneratedSkill}
-                    disabled={creatingSkill}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-full hover:bg-gray-800 disabled:opacity-60 text-sm font-medium transition"
-                  >
-                    <BookOpen className="w-4 h-4" />
-                    <span>{creatingSkill ? 'Creating roadmap…' : 'Open roadmap'}</span>
-                  </button>
+                  {aiResult.status === 'GENERATED' ? (
+                    <button
+                      type="button"
+                      onClick={handleCreateGeneratedSkill}
+                      disabled={creatingSkill}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-full hover:bg-gray-800 disabled:opacity-60 text-sm font-medium transition"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>{creatingSkill ? 'Creating roadmap…' : 'Open roadmap'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => aiResult?.skill?._id && navigate(`/skills/${aiResult.skill._id}`)}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-full hover:bg-gray-800 text-sm font-medium transition"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>Open roadmap</span>
+                    </button>
+                  )}
                 </div>
               ) : aiResult.status === 'AMBIGUOUS' && Array.isArray(aiResult.matches) ? (
                 <div>

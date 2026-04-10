@@ -187,10 +187,11 @@ const TopicQuizPage = () => {
 
   useEffect(() => {
     if (!topicEntry || !enrollment || !isTopicUnlocked || !isTopicCompleted) return;
+    if (submitted) return;
     if (cooldownActive) return;
     fetchQuiz();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive]);
+  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted]);
 
   const submitQuiz = async () => {
     if (!questions.length || submitted) return;

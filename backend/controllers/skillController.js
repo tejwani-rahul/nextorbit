@@ -13,17 +13,25 @@ const User = require('../models/User');
 // ─── Services ────────────────────────────────────────
 const { analyzeSkill, saveGeneratedSkill, enrollUserInSkill, expandTopicContent } = require('../services/skillLearningService');
 const { semanticSkillSearch } = require('../services/skillSemanticSearchService');
-const { enrichSkillWithResources, getTopicWithResources } = require('../services/skillResourceService');
+const { enrichSkillWithResources, getTopicWithResources, getTopicUnitsWithResources } = require('../services/skillResourceService');
 const { processSkillChatMessage, getSkillOverview, explainTopic, getChatSessionSummary } = require('../services/skillChatService');
 const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('../schemas/skillLearningSchema');
 const { ensureSkillCompletionCertificate } = require('../services/certificateService');
 const { callLLMWithFallback, parseJSONResponse } = require('../services/roadmapLLMService');
 
 const VALID_LEVELS = ['beginner', 'intermediate', 'advanced'];
-const QUIZ_PASS_THRESHOLD = 70;
+const parseQuizPassThreshold = () => {
+  const parsed = Number.parseInt(process.env.SKILL_QUIZ_PASS_THRESHOLD, 10);
+  if (!Number.isFinite(parsed)) return 70;
+  return Math.max(1, Math.min(100, parsed));
+};
+
+const QUIZ_PASS_THRESHOLD = parseQuizPassThreshold();
 const QUIZ_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
 
 const normalizeId = (value) => (value === undefined || value === null ? '' : String(value));
+const escapeRegexLiteral = (value = '') => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const isNotFoundError = (error) => /not found/i.test(error?.message || '');
 
 const sortByOrder = (items = []) => {
   return items
@@ -672,6 +680,28 @@ const analyzeSkillRequest = async (req, res) => {
   try {
     const validatedInput = skillAnalysisRequestSchema.parse(req.body);
     const analysis = await analyzeSkill(validatedInput.skillName, validatedInput);
+
+    // Auto-persist generated roadmaps so clients do not need a second
+    // /create-generated call after a successful analyze response.
+    if (analysis.status === 'GENERATED' && analysis.skill) {
+      const savedSkill = await saveGeneratedSkill(analysis.skill, {
+        createdBy: req.user?._id,
+        source: 'analyze_auto_save'
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          ...analysis,
+          status: 'GENERATED_AND_SAVED',
+          action: 'ready_to_enroll',
+          skill: savedSkill,
+          savedSkillId: savedSkill._id
+        },
+        message: 'Skill generated and saved successfully'
+      });
+    }
+
     res.json({ success: true, data: analysis, message: `Skill analysis complete: ${analysis.status.toLowerCase()}` });
   } catch (error) {
     if (error.name === 'ZodError') {
@@ -697,6 +727,22 @@ const createGeneratedSkill = async (req, res) => {
   try {
     const { skillData, generationMetadata } = req.body;
     if (!skillData) return res.status(400).json({ success: false, message: 'Skill data is required' });
+
+    const skillName = String(skillData.name || skillData.skillName || '').trim();
+    if (skillName) {
+      const existingSkill = await Skill.findOne({
+        name: { $regex: `^${escapeRegexLiteral(skillName)}$`, $options: 'i' }
+      });
+
+      if (existingSkill) {
+        return res.status(200).json({
+          success: true,
+          data: existingSkill,
+          isExisting: true,
+          message: 'Skill roadmap already exists'
+        });
+      }
+    }
 
     const savedSkill = await saveGeneratedSkill(skillData, {
       ...generationMetadata,
@@ -788,7 +834,19 @@ const getEnrichedTopic = async (req, res) => {
     res.json({ success: true, data: { ...enrichedTopic, aiExpansion } });
   } catch (error) {
     console.error('❌ [Skill] getEnrichedTopic failed:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(isNotFoundError(error) ? 404 : 500).json({ success: false, message: error.message });
+  }
+};
+
+/** POST /api/skills/:skillId/topics/:topicId/unit-resources */
+const getTopicUnitResources = async (req, res) => {
+  try {
+    const { skillId, topicId } = req.params;
+    const result = await getTopicUnitsWithResources(skillId, topicId);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('❌ [Skill] getTopicUnitResources failed:', error);
+    res.status(isNotFoundError(error) ? 404 : 500).json({ success: false, message: error.message });
   }
 };
 
@@ -1322,6 +1380,7 @@ module.exports = {
   enrollInSkillEnhanced,
   getDetailedSkill,
   getEnrichedTopic,
+  getTopicUnitResources,
   enrichSkillResources: enrichSkillResourcesHandler,
   skillChat,
   explainSkillTopic,
