@@ -4,6 +4,25 @@ import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
 import apiClient from '../../api/axios';
 
+// Smooth skeleton for certificates
+const CertificateSkeleton = () => (
+  <div className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-hidden flex flex-col relative h-[420px]">
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+    <div className="h-[200px] bg-slate-50 relative z-10" />
+    <div className="p-6 flex-1 flex flex-col bg-white relative z-10">
+      <div className="h-7 bg-slate-100 rounded-md w-3/4 mb-4" />
+      <div className="space-y-2 mb-7">
+        <div className="h-4 bg-slate-100 rounded-md w-1/2" />
+        <div className="h-4 bg-slate-100 rounded-md w-1/3" />
+      </div>
+      <div className="flex gap-3 mt-auto">
+        <div className="flex-1 h-[52px] bg-slate-100 rounded-[16px]" />
+        <div className="w-[52px] h-[52px] flex-shrink-0 bg-slate-100 rounded-[16px]" />
+      </div>
+    </div>
+  </div>
+);
+
 /**
  * CertificatesPage Component
  * 
@@ -119,140 +138,195 @@ const CertificatesPage = () => {
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Certificates" />
 
-      <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="max-w-7xl mx-auto">
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-8 lg:py-10 pt-20 lg:pt-10 w-full overflow-x-hidden">
+        <div className="max-w-7xl mx-auto w-full">
           {/* Header */}
-          <div className="mb-8">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-lg">
-                <Award className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-3xl font-bold text-gray-900">My Certificates</h1>
-                <p className="text-gray-500">
-                  Download and share your achievements
-                </p>
-              </div>
+          <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <p className="text-xs uppercase tracking-[0.4em] text-gray-500 mb-2">Achievements</p>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">My Certificates</h1>
+              <p className="text-gray-600 mt-2">
+                View, download, and share your verified career accomplishments.
+              </p>
             </div>
+
+            {!loading && !error && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:px-6 md:py-5 flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center shrink-0 border border-slate-100">
+                  <Award className="w-6 h-6 text-gray-700" />
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 font-medium mb-1">Total Earned</p>
+                  <p className="text-2xl font-bold text-gray-900 leading-none">{certificates.length}</p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Loading State */}
           {loading && (
-            <div className="flex items-center justify-center py-20">
-              <div className="text-center">
-                <Loader2 className="w-12 h-12 animate-spin text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-500">Loading your certificates...</p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <CertificateSkeleton />
+              <CertificateSkeleton />
+              <CertificateSkeleton />
             </div>
           )}
 
           {/* Error State */}
           {error && !loading && (
-            <div className="bg-white/80 backdrop-blur-xl border border-red-200 rounded-2xl p-6 text-center shadow-xl">
-              <p className="text-red-600">{error}</p>
+            <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-center max-w-2xl mx-auto">
+              <p className="text-red-600 font-medium">{error}</p>
             </div>
           )}
 
           {/* Empty State */}
           {!loading && !error && certificates.length === 0 && (
-            <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-2xl p-12 text-center shadow-xl">
-              <div className="w-20 h-20 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-4">
-                <FileText className="w-10 h-10 text-gray-400" />
+            <div className="bg-gradient-to-b from-white to-slate-50 rounded-3xl border border-slate-100 p-12 text-center shadow-sm max-w-2xl mx-auto mt-8">
+              <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-6 text-3xl">
+                📜
               </div>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">
+              <h3 className="text-2xl font-semibold text-gray-900 mb-3">
                 No Certificates Yet
               </h3>
-              <p className="text-gray-500 max-w-md mx-auto">
-                Complete all levels (Beginner, Intermediate, and Advanced) of a skill to earn your certificate!
+              <p className="text-gray-600 max-w-md mx-auto">
+                Complete all levels of your career paths to earn your first certificate!
               </p>
             </div>
           )}
 
           {/* Certificates Grid */}
           {!loading && !error && certificates.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {certificates.map((cert) => (
                 <div
-                  key={cert.id}
-                  className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-2xl overflow-hidden shadow-xl hover:shadow-2xl transition-all"
+                  key={cert.id || cert._id || cert.certificateId}
+                  className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-visible flex flex-col hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-all duration-300"
                 >
-                  {/* Certificate Header - Decorative */}
-                  <div className="bg-gradient-to-r from-emerald-500 to-teal-500 p-6 text-white">
-                    <div className="flex items-center justify-between mb-4">
-                      <Award className="w-8 h-8" />
-                      <span className="text-xs font-medium bg-white/20 px-3 py-1 rounded-full">
-                        {cert.skill?.icon || '📜'}
-                      </span>
+                  {/* Top Preview Section */}
+                  <div className="h-[200px] bg-[#F4F7FB] relative flex items-center justify-center rounded-t-[24px] border-b border-slate-50 overflow-hidden group">
+                    {/* Level / Specialization Badge overlaying preview area */}
+                    <div className="absolute top-4 right-4 z-10">
+                      {!cert.level ? (
+                        <span className="text-[13px] font-semibold bg-[#4A90E2] text-white px-4 py-1.5 rounded-full shadow-sm">
+                          Specialization
+                        </span>
+                      ) : (
+                        <span className="text-[13px] font-semibold bg-[#5EC278] text-white px-4 py-1.5 rounded-full shadow-sm capitalize">
+                          {cert.level}
+                        </span>
+                      )}
                     </div>
-                    <h3 className="text-xl font-bold mb-1">{cert.careerPath}</h3>
-                    <p className="text-emerald-100 text-sm">Certificate of Completion</p>
+                    
+                    {/* Miniature Real Certificate Preview */}
+                    <div className="w-[180px] h-[120px] bg-white shadow-sm border border-slate-200 rounded-[12px] p-2 flex flex-col relative transform group-hover:scale-105 transition-transform duration-500 overflow-hidden">
+                      <div className="relative bg-[#FFFEF7] w-full h-full border-[1.5px] border-[#B8860B] rounded-[2px] flex flex-col items-center justify-center p-1">
+                        {/* Inner Navy Border */}
+                        <div className="absolute inset-[3px] border-[0.5px] border-[#1e3a5f] rounded-[1px]"></div>
+                        
+                        {/* Decorative Elements */}
+                        <div className="absolute top-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-t-[0.5px] border-[#B8860B]"></div>
+                        <div className="absolute top-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-t-[0.5px] border-[#B8860B]"></div>
+                        <div className="absolute bottom-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-b-[0.5px] border-[#B8860B]"></div>
+                        <div className="absolute bottom-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-b-[0.5px] border-[#B8860B]"></div>
+
+                        {/* Miniature Content */}
+                        <div className="z-10 flex flex-col items-center justify-center text-center w-full h-full pb-1">
+                           {/* Orbit Logo Miniature */}
+                           <div className="w-[12px] h-[12px] border-[0.5px] border-[#1e3a5f] rounded-full flex items-center justify-center relative mb-[2px]">
+                              <div className="w-[3px] h-[3px] bg-[#10B981] rounded-full"></div>
+                              <div className="absolute top-[1px] right-0 w-[1px] h-[1px] bg-[#B8860B] rounded-full"></div>
+                           </div>
+                           <div className="text-[6px] font-bold text-[#1e3a5f] leading-none mb-[1px]">NextOrbit</div>
+                           
+                           {/* Divider */}
+                           <div className="flex items-center gap-[2px] w-[60%] my-[2px]">
+                             <div className="flex-1 h-[0.5px] bg-[#B8860B]"></div>
+                             <div className="w-[1.5px] h-[1.5px] bg-[#B8860B] rounded-full"></div>
+                             <div className="flex-1 h-[0.5px] bg-[#B8860B]"></div>
+                           </div>
+                           
+                           {/* Title */}
+                           <div className="text-[7.5px] font-bold text-[#1e3a5f] leading-tight mb-[2px] whitespace-nowrap">Certificate of Completion</div>
+                           <div className="text-[4px] text-gray-500 leading-tight mb-[3px]">presented to</div>
+                           
+                           {/* Name Box */}
+                           <div className="w-[70%] h-[8px] bg-[#F0FDF4] border-[0.5px] border-[#10B981] rounded-[2px] flex items-center justify-center mb-[3px]">
+                              <div className="h-[2px] w-[50%] bg-[#065F46] rounded-full opacity-40"></div>
+                           </div>
+                           
+                           {/* Career Path */}
+                           <div className="text-[5px] font-bold text-[#1e3a5f] leading-[6px] px-2 w-[90%] text-center truncate">
+                             {cert.careerPath}
+                           </div>
+                        </div>
+
+                        {/* Footer details */}
+                        <div className="absolute bottom-[8px] w-[75%] flex justify-between items-center px-1">
+                           <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
+                           <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Certificate Details */}
-                  <div className="p-6">
-                    <div className="space-y-3 mb-6">
-                      <div className="flex items-center gap-2 text-sm text-gray-600">
-                        <Calendar className="w-4 h-4" />
-                        <span>Completed: {formatDate(cert.completionDate)}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-500">
-                        <ExternalLink className="w-4 h-4" />
-                        <span className="font-mono text-xs">{cert.certificateId}</span>
-                      </div>
+                  <div className="p-6 flex-1 flex flex-col bg-white rounded-b-[24px]">
+                    <h3 className="text-[22px] font-bold text-gray-900 mb-4">{cert.careerPath}</h3>
+
+                    <div className="space-y-1 mb-7">
+                      <p className="text-[#6B7280] text-[15px]">Issue Date: {formatDate(cert.completionDate)}</p>
+                      <p className="text-[#6B7280] text-[15px]">ID: #{cert.certificateId}</p>
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex gap-2">
-                      {/* Download Button */}
+                    {/* Actions footer */}
+                    <div className="flex gap-3 mt-auto relative border-t-0 p-0">
                       <button
                         onClick={() => handleDownload(cert.skill?._id, cert.careerPath)}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl font-medium hover:from-emerald-600 hover:to-teal-600 transition-all shadow-md hover:shadow-lg"
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-[14px] bg-[#5EC278] text-white rounded-[16px] text-[16px] font-semibold hover:bg-[#4CAF65] active:scale-[0.98] transition-all shadow-[0_4px_12px_rgba(76,175,80,0.2)]"
                       >
-                        <Download className="w-5 h-5" />
-                        <span>Download</span>
+                        Download
                       </button>
 
-                      {/* Share Button */}
                       <div className="relative">
                         <button
                           onClick={() => setShareMenuOpen(shareMenuOpen === cert.certificateId ? null : cert.certificateId)}
-                          className="flex items-center justify-center gap-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
-                          title="Share Certificate"
+                          className="flex items-center justify-center w-[52px] h-[52px] rounded-[16px] bg-white text-gray-500 border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm"
+                          title="Share"
                         >
-                          <Share2 className="w-5 h-5" />
+                          <Share2 className="w-[20px] h-[20px]" />
                         </button>
 
-                        {/* Share Dropdown Menu */}
+                        {/* Dropdown Menu */}
                         {shareMenuOpen === cert.certificateId && (
-                          <div className="absolute right-0 bottom-full mb-2 w-48 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-10">
+                          <div className="absolute right-0 bottom-[calc(100%+8px)] mb-2 w-52 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 overflow-hidden">
                             <button
-                              onClick={() => handleCopyLink(cert.certificateId)}
-                              className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+                              onClick={() => handleCopyLink(cert.certificateId)}  
+                              className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
                             >
                               {copiedId === cert.certificateId ? (
                                 <>
-                                  <Check className="w-4 h-4 text-emerald-500" />
-                                  <span className="text-emerald-600">Link Copied!</span>
+                                  <Check className="w-[18px] h-[18px] text-green-600" />
+                                  <span className="text-green-700 font-medium">Copied!</span>
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-4 h-4" />
+                                  <Copy className="w-[18px] h-[18px] text-gray-500" />      
                                   <span>Copy Link</span>
                                 </>
                               )}
                             </button>
+                            <div className="h-[1px] bg-slate-100 my-0"></div>        
                             <button
                               onClick={() => handleShareTwitter(cert)}
-                              className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+                              className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
                             >
-                              <Twitter className="w-4 h-4 text-sky-500" />
+                              <Twitter className="w-[18px] h-[18px] text-gray-500" />       
                               <span>Share on Twitter</span>
                             </button>
                             <button
                               onClick={() => handleShareLinkedIn(cert)}
-                              className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+                              className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
                             >
-                              <Linkedin className="w-4 h-4 text-blue-600" />
+                              <Linkedin className="w-[18px] h-[18px] text-gray-500" />      
                               <span>Share on LinkedIn</span>
                             </button>
                           </div>
@@ -265,21 +339,6 @@ const CertificatesPage = () => {
             </div>
           )}
 
-          {/* Stats Summary */}
-          {!loading && !error && certificates.length > 0 && (
-            <div className="mt-8 bg-white/80 backdrop-blur-xl border border-gray-200 rounded-2xl p-6 shadow-xl">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-gray-500 text-sm">Total Certificates Earned</p>
-                  <p className="text-3xl font-bold text-gray-900">{certificates.length}</p>
-                </div>
-                <div className="flex items-center gap-2 text-emerald-600">
-                  <Award className="w-5 h-5" />
-                  <span className="font-medium">Keep learning to earn more!</span>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </main>
     </div>

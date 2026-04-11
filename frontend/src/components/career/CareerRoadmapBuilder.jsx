@@ -5,7 +5,7 @@ import { useAuth } from '@clerk/clerk-react';
 import axios from '../../api/axios';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import AmbiguousSelection from './AmbiguousSelection';
-import InteractiveRoadmap from './InteractiveRoadmap';
+import InteractiveRoadmap, { InteractiveRoadmapSkeleton } from './InteractiveRoadmap';
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 import { clearAllContent } from '../../store/slices/roadmapContentSlice';
 import { fetchCareerRoadmaps, selectCareerRoadmaps, addRoadmapLocally } from '../../store/slices/careerRoadmapSlice';
@@ -95,10 +95,13 @@ const CareerRoadmapBuilder = () => {
       setGeneratedRoadmap(targetRoadmap.roadmapData);
       setBlueprintId(id); // Set blueprintId from URL param
       setCurrentStep(5); // Jump to result view
+      setIsLoadingFromURL(false);
     } catch (err) {
+      if (err.name === 'ConditionError') {
+        return;
+      }
       console.error('Error loading roadmap:', err);
       setError(err.response?.data?.error || 'Failed to load roadmap');
-    } finally {
       setIsLoadingFromURL(false);
     }
   }, [dispatch, roadmaps]);
@@ -539,22 +542,17 @@ const CareerRoadmapBuilder = () => {
         </div>
       </div>
 
-      <DashboardNavbar />
-      <main className={`flex-1 min-w-0 ${currentStep === 5 ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
+      <DashboardNavbar mobileTitle="Career Roadmap"/>
+      <main className={`flex-1 min-w-0 ${currentStep === 5 || isLoadingFromURL ? 'p-0 overflow-hidden' : 'px-4 lg:px-6 py-10 pt-20 lg:pt-10'}`}>
         {/* Progress Indicator */}
-        {currentStep < 5 && (
+        {currentStep < 5 && !isLoadingFromURL && (
           <StepProgressIndicator currentStep={currentStep} />
         )}
 
         {/* Step Content */}
-        {isLoadingFromURL ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="text-center">
-              <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-4" />
-              <p className="text-gray-600">Loading your roadmap...</p>
-            </div>
-          </div>
-        ) : (
+          {isLoadingFromURL ? (
+            <InteractiveRoadmapSkeleton />
+          ) : (
           <>
             {currentStep === 1 && !ambiguousMatches && (
               <StepCareerInput
@@ -633,3 +631,4 @@ const CareerRoadmapBuilder = () => {
 };
 
 export default CareerRoadmapBuilder;
+

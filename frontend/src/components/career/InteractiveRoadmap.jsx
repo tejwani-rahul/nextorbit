@@ -1005,13 +1005,40 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
               <div className="p-5 md:p-6 pt-5 pb-28">
                 {/* Loading State */}
                 {loadingContent ? (
-                  <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-4">
-                    <div className="relative">
-                      <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-inner">
-                        <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+                  <div className="space-y-8 py-4">
+                    {/* Description Skeleton */}
+                    <div className="space-y-3">
+                      <div className="relative overflow-hidden h-4 w-full bg-slate-100/80 rounded block">
+                        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-200/60 to-transparent"></div>
+                      </div>
+                      <div className="relative overflow-hidden h-4 w-5/6 bg-slate-100/80 rounded block">
+                        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-200/60 to-transparent"></div>
+                      </div>
+                      <div className="relative overflow-hidden h-4 w-4/6 bg-slate-100/80 rounded block">
+                        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-200/60 to-transparent"></div>
                       </div>
                     </div>
-                    <p className="text-sm font-medium text-slate-500">Extracting lesson contents and resources...</p>
+                    
+                    {/* Resources Title Skeleton */}
+                    <div className="relative overflow-hidden h-5 w-1/3 bg-slate-100/80 rounded block mt-8">
+                      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-200/60 to-transparent"></div>
+                    </div>
+
+                    {/* Content Item Skeletons */}
+                    <div className="space-y-4 pt-2">
+                      {[1, 2].map((i) => (
+                        <div key={i} className="relative overflow-hidden h-20 w-full bg-slate-50 border border-slate-100 rounded-xl block p-4 shadow-sm">
+                          <div className="flex gap-3 h-full">
+                            <div className="w-10 h-10 rounded-lg bg-slate-200/50 shrink-0"></div>
+                            <div className="flex-1 space-y-2 py-1">
+                              <div className="h-4 w-3/4 bg-slate-200/50 rounded"></div>
+                              <div className="h-3 w-1/2 bg-slate-200/50 rounded"></div>
+                            </div>
+                          </div>
+                          <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/60 to-transparent"></div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-8 roadmap-units-animate">
@@ -1282,5 +1309,78 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     </div>
   );
 };
+
+export const InteractiveRoadmapSkeleton = () => (
+  <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
+    {/* MAIN CONTENT AREA SKELETON */}
+    <div className="flex-1 h-full overflow-y-auto pt-20 lg:pt-0">
+      <div className="max-w-5xl mx-auto px-4 py-8 lg:py-6 pb-24">
+        
+        {/* HERO HEADER SKELETON */}
+        <div className="relative bg-white border border-slate-200 overflow-hidden shadow-sm p-8 mb-10 rounded-2xl block min-h-[220px]">
+          <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0"></div>
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-8 h-full">
+            <div className="flex-1 w-full space-y-4">
+              <div className="h-3 md:h-4 w-32 bg-slate-200/60 rounded-md"></div>
+              <div className="h-8 md:h-10 w-2/3 bg-slate-200/70 rounded-lg"></div>
+              <div className="h-4 w-48 bg-slate-200/50 rounded-md"></div>
+              <div className="flex flex-wrap gap-3 mt-8">
+                 {[1, 2, 3].map(i => (
+                    <div key={i} className="h-8 w-28 bg-slate-100 rounded-lg border border-slate-200/50 block"></div>
+                 ))}
+              </div>
+            </div>
+            {/* SVG Progress Ring Skeleton */}
+            <div className="w-[112px] h-[112px] rounded-full border-8 border-slate-100 bg-slate-50 relative overflow-hidden flex items-center justify-center shrink-0">
+               <div className="h-8 w-12 bg-slate-200/60 rounded-md block"></div>
+            </div>
+          </div>
+        </div>
+
+        {/* DOMAINS LIST SKELETON */}
+        <div className="space-y-6">
+          {[1].map((domainIndex) => (
+            <div key={`domain-skeleton-${domainIndex}`} className="mb-12 last:mb-0">
+              {/* Domain Header Skeleton */}
+              <div className="flex items-center gap-4 mb-8">
+                <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200 shadow-sm relative overflow-hidden shrink-0">
+                   <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/60 to-transparent"></div>
+                </div>
+                <div className="flex-1">
+                   <div className="h-6 md:h-7 w-48 bg-slate-200/60 rounded-md relative overflow-hidden block mb-2">
+                       <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent"></div>
+                   </div>
+                   <div className="h-4 w-64 bg-slate-100/80 rounded-md relative overflow-hidden block">
+                       <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent"></div>
+                   </div>
+                </div>
+              </div>
+
+              {/* Topics Grid Skeleton */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5">
+                {[1, 2, 3, 4].map((topicIndex) => (
+                  <div key={`topic-skeleton-${domainIndex}-${topicIndex}`} className="relative bg-white border border-slate-200 rounded-xl p-5 shadow-sm overflow-hidden block min-h-[140px]">
+                    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0"></div>
+                    <div className="relative z-10 flex flex-col h-full space-y-4 pt-1">
+                      <div className="h-5 w-1/2 bg-slate-100 rounded-md block"></div>
+                      <div className="h-10 w-full bg-slate-50 border border-slate-100 rounded-lg block flex items-center px-3 gap-3">
+                         <div className="w-4 h-4 bg-slate-200 rounded-full shrink-0"></div>
+                         <div className="h-3 w-3/4 bg-slate-200/50 rounded block"></div>
+                      </div>
+                      <div className="h-10 w-full bg-slate-50 border border-slate-100 rounded-lg block flex items-center px-3 gap-3">
+                         <div className="w-4 h-4 bg-slate-200/50 rounded-full shrink-0"></div>
+                         <div className="h-3 w-1/2 bg-slate-200/50 rounded block"></div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+);
 
 export default InteractiveRoadmap;

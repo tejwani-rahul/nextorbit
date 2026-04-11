@@ -1,21 +1,30 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
 import useAuth from '../../hooks/useAuth';
-import { 
-  selectEnrollments, 
+import {
+  selectEnrollments,
   selectInProgressSubCourses,
   selectLearningStatistics,
-  fetchEnrollments 
+  fetchEnrollments,
+  selectLearningLoading
 } from '../../store/slices/learningSlice';
-import ProgressCard from './ProgressCard';
-import BadgeGallery from './BadgeGallery';
-import TasksList from './TasksList';
-import RoadmapPreview from './RoadmapPreview';
-import CommunityPreview from './CommunityPreview';
 import DashboardNavbar from './DashboardNavbar';
-import SkillLearningPreview from './SkillLearningPreview';
+
+const ProgressCard = lazy(() => import('./ProgressCard'));
+const RecentCertificates = lazy(() => import('./RecentCertificates'));
+const CommunityPreview = lazy(() => import('./CommunityPreview'));
+const SkillLearningPreview = lazy(() => import('./SkillLearningPreview'));
+
+// Smooth, simple generic skeleton for the dashboard elements
+const DashboardSkeleton = ({ height = 'h-64' }) => (
+  <div className={`w-full ${height} bg-white rounded-3xl border border-slate-100 shadow-sm p-6 relative overflow-hidden`}>
+    <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent" />
+    <div className="w-1/3 h-6 bg-slate-100 rounded-md mb-4" />
+    <div className="w-full h-full bg-slate-50 rounded-xl" />
+  </div>
+);
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -34,6 +43,7 @@ const Dashboard = () => {
   const enrollments = useSelector(selectEnrollments);
   const inProgressCourses = useSelector(selectInProgressSubCourses); // Only in-progress courses
   const statistics = useSelector(selectLearningStatistics);
+  const isLearningLoading = useSelector(selectLearningLoading);
 
   // Prevent repeated fetches - only fetch once when dashboard mounts
   const hasFetchedRef = useRef(false);
@@ -49,13 +59,30 @@ const Dashboard = () => {
 
   if (loading || !dataLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-slate-600 font-medium">
-            {loading ? 'Authenticating...' : 'Loading your dashboard...'}
-          </p>
-        </div>
+      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+        <DashboardNavbar />
+        <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 relative overflow-hidden min-h-[160px]">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
+            <div className="relative z-10 w-full lg:max-w-[50%] space-y-4">
+              <div className="w-32 h-6 bg-slate-100 rounded-full" />
+              <div className="w-3/4 h-10 bg-slate-100 rounded-lg" />
+              <div className="w-full h-12 bg-slate-50 rounded-md" />
+            </div>
+            <div className="relative z-10 w-full lg:w-48 h-12 bg-slate-100 rounded-md mt-4 lg:mt-0" />
+          </div>
+
+          <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+            <div className="space-y-6">
+              <DashboardSkeleton height="h-64" />
+              <DashboardSkeleton height="h-80" />
+            </div>
+            <div className="space-y-6">
+              <DashboardSkeleton height="h-56" />
+              <DashboardSkeleton height="h-96" />
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -85,53 +112,85 @@ const Dashboard = () => {
 
       <DashboardNavbar />
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="bg-gradient-to-r from-white to-slate-50 rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-gray-500">Today</p>
-            <h1 className="text-3xl font-semibold text-gray-900 mt-3">
+<div className="bg-gradient-to-r from-white to-slate-50 rounded-3xl border border-slate-100 shadow-sm p-6 lg:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 relative overflow-hidden">
+         
+          {/* Subtle background decoration */}
+          <div className="absolute top-0 right-0 -mt-20 -mr-20 w-80 h-80 bg-gradient-to-bl from-emerald-50 via-blue-50/50 to-transparent rounded-full blur-3xl opacity-60 pointer-events-none"></div>
+
+          <div className="relative z-10 w-full lg:max-w-[50%]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-100 rounded-full text-emerald-600 text-[11px] font-bold uppercase tracking-wider mb-5 shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+            </div>
+            
+            <h1 className="text-3xl sm:text-4xl font-semibold text-gray-900 tracking-tight">
               Welcome back, {user?.fullName || user?.name || 'User'}
             </h1>
-            <p className="text-gray-600 mt-2">
+            
+            <p className="text-slate-500 mt-4 text-[16px] leading-relaxed">
               {statistics?.totalEnrolled > 0 
-                ? `You're enrolled in ${statistics.totalEnrolled} ${statistics.totalEnrolled === 1 ? 'course' : 'courses'}. Your overall progress is ${statistics.overallProgress}%.`
-                : "You haven't enrolled in any courses yet. Browse skills to get started!"
+                ? `You're currently making progress in ${statistics.totalEnrolled - statistics.completedCourses} active ${statistics.totalEnrolled === 1 ? 'path' : 'paths'}. Keep up the great work and reaching for your goals!`
+                : "You haven't enrolled in any courses yet. Browse the skills catalog to start your learning journey today!"
               }
             </p>
           </div>
-          <div className="flex items-center gap-4">
+
+          <div className="relative z-10 flex items-center justify-start lg:justify-end w-full lg:w-auto mt-2 lg:mt-0">
             {statistics?.totalEnrolled > 0 && (
-              <div className="text-right">
+              <div className="text-left lg:text-right">
                 <p className="text-sm text-gray-600">Progress Summary</p>
-                <p className="text-lg font-medium text-gray-800">
+                <p className="text-[18px] font-medium text-gray-800 mt-1">
                   {statistics.completedCourses} completed · {statistics.inProgressCourses} in progress
                 </p>
               </div>
             )}
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xl font-semibold text-white shadow-lg">
-              {user?.fullName?.[0] || user?.name?.[0] || 'N'}
-            </div>
           </div>
         </div>
 
         <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
           <div className="space-y-6">
-            <ProgressCard statistics={statistics} />
-            
-            <SkillLearningPreview 
-              inProgressCourses={inProgressCourses} 
-              statistics={statistics} 
-            />
+            <Suspense fallback={<DashboardSkeleton height="h-64" />}>
+              <ProgressCard statistics={statistics} />
+            </Suspense>
+
+            <Suspense fallback={<DashboardSkeleton height="h-80" />}>
+              <SkillLearningPreview
+                inProgressCourses={inProgressCourses}
+                statistics={statistics}
+                isLearningLoading={isLearningLoading}
+              />
+            </Suspense>
           </div>
           <div className="space-y-6">
-            <BadgeGallery />
-            <TasksList />
+            <Suspense fallback={<DashboardSkeleton height="h-56" />}>
+              <RecentCertificates />
+            </Suspense>
+            <Suspense fallback={<DashboardSkeleton height="h-96" />}>
+              <CommunityPreview />
+            </Suspense>
+            {/* <BadgeGallery /> preserved but not displayed right now as requested */}
+            {/* <TasksList /> */}
           </div>
         </div>
 
-        <div className="mt-8 grid lg:grid-cols-2 gap-6">
-          <RoadmapPreview />
-          <CommunityPreview />
+        <div className="mt-8 gap-6">
+          {/* <RoadmapPreview /> */}
         </div>
+
+        {/* Dashboard Footer */}
+        <footer className="mt-12 pt-6 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-500">
+          <div className="flex items-center flex-wrap gap-4 md:gap-6">
+            <a href="#" className="hover:text-emerald-600 transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-emerald-600 transition-colors">Terms of Use</a>
+            <a href="#" className="hover:text-emerald-600 transition-colors">Contact</a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 transition-colors flex items-center gap-1">
+              GitHub
+            </a>
+          </div>
+          <div className="text-center md:text-right">
+            &copy; {new Date().getFullYear()} NextOrbit.com. All Rights Reserved.   
+          </div>
+        </footer>
       </main>
     </div>
   );
