@@ -29,6 +29,7 @@ const {
   enrollInSkillEnhanced,
   getDetailedSkill,
   getEnrichedTopic,
+  getTopicUnitResources,
   enrichSkillResources,
   skillChat,
   explainSkillTopic,
@@ -80,6 +81,7 @@ router.post('/:id/modules/:moduleId/complete', authMiddleware, completeModule);
 
 // Topic-level routes
 router.get('/:skillId/topics/:topicId/enriched', authMiddleware, getEnrichedTopic);
+router.post('/:skillId/topics/:topicId/unit-resources', authMiddleware, getTopicUnitResources);
 router.post('/:skillId/topics/:topicId/explain', authMiddleware, explainSkillTopic);
 router.post('/:skillId/topics/:topicId/quiz', authMiddleware, generateTopicQuiz);
 router.post('/:skillId/progress/update', authMiddleware, updateLearningProgress);

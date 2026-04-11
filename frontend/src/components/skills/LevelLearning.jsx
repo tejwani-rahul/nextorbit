@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
@@ -19,15 +19,19 @@ import {
 import {
   syncLearningProgress,
 } from '../../store/slices/learningSlice';
-import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, BookOpen } from 'lucide-react';
+import { CheckCircle, Circle, Lock, Trophy, ArrowLeft, PlayCircle, XCircle, BookOpen, AlertTriangle, Navigation, ArrowRight, Clock, Layers, ChevronDown, Loader2, ChevronRight, ExternalLink, Terminal } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
+
+const normalizeTopicId = (topicId) => String(topicId || '');
+const getTopicId = (topic) => normalizeTopicId(topic?.id || topic?._id);
 
 const LevelLearning = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const level = searchParams.get('level') || 'beginner';
+  const highlightedTopicFromQuery = normalizeTopicId(searchParams.get('topic'));
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { user: clerkUser } = useUser();
@@ -40,9 +44,51 @@ const LevelLearning = () => {
   const error = useSelector(selectError);
   const successMessage = useSelector(selectSuccessMessage);
 
-  const [canCompleteLevel, setCanCompleteLevel] = useState(false);
-  const [topicEnrichment, setTopicEnrichment] = useState({}); // { [topicId]: { loading, error, data } }
+  const [activeTopicId, setActiveTopicId] = useState(null); // Track the opened topic
   const [topicQuizState, setTopicQuizState] = useState({}); // { [topicId]: { loading, error, questions, answers, submitted, score, passed, moduleId, expanded } }
+  const [topicUnitResources, setTopicUnitResources] = useState({}); // { [topicId]: { loading, error, source, units } }
+  const [selectedUnitState, setSelectedUnitState] = useState(null); // { topicId, unitId, unitIndex, title, unit }
+  const [expandedObjectivesByModule, setExpandedObjectivesByModule] = useState({});
+
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(400);
+  const [isResizing, setIsResizing] = useState(false);
+  const sidebarRef = useRef(null);
+
+  const handleMouseDown = useCallback((e) => { e.preventDefault(); setIsResizing(true); }, []);
+  const handleDoubleClick = useCallback(() => { setSidebarWidth(400); }, []);
+  const handleMouseMove = useCallback((e) => {
+    if (!isResizing) return;
+    const newWidth = window.innerWidth - e.clientX;
+    if (newWidth >= 320 && newWidth <= 900) setSidebarWidth(newWidth);
+  }, [isResizing]);
+  const handleMouseUp = useCallback(() => { setIsResizing(false); }, []);
+
+  useEffect(() => {
+    if (isResizing) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing, handleMouseMove, handleMouseUp]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isSidebarOpen) setIsSidebarOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSidebarOpen]);
 
   useEffect(() => {
     if (id) {
@@ -50,6 +96,14 @@ const LevelLearning = () => {
       dispatch(fetchSkillEnrollment(id));
     }
   }, [id, dispatch]);
+
+  useEffect(() => {
+    setActiveTopicId(null);
+    setSelectedUnitState(null);
+    setIsSidebarOpen(false);
+    setTopicUnitResources({});
+    setTopicQuizState({});
+  }, [id, level]);
 
   useEffect(() => {
     if (successMessage) {
@@ -60,15 +114,45 @@ const LevelLearning = () => {
     }
   }, [successMessage, dispatch]);
 
-  useEffect(() => {
-    // Check if all topics are completed
-    if (enrollment && enrollment.progress && enrollment.progress[level]) {
-      const allCompleted = enrollment.progress[level].every((t) => t.completed);
-      setCanCompleteLevel(allCompleted && !enrollment.levels[level]?.completed);
-    }
-  }, [enrollment, level]);
+  const sortByOrder = (items = []) => {
+    return [...items].sort((a, b) => {
+      const aOrder = Number.isFinite(Number(a?.order)) ? Number(a.order) : Number.MAX_SAFE_INTEGER;
+      const bOrder = Number.isFinite(Number(b?.order)) ? Number(b.order) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder;
+    });
+  };
+
+  const handleTopicClick = (topicId) => {
+    setActiveTopicId((prev) => (prev === topicId ? null : topicId));
+  };
+
+  const handleObjectivesToggle = (moduleKey) => {
+    setExpandedObjectivesByModule((prev) => ({
+      ...prev,
+      [moduleKey]: !prev[moduleKey],
+    }));
+  };
+
+  const getUnitId = (topicId, unit, unitIndex) => {
+    return normalizeTopicId(unit?.id || `${topicId}-unit-${unitIndex}`);
+  };
 
   const handleTopicToggle = async (topicId, currentStatus) => {
+    if (!currentStatus) {
+      const gate = getTopicGate(topicId);
+      if (!gate.isUnlocked) {
+        alert('This topic is locked. Complete and pass the previous topic quiz first.');
+        return;
+      }
+    }
+
+    if (currentStatus) {
+      const shouldReset = window.confirm(
+        'Marking this topic as incomplete will reset this topic and all following topics in this level. Continue?'
+      );
+      if (!shouldReset) return;
+    }
+
     // Optimistic update - UI updates immediately, API call happens in background
     dispatch(
       updateTopicProgress({
@@ -96,12 +180,12 @@ const LevelLearning = () => {
     try {
       // Complete level via levelEnrollmentSlice
       await dispatch(completeLevel({ skillId: id, level })).unwrap();
-      
+
       // Sync learning progress in background
       if (clerkUser?.id) {
         dispatch(syncLearningProgress(clerkUser.id));
       }
-      
+
       // Navigate back to overview after completion
       setTimeout(() => {
         navigate(`/skills/${id}`);
@@ -115,7 +199,7 @@ const LevelLearning = () => {
     if (!window.confirm(`Are you sure you want to unenroll from the ${level} level? Your progress will be lost.`)) {
       return;
     }
-    
+
     try {
       await dispatch(unenrollFromLevel({ skillId: id, level })).unwrap();
       // Navigate back to overview after unenrolling
@@ -128,66 +212,40 @@ const LevelLearning = () => {
   };
 
   const handleAttemptQuiz = async (topic) => {
-    if (!topic?.id) return;
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
 
-    const existing = topicQuizState[topic.id];
-    if (existing && existing.questions && !existing.error) {
+    const gate = getTopicGate(topicId);
+    if (!gate.isUnlocked) {
+      alert('This topic is locked. Complete and pass the previous topic quiz first.');
+      return;
+    }
+    if (!gate.quizUnlocked) {
+      alert('Mark this topic as completed to unlock its quiz.');
+      return;
+    }
+
+    navigate(`/skills/${id}/learn/quiz/${topicId}?level=${level}`);
+  };
+
+  const handleSubmitQuiz = async (topic) => {
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
+
+    const state = topicQuizState[topicId];
+    if (!state || !state.questions || state.submitted) return;
+
+    const gate = getTopicGate(topicId);
+    if (!gate.isUnlocked || !gate.quizUnlocked) {
       setTopicQuizState((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...existing,
-          expanded: !existing.expanded,
+        [topicId]: {
+          ...(prev[topicId] || {}),
+          error: 'This quiz is locked. Complete the required topic progression first.',
         },
       }));
       return;
     }
-
-    setTopicQuizState((prev) => ({
-      ...prev,
-      [topic.id]: {
-        loading: true,
-        error: '',
-        questions: [],
-        answers: {},
-        submitted: false,
-        score: 0,
-        passed: false,
-        expanded: true,
-        moduleId: null,
-      },
-    }));
-
-    try {
-      const response = await apiClient.post(
-        `/skills/${id}/topics/${topic.id}/quiz`,
-        { level }
-      );
-      const payload = response.data?.data || {};
-
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topic.id]: {
-          ...prev[topic.id],
-          loading: false,
-          questions: payload.questions || [],
-          moduleId: payload.moduleId || null,
-        },
-      }));
-    } catch (err) {
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
-          loading: false,
-          error: err.message || 'Failed to generate quiz for this topic',
-        },
-      }));
-    }
-  };
-
-  const handleSubmitQuiz = async (topic) => {
-    const state = topicQuizState[topic.id];
-    if (!state || !state.questions || state.submitted) return;
 
     const total = state.questions.length;
     // Require an answer for every question before scoring
@@ -198,8 +256,8 @@ const LevelLearning = () => {
     if (hasUnanswered) {
       setTopicQuizState((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...prev[topic.id],
+        [topicId]: {
+          ...prev[topicId],
           error: 'Please select an answer for every question before submitting the quiz.',
         },
       }));
@@ -220,8 +278,8 @@ const LevelLearning = () => {
 
     setTopicQuizState((prev) => ({
       ...prev,
-      [topic.id]: {
-        ...prev[topic.id],
+      [topicId]: {
+        ...prev[topicId],
         submitted: true,
         score,
         passed,
@@ -230,52 +288,120 @@ const LevelLearning = () => {
       },
     }));
 
-    const moduleId = state.moduleId || topic.id;
+    const moduleId = state.moduleId || topicId;
     try {
-      await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
+      const response = await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
         level,
-        topicId: topic.id,
+        topicId,
         score,
         maxScore: 100,
       });
+
+      const passedOnServer = Boolean(response.data?.assessment?.passed ?? passed);
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topicId]: {
+          ...prev[topicId],
+          passed: passedOnServer,
+          score: Number(response.data?.assessment?.score ?? score),
+        },
+      }));
+
+      dispatch(fetchSkillEnrollment(id));
+      if (clerkUser?.id) {
+        dispatch(syncLearningProgress(clerkUser.id));
+      }
     } catch (err) {
+      const errorMessage = err.response?.data?.message || err.message || 'Failed to record quiz score';
+      setTopicQuizState((prev) => ({
+        ...prev,
+        [topicId]: {
+          ...prev[topicId],
+          error: errorMessage,
+        },
+      }));
       console.error('Failed to record quiz score:', err);
     }
   };
 
-  const handleOpenTopicResources = async (topic) => {
-    if (!topic?.id) return;
+  const handleUnitClick = async (topic, unit, unitIndex, event) => {
+    event?.stopPropagation?.();
 
-    setTopicEnrichment((prev) => ({
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
+
+    const unitId = getUnitId(topicId, unit, unitIndex);
+    const cachedTopicUnits = topicUnitResources[topicId];
+
+    // If we already have the fetched unit resources in cache, use those.
+    if (cachedTopicUnits?.units?.length) {
+      const cachedUnit = cachedTopicUnits.units[unitIndex] || unit;
+      setSelectedUnitState({
+        topicId,
+        unitId,
+        unitIndex,
+        title: cachedUnit?.title || unit?.title || `Unit ${unitIndex + 1}`,
+        unit: cachedUnit,
+        parentTopic: topic.title,
+      });
+      setIsSidebarOpen(true);
+      return;
+    }
+
+    // Set initial state as fallback/loading state
+    setSelectedUnitState({
+      topicId,
+      unitId,
+      unitIndex,
+      title: unit?.title || `Unit ${unitIndex + 1}`,
+      unit: unit,
+      parentTopic: topic.title,
+    });
+    setIsSidebarOpen(true);
+
+    setTopicUnitResources((prev) => ({
       ...prev,
-      [topic.id]: {
-        ...(prev[topic.id] || {}),
+      [topicId]: {
+        ...(prev[topicId] || {}),
         loading: true,
         error: '',
       },
     }));
 
     try {
-      const response = await apiClient.get(
-        `/skills/${id}/topics/${topic.id}/enriched?expand=true&userLevel=${level}&includePractice=true`
-      );
-      setTopicEnrichment((prev) => ({
+      const response = await apiClient.post(`/skills/${id}/topics/${topicId}/unit-resources`);
+      const fetchedUnits = response.data?.data?.units || [];
+
+      setTopicUnitResources((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
+        [topicId]: {
           loading: false,
-          data: response.data?.data || null,
           error: '',
+          source: response.data?.data?.source || 'cache',
+          units: fetchedUnits,
         },
       }));
+
+      // Update the side panel if it's still showing the same unit we just fetched
+      setSelectedUnitState((prev) => {
+        if (prev?.topicId === topicId && prev?.unitIndex === unitIndex) {
+          const updatedUnit = fetchedUnits[unitIndex] || prev.unit;
+          return {
+            ...prev,
+            title: updatedUnit?.title || prev.title,
+            unit: updatedUnit,
+          };
+        }
+        return prev;
+      });
+
     } catch (err) {
-      setTopicEnrichment((prev) => ({
+      setTopicUnitResources((prev) => ({
         ...prev,
-        [topic.id]: {
-          ...(prev[topic.id] || {}),
+        [topicId]: {
+          ...(prev[topicId] || {}),
           loading: false,
-          data: null,
-          error: err.message || 'Failed to fetch enriched topic',
+          error: err.response?.data?.message || err.message || 'Failed to load unit resources',
         },
       }));
     }
@@ -298,33 +424,169 @@ const LevelLearning = () => {
   };
 
   const getLevelTopics = () => {
-    const levelData = skill?.roadmap?.find((r) => r.name === level);
-    return levelData?.topics || [];
+    const levelFromLevels = skill?.levels?.find((l) => l.level === level || l.name === level);
+    if (!levelFromLevels) {
+      return [];
+    }
+
+    if (levelFromLevels.topics?.length) {
+      return sortByOrder(levelFromLevels.topics);
+    }
+
+    if (levelFromLevels.modules?.length) {
+      return sortByOrder(levelFromLevels.modules).flatMap((module) => sortByOrder(module.topics || []));
+    }
+
+    return [];
   };
 
-  const getTopicProgress = (topicId) => {
-    const topicProgress = enrollment?.progress?.[level]?.find(
-      (t) => t.topicId === topicId
+  // Get module grouping info for the curriculum map heading
+  const getModuleGroups = () => {
+    const levelData = skill?.levels?.find((l) => l.level === level || l.name === level);
+    if (!levelData?.modules?.length) return [];
+    return sortByOrder(levelData.modules);
+  };
+
+  const moduleGroups = getModuleGroups();
+
+  const orderedTopics = useMemo(() => {
+    const levelData = skill?.levels?.find((l) => l.level === level || l.name === level);
+
+    if (!levelData) return [];
+
+    if (levelData.modules?.length) {
+      return sortByOrder(levelData.modules).flatMap((module) => sortByOrder(module.topics || []));
+    }
+
+    return sortByOrder(levelData.topics || []);
+  }, [skill, level]);
+
+  const topicIndexById = useMemo(() => {
+    const map = {};
+    orderedTopics.forEach((topic, index) => {
+      map[getTopicId(topic)] = index;
+    });
+    return map;
+  }, [orderedTopics]);
+
+  const topicProgressMap = useMemo(() => {
+    const progress = enrollment?.progress?.[level] || [];
+    return progress.reduce((acc, topicProgress) => {
+      acc[normalizeTopicId(topicProgress.topicId)] = topicProgress;
+      return acc;
+    }, {});
+  }, [enrollment, level]);
+
+  const quizStatsByTopic = useMemo(() => {
+    const stats = {};
+    (enrollment?.quizScores || []).forEach((attempt) => {
+      if (attempt.level !== level) return;
+
+      const topicId = normalizeTopicId(attempt.topicId);
+      const percentage = Number(attempt.percentage);
+      if (!Number.isFinite(percentage)) return;
+
+      if (!stats[topicId]) {
+        stats[topicId] = {
+          bestScore: percentage,
+          attempts: 1,
+        };
+        return;
+      }
+
+      stats[topicId].attempts += 1;
+      stats[topicId].bestScore = Math.max(stats[topicId].bestScore, percentage);
+    });
+    return stats;
+  }, [enrollment, level]);
+
+  const getTopicQuizStatus = (topicId) => {
+    const normalizedTopicId = normalizeTopicId(topicId);
+    const topicProgress = topicProgressMap[normalizedTopicId] || {};
+    const fallbackStats = quizStatsByTopic[normalizedTopicId] || {};
+
+    const bestScore = Math.max(
+      Number(topicProgress.bestQuizScore || 0),
+      Number(fallbackStats.bestScore || 0)
     );
-    return topicProgress?.completed || false;
+    const attempts = Math.max(
+      Number(topicProgress.quizAttempts || 0),
+      Number(fallbackStats.attempts || 0)
+    );
+
+    return {
+      passed: Boolean(topicProgress.quizPassed || bestScore >= 70),
+      bestScore,
+      attempts,
+    };
+  };
+
+  const getTopicGate = (topicId) => {
+    const normalizedTopicId = normalizeTopicId(topicId);
+    const topicIndex = topicIndexById[normalizedTopicId];
+
+    if (topicIndex === undefined) {
+      return {
+        isUnlocked: false,
+        quizUnlocked: false,
+        completed: false,
+        quizPassed: false,
+        lockReason: 'Topic mapping not found for this level.',
+      };
+    }
+
+    const currentProgress = topicProgressMap[normalizedTopicId] || {};
+    const currentQuizStatus = getTopicQuizStatus(normalizedTopicId);
+
+    if (topicIndex === 0) {
+      return {
+        isUnlocked: true,
+        quizUnlocked: Boolean(currentProgress.completed),
+        completed: Boolean(currentProgress.completed),
+        quizPassed: currentQuizStatus.passed,
+        lockReason: '',
+      };
+    }
+
+    const previousTopic = orderedTopics[topicIndex - 1];
+    const previousTopicId = getTopicId(previousTopic);
+    const previousProgress = topicProgressMap[previousTopicId] || {};
+    const previousQuizStatus = getTopicQuizStatus(previousTopicId);
+    const isUnlocked = Boolean(previousProgress.completed && previousQuizStatus.passed);
+
+    return {
+      isUnlocked,
+      quizUnlocked: isUnlocked && Boolean(currentProgress.completed),
+      completed: Boolean(currentProgress.completed),
+      quizPassed: currentQuizStatus.passed,
+      lockReason: isUnlocked ? '' : 'Finish and pass the previous topic quiz (70%+) to unlock this topic.',
+    };
   };
 
   const getProgressPercentage = () => {
-    if (!enrollment || !enrollment.progress?.[level]) return 0;
-    const topics = enrollment.progress[level];
-    const completed = topics.filter((t) => t.completed).length;
-    return topics.length > 0 ? Math.round((completed / topics.length) * 100) : 0;
+    if (!orderedTopics.length) return 0;
+    const completed = orderedTopics.filter((topic) => getTopicGate(getTopicId(topic)).completed).length;
+    return Math.round((completed / orderedTopics.length) * 100);
   };
 
-  const getLevelColor = () => {
-    if (level === 'beginner') return 'green';
-    if (level === 'intermediate') return 'blue';
-    return 'purple';
-  };
+  const canCompleteLevel = Boolean(
+    enrollment?.levels?.[level]
+    && !enrollment.levels[level]?.completed
+    && orderedTopics.length > 0
+    && orderedTopics.every((topic) => {
+      const topicGate = getTopicGate(getTopicId(topic));
+      return topicGate.completed && topicGate.quizPassed;
+    })
+  );
 
-  const colorClass = getLevelColor();
+  useEffect(() => {
+    if (!highlightedTopicFromQuery) return;
+    const existsInLevel = orderedTopics.some((topic) => getTopicId(topic) === highlightedTopicFromQuery);
+    if (!existsInLevel) return;
+    setActiveTopicId(highlightedTopicFromQuery);
+  }, [highlightedTopicFromQuery, orderedTopics]);
 
-  if ((skillLoading || loading) && !skill) {
+  if (skillLoading || loading || (skill && skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -338,7 +600,7 @@ const LevelLearning = () => {
     );
   }
 
-  if (!skill) {
+  if (!skill || (skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -363,7 +625,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center">
             <Lock className="w-20 h-20 text-gray-300 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               This Level is Locked
@@ -373,7 +635,7 @@ const LevelLearning = () => {
             </p>
             <button
               onClick={() => navigate(`/skills/${id}`)}
-              className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition shadow-lg"
+              className="px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 transition shadow-sm"
             >
               Go to Course Overview
             </button>
@@ -397,7 +659,7 @@ const LevelLearning = () => {
             <span>Back to Course</span>
           </button>
 
-          <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-12 text-center">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Not Enrolled in This Level
             </h2>
@@ -406,7 +668,7 @@ const LevelLearning = () => {
             </p>
             <button
               onClick={() => navigate(`/skills/${id}`)}
-              className="px-6 py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition shadow-lg"
+              className="px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 transition shadow-sm"
             >
               Go to Course Overview
             </button>
@@ -420,344 +682,486 @@ const LevelLearning = () => {
   const progressPercentage = getProgressPercentage();
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      <DashboardNavbar mobileTitle="Skill Learning" />
+    <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
+      <DashboardNavbar mobileTitle={`${level} Level`} />
 
-      <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        {/* Success Message */}
-        {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
-            <span>{successMessage}</span>
-            <button
-              onClick={() => dispatch(clearSuccessMessage())}
-              className="text-green-700 hover:text-green-900"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
-            <span>{error}</span>
-            <button
-              onClick={() => dispatch(clearError())}
-              className="text-red-700 hover:text-red-900"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Back Button - Hidden on Mobile */}
-        <button
-          onClick={() => navigate(`/skills/${id}`)}
-          className="hidden lg:flex text-gray-600 hover:text-gray-900 mb-6 items-center space-x-2 transition-colors"
-        >
-          <ArrowLeft className="w-5 h-5" />
-          <span>Back to Course Overview</span>
-        </button>
-
-        {/* Header */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                {skill.name} - {level.charAt(0).toUpperCase() + level.slice(1)}
-              </h1>
-              <p className="text-gray-500">
-                Complete all topics to finish this level
-              </p>
-            </div>
-            {isLevelCompleted() && (
-              <Trophy className="w-12 h-12 text-[#416BB3]" />
+      <div className="flex-1 w-full h-[100dvh] lg:h-screen overflow-y-auto custom-scrollbar relative flex flex-col items-center">
+        
+        {/* Top Header Section */}
+        <div className="w-full bg-white border-b border-slate-100 flex shrink-0 justify-center relative overflow-hidden">
+          <div className="w-full max-w-5xl px-6 lg:px-12 pb-10 lg:pb-14 pt-32 lg:pt-8">
+            
+            {(successMessage || error) && (
+              <div className="space-y-4 mb-8">
+                {successMessage && (
+                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 flex items-start gap-4 shadow-sm">
+                    <CheckCircle className="w-5 h-5 text-emerald-600 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{successMessage}</p>
+                    </div>
+                    <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-400 hover:text-emerald-600 ml-2 transition z-10"><XCircle className="w-4 h-4" /></button>
+                  </div>
+                )}
+                {error && (
+                  <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-800 flex items-start gap-4 shadow-sm">
+                    <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{error}</p>
+                    </div>
+                    <button onClick={() => dispatch(clearError())} className="text-red-400 hover:text-red-600 ml-2 transition z-10"><XCircle className="w-4 h-4" /></button>
+                  </div>
+                )}
+              </div>
             )}
-          </div>
 
-          {/* Progress Bar */}
-          <div className="mb-4">
-            <div className="flex justify-between text-sm text-gray-700 mb-2">
-              <span>Progress</span>
-              <span className="font-semibold">{progressPercentage}%</span>
-            </div>
-            <div className="w-full bg-slate-100 rounded-full h-4 border border-gray-200">
-              <div
-                className="h-4 rounded-full bg-[#416BB3] transition-all duration-500"
-                style={{ width: `${progressPercentage}%` }}
-              />
-            </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="flex gap-3">
-            {canCompleteLevel && (
-              <button
-                onClick={handleCompleteLevel}
-                disabled={loading}
-                className="flex-1 py-3 bg-[#416BB3] text-white rounded-full hover:bg-[#35588f] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
-              >
-                <Trophy className="w-5 h-5" />
-                <span>Complete {level.charAt(0).toUpperCase() + level.slice(1)} Level</span>
-              </button>
+            <div className="mt-8 bg-slate-50 border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-md flex flex-col lg:flex-row lg:items-end justify-between gap-10">
+               <div className="flex-1 space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-300/80 text-xs font-bold text-slate-700 uppercase tracking-widest backdrop-blur-sm shadow-sm">
+                    <span className={`w-1.5 h-1.5 rounded-full ${level === 'beginner' ? 'bg-emerald-500' : level === 'intermediate' ? 'bg-indigo-500' : 'bg-purple-500'}`}></span>
+                    {level}
+                  </div>
+                  <div>
+                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 leading-[1.1] mb-3 capitalize drop-shadow-sm">
+                      {level} Level
+                    </h1>
+                    <p className="text-lg text-slate-600 leading-relaxed font-semibold">
+                        {skill.name}
+                    </p>
+                  </div>
+               </div>
+
+               <div className="w-full lg:w-[380px] bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm shrink-0">
+                  <div className="flex items-end justify-between mb-4">
+                    <span className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">Progress</span>
+                    <span className="text-3xl font-medium tabular-nums tracking-tighter text-slate-900">{progressPercentage}%</span>
+                  </div>
+                  <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden flex mb-6 shadow-inner">
+                     <div
+                       className={`h-full rounded-full transition-all duration-1000 ease-out flex ${isLevelCompleted() ? 'bg-emerald-500' : 'bg-slate-900 shadow-md'}`}
+                       style={{ width: `${progressPercentage}%` }}
+                     />
+                  </div>
+                  <div className="flex gap-3">
+                     {!isLevelCompleted() && (
+                         <button
+                           onClick={handleUnenroll}
+                           disabled={loading}
+                           className="flex-1 py-3 px-4 bg-white border border-slate-200 text-slate-600 font-semibold text-sm rounded-xl hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                         >
+                           Unenroll
+                         </button>
+                     )}
+                     {canCompleteLevel && (
+                         <button
+                           onClick={handleCompleteLevel}
+                           disabled={loading}
+                           className="flex-[2] py-3 px-4 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 shadow-md transition flex justify-center items-center gap-2"
+                         >
+                           <Trophy className="w-4 h-4" />
+                           Complete Level
+                         </button>
+                      )}
+                  </div>
+               </div>
+            </div>
+
+            {isLevelCompleted() && (
+              <div className="mt-8 pt-8 border-t border-slate-100">
+                <DownloadCertificate
+                  skillId={id}
+                  skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
+                  progress={progressPercentage}
+                  compact={false}
+                  level={level}
+                />
+              </div>
             )}
             
-            {!isLevelCompleted() && (
-              <button
-                onClick={handleUnenroll}
-                disabled={loading}
-                className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-full hover:bg-gray-50 transition font-medium flex items-center justify-center space-x-2"
-              >
-                <XCircle className="w-5 h-5" />
-                <span>Unenroll</span>
-              </button>
-            )}
           </div>
-
-          {/* Level Certificate (shown when level is completed) */}
-          {isLevelCompleted() && (
-            <div className="mt-6">
-              <DownloadCertificate
-                skillId={id}
-                skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
-                progress={progressPercentage}
-                compact={false}
-                level={level}
-              />
-            </div>
-          )}
         </div>
 
-        {/* Topics List */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Topics</h2>
-          <div className="space-y-4">
-            {topics.map((topic, index) => {
-              const isCompleted = getTopicProgress(topic.id);
-              const enrichmentState = topicEnrichment[topic.id] || {};
-              const quizState = topicQuizState[topic.id] || {};
+        {/* Bottom Curriculum Section */}
+        <div className="w-full bg-[#FDFDFD] flex-1 flex justify-center">
+            <div className="w-full max-w-5xl px-6 lg:px-12 py-16 lg:py-24 pb-32">
+                
+                <div className="flex items-center justify-between gap-4 mb-10 border-b border-slate-100 pb-6">
+                    <div className="flex items-center gap-4 text-sm font-medium text-slate-500 uppercase tracking-widest">
+                    <Layers className="w-4 h-4 text-slate-400" />
+                    Curriculum Map
+                    </div>
+                    {moduleGroups.length > 0 && (
+                        <div className="flex flex-wrap gap-2 justify-end">
+                        <span className="text-[10px] font-semibold bg-blue-50 text-blue-600 px-2 py-1 rounded-lg border border-blue-100">{moduleGroups.length} Modules</span>
+                        <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-1 rounded-lg">{moduleGroups.reduce((sum, m) => sum + (m.topics?.length || 0), 0)} Topics</span>
+                        </div>
+                    )}
+                </div>
 
-              return (
-                <div
-                  key={topic.id}
-                  className={`p-6 border rounded-3xl transition-all duration-300 ${
-                    isCompleted
-                      ? 'border-[#416BB3] bg-blue-50/50'
-                      : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start gap-4">
-                    <button
-                      onClick={() => handleTopicToggle(topic.id, isCompleted)}
-                      type="button"
-                      className={`shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300 ease-out ${
-                        isCompleted
-                          ? 'bg-[#416BB3] border-[#416BB3] scale-110'
-                          : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
-                      } cursor-pointer hover:scale-110 active:scale-95`}
-                      title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle className="w-5 h-5 text-white transition-transform duration-200" />
-                      ) : (
-                        <Circle className="w-5 h-5 text-gray-400 transition-transform duration-200" />
-                      )}
-                    </button>
+                <div className="space-y-16">
+                    {moduleGroups?.length > 0 ? moduleGroups.map((module, mIdx) => {
+                    const moduleKey = module.id || `module-${mIdx}`;
+                    const moduleTopics = sortByOrder(module.topics || []);
+                    const hasObjectives = Array.isArray(module.learningObjectives) && module.learningObjectives.length > 0;
+                    const objectivesExpanded = Boolean(expandedObjectivesByModule[moduleKey]);
 
-                    <div className="flex-1">
-                      <h3 className="text-lg font-bold mb-2 text-gray-900">
-                        {topic.title}
-                      </h3>
-                      <p className="text-gray-500 text-sm mb-3">
-                        {topic.description}
-                      </p>
-                      
-                      {/* Attempt Quiz Button */}
-                      <button
-                        onClick={() => handleAttemptQuiz(topic)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
-                      >
-                        <PlayCircle className="w-4 h-4" />
-                        <span>{quizState.loading ? 'Loading quiz...' : 'Attempt Quiz'}</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleOpenTopicResources(topic)}
-                        className="ml-2 inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 text-sm font-medium rounded-full transition"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        <span>Load resources</span>
-                      </button>
-
-                      {/* Inline AI Resources Panel */}
-                      <div className="mt-4 space-y-3">
-                        {enrichmentState.loading && (
-                          <p className="text-sm text-gray-500">Loading resources for this topic...</p>
-                        )}
-                        {enrichmentState.error && (
-                          <p className="text-sm text-red-600">{enrichmentState.error}</p>
-                        )}
-                        {!enrichmentState.loading && !enrichmentState.error && enrichmentState.data && (
-                          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-4">
-                            <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Recommended learning resources</p>
-                            <div className="grid gap-4 md:grid-cols-3">
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Watch</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.videos || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
-                                </div>
-                              </div>
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Read</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.documentation || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
-                                </div>
-                              </div>
-                              <div>
-                                <p className="font-semibold text-gray-900 mb-2 text-sm">Practice</p>
-                                <div className="space-y-1">
-                                  {(enrichmentState.data.resources?.tutorials || []).slice(0, 3).map((item, i) => (
-                                    <a
-                                      key={`${item.url}-${i}`}
-                                      href={item.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="block text-xs text-[#416BB3] hover:underline"
-                                    >
-                                      {item.title}
-                                    </a>
-                                  ))}
-                                </div>
-                              </div>
+                    return (
+                        <div key={moduleKey} className="group/module relative">
+                        
+                        {/* Module Header */}
+                        <div className="mb-8 pl-4 border-l-2 border-slate-200/60 transition-colors group-hover/module:border-slate-400">
+                            <div className="flex items-baseline gap-4 mb-3">
+                            <span className="text-sm font-bold tracking-widest text-slate-400 uppercase">Module {mIdx + 1}</span>
+                            <h2 className="text-2xl lg:text-3xl font-medium tracking-tight text-slate-800">{module.title}</h2>
                             </div>
-                          </div>
+
+                            {/* Expandable Module Objectives */}
+                            {hasObjectives && (
+                            <div className="mt-4">
+                                <button
+                                onClick={() => handleObjectivesToggle(moduleKey)}
+                                className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors"
+                                >
+                                    <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${objectivesExpanded ? 'rotate-180' : ''}`} />
+                                    {objectivesExpanded ? 'Hide Objectives' : 'View Learning Objectives'}
+                                </button>
+                                {objectivesExpanded && (
+                                <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 pl-4 animate-in fade-in slide-in-from-top-4 duration-300">
+                                    {module.learningObjectives.slice(0, 5).map((obj, oi) => (
+                                    <li key={oi} className="flex items-start gap-2.5 text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-1.5 shrink-0" />
+                                        <span className="leading-snug">{obj}</span>
+                                    </li>
+                                    ))}
+                                </ul>
+                                )}
+                            </div>
+                            )}
+                        </div>
+
+                        {/* Topics List for this Module */}
+                        <div className="flex flex-col gap-5">
+                            {moduleTopics.length === 0 ? (
+                            <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-[2rem] text-slate-400">
+                                No topics available for this module yet.
+                            </div>
+                            ) : (
+                            moduleTopics.map((topic, tIdx) => {
+                                const topicId = getTopicId(topic);
+                                const isActive = activeTopicId === topicId;
+                                const topicGate = getTopicGate(topicId);
+                                const isUnlocked = topicGate.isUnlocked;
+                                const isCompleted = topicGate.completed;
+                                const isQuizPassed = topicGate.quizPassed;
+                                const topicIndex = topicIndexById[topicId] ?? tIdx;
+                                const units = sortByOrder(topic.subtopics || []);
+                                
+                                return (
+                                <div 
+                                    key={topicId || `t-${mIdx}-${tIdx}`} 
+                                    className={`relative rounded-[1.5rem] transition-all duration-300 border ${isUnlocked || isActive ? 'bg-white border-slate-200/80 shadow-sm hover:border-slate-300' : 'bg-slate-50/50 border-slate-100 opacity-70 grayscale-[0.2]'}`}
+                                >
+                                    {/* Topic Header Row */}
+                                    <div 
+                                    className="p-6 lg:p-8 flex items-center justify-between gap-6 cursor-pointer select-none"
+                                    onClick={() => isUnlocked && handleTopicClick(topicId)}
+                                    >
+                                    {/* Left Info */}
+                                    <div className="flex items-center gap-6 lg:gap-8 flex-1">
+                                        {/* Status Circle */}
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                isUnlocked && handleTopicToggle(topicId, isCompleted);
+                                            }}
+                                            disabled={!isUnlocked || progressLoading}
+                                            className={`shrink-0 relative group p-1 transition-transform ${isUnlocked ? 'hover:scale-105' : 'cursor-not-allowed opacity-50'}`}
+                                        >
+                                            <div className={`absolute inset-0 rounded-full transition-colors ${isCompleted ? 'bg-emerald-100 scale-100' : 'bg-slate-100 scale-0 group-hover:scale-100'}`} />
+                                            {isCompleted ? (
+                                            <CheckCircle className="w-8 h-8 text-emerald-500 relative z-10" />
+                                            ) : isUnlocked ? (
+                                            <Circle className="w-8 h-8 text-slate-300 relative z-10" />
+                                            ) : (
+                                            <Lock className="w-7 h-7 text-slate-400 relative z-10 m-0.5" />
+                                            )}
+                                        </button>
+
+                                        {/* Titles */}
+                                        <div className="flex-1">
+                                            <div className="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1.5 flex flex-wrap items-center gap-3">
+                                            <span>Topic {topicIndex + 1}</span>
+                                            {isQuizPassed && (
+                                                <span className="flex items-center gap-1 text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                                    <Trophy className="w-3 h-3" /> Passed
+                                                </span>
+                                            )}
+                                            {!isUnlocked && (
+                                                <span className="flex items-center gap-1 text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                                                    Locked
+                                                </span>
+                                            )}
+                                            <span className="flex items-center gap-1 text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">
+                                                {units.length} units
+                                            </span>
+                                            </div>
+                                            <h3 className={`text-xl lg:text-2xl font-medium tracking-tight ${isUnlocked ? 'text-slate-900 group-hover:text-black' : 'text-slate-500'}`}>
+                                                {topic.title}
+                                            </h3>
+                                        </div>
+                                    </div>
+
+                                    {/* Right Details/Toggle */}
+                                    <div className="flex items-center gap-6 shrink-0">
+                                        {topic.estimatedTime && (
+                                            <div className="hidden sm:flex items-center gap-1.5 text-sm font-medium text-slate-400">
+                                            <Clock className="w-4 h-4" />
+                                            {topic.estimatedTime?.hours || 1}h
+                                            </div>
+                                        )}
+                                        <div className={`p-2 rounded-full transition-colors ${isUnlocked ? 'bg-slate-50 text-slate-400 group-hover:bg-slate-100' : 'text-slate-300'}`}>
+                                            <ChevronDown className={`w-5 h-5 transition-transform duration-300 ${isActive ? 'rotate-180 text-slate-800' : ''}`} />
+                                        </div>
+                                    </div>                             </div>
+
+                                    {/* Expandable Topic Details Container */}
+                                    {isActive && isUnlocked && (
+                                    <div className="px-6 pb-8 lg:px-8 pt-2 animate-in fade-in slide-in-from-top-4 duration-300 border-t border-slate-100">
+                                        <div className="text-slate-500 leading-relaxed text-base max-w-3xl mb-8 mt-6">
+                                            {topic.description}
+                                        </div>
+
+                                        <div className="grid lg:grid-cols-2 gap-8">
+                                            
+                                            {/* Left Details Column: Resources Map */}
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                                    <PlayCircle className="w-4 h-4 text-slate-400" /> Learning Units
+                                                </h4>
+                                                
+                                                <div className="space-y-3">
+                                                {units.length > 0 ? (
+                                                    units.map((unit, uIdx) => {
+                                                        const unitId = getUnitId(topicId, unit, uIdx);
+                                                        const selectedUnitInTopic = selectedUnitState?.topicId === topicId ? selectedUnitState : null;
+                                                        const isSelectedUnit = selectedUnitInTopic?.unitId === unitId;
+
+                                                        return (
+                                                        <button
+                                                            key={unitId}
+                                                            onClick={(e) => handleUnitClick(topic, unit, uIdx, e)}
+                                                            className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors border text-left ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
+                                                        >
+                                                            <div className="flex items-center gap-3 font-medium">
+                                                            {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-300" /> : <BookOpen className="w-4 h-4 text-slate-400" />}
+                                                            {unit.title || `Unit ${uIdx + 1}`}
+                                                            </div>
+                                                            <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
+                                                        </button>
+                                                        )
+                                                    })
+                                                ) : (
+                                                    <div className="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-100 border-dashed">
+                                                        <Loader2 className={`w-5 h-5 mb-2 text-slate-400 ${topicUnitResources[topicId]?.loading ? 'animate-spin text-blue-500' : ''}`} />
+                                                        <p className="text-sm font-medium text-slate-600 text-center">
+                                                        {topicUnitResources[topicId]?.loading ? 'Generating AI instructional materials...' : 'No learning materials are ready for this topic yet.'}
+                                                        </p>
+                                                    </div>
+                                                )}
+                                                </div>
+                                            </div>
+
+                                            {/* Right Details Column: Assessment */}
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                                    <Trophy className="w-4 h-4 text-slate-400" /> Assessment
+                                                </h4>
+
+                                                <div className="bg-slate-50 rounded-xl border border-slate-100 p-6 flex flex-col items-start gap-4">
+                                                    
+                                                    <div className="flex items-start gap-3 w-full">
+                                                        <div className={`p-2 rounded-lg mt-0.5 ${isQuizPassed ? 'bg-emerald-100 text-emerald-600' : 'bg-white border border-slate-200 text-slate-400'}`}>
+                                                            {isQuizPassed ? <Trophy className="w-5 h-5" /> : <Terminal className="w-5 h-5" />}
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <h5 className="text-base font-medium text-slate-900">Topic Challenge</h5>
+                                                            <p className="text-sm text-slate-500 mt-1 max-w-sm">Test your knowledge to mark this topic as complete.</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                    onClick={() => handleAttemptQuiz(topic)}
+                                                    disabled={!topicGate.quizUnlocked}
+                                                    className={`w-full py-3.5 px-4 font-semibold text-sm rounded-xl transition mt-2 flex justify-center items-center gap-2 ${
+                                                        isQuizPassed 
+                                                        ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' 
+                                                        : topicGate.quizUnlocked 
+                                                        ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm' 
+                                                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex'
+                                                    }`}
+                                                    >
+                                                        {isQuizPassed ? 'Retake Quiz' : 
+                                                        topicGate.quizUnlocked ? 'Attempt Quiz' : 'Complete topic first'}
+                                                        {topicGate.quizUnlocked && !isQuizPassed && <ArrowRight className="w-4 h-4 ml-1" />}
+                                                        {!topicGate.quizUnlocked && <Lock className="w-4 h-4 ml-1" />}
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                    )}
+                                </div>
+                                );
+                            })
+                            )}
+                        </div>
+                        </div>
+                    );
+                    }) : (
+                    <div className="text-center p-12 bg-slate-50 rounded-2xl border border-slate-100 border-dashed">
+                        <Layers className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                        <p className="text-slate-500 font-medium">No modules mapped for this level yet.</p>
+                    </div>
+                    )}
+                </div>
+            </div>
+        </div>
+
+      </div> {/* end main scrolling container */}
+
+      {/* Sidebar Overlay and Panel for Learning Unit */}
+      {isSidebarOpen && selectedUnitState?.unit && (
+        <>
+          <div 
+            className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40 lg:hidden transition-opacity" 
+            onClick={() => setIsSidebarOpen(false)}
+          />
+          <div
+             ref={sidebarRef}
+             style={{ width: `${sidebarWidth}px` }}
+             className="fixed inset-y-0 right-0 z-50 bg-white border-l border-slate-200/80 shadow-2xl flex flex-col transform transition-transform duration-300 md:translate-x-0 w-full md:w-auto overflow-hidden sm:max-w-none"
+          >
+            {/* Grab Handle for Resize */}
+            <div
+              className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-emerald-500/20 active:bg-emerald-500/40 z-10 hidden md:block"
+              onMouseDown={handleMouseDown}
+              onDoubleClick={handleDoubleClick}
+            />
+            
+            {/* Header */}
+            <div className="flex items-center gap-4 px-6 py-5 border-b border-slate-100 bg-[#FDFDFD]">
+               <button
+                 onClick={() => setIsSidebarOpen(false)}
+                 className="p-2 -ml-2 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                 title="Close Sidebar"
+               >
+                  <ArrowRight className="w-5 h-5 mx-auto" />
+               </button>
+               <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate max-w-[80%] mb-1 flex items-center gap-2">
+                     <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span> {selectedUnitState.parentTopic || 'Learning Unit'}
+                  </div>
+                  <h3 className="font-semibold text-slate-900 text-base lg:text-lg truncate">
+                     {selectedUnitState.title}
+                  </h3>
+               </div>
+            </div>
+
+            {/* Content Area */}
+            <div className="flex-1 overflow-y-auto bg-white p-6 sm:p-8 lg:p-10 custom-scrollbar overscroll-contain">
+              <div className="max-w-3xl space-y-6 mx-auto pb-20 prose prose-slate prose-headings:font-medium prose-h2:text-2xl prose-h3:text-xl prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
+                {selectedUnitState.unit.description && (
+                   <p className="text-slate-600 leading-relaxed text-[15px]">{selectedUnitState.unit.description}</p>
+                )}
+                
+                {/* Key Points */}
+                {selectedUnitState.unit.keyPoints && selectedUnitState.unit.keyPoints.length > 0 && (
+                   <div className="mt-8">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Key Takeaways</h4>
+                      <ul className="space-y-3 p-0 list-none">
+                         {selectedUnitState.unit.keyPoints.map((point, index) => (
+                            <li key={index} className="flex items-start gap-3 p-0 m-0">
+                               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 shrink-0"></div>
+                               <span className="text-[15px] text-slate-700 leading-relaxed">{point}</span>
+                            </li>
+                         ))}
+                      </ul>
+                   </div>
+                )}
+
+                {/* Practical Tasks */}
+                {selectedUnitState.unit.tasks && selectedUnitState.unit.tasks.length > 0 && (
+                   <div className="mt-8">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Practical Tasks</h4>
+                      <ul className="space-y-3 p-0 list-none">
+                         {selectedUnitState.unit.tasks.map((task, index) => (
+                            <li key={index} className="flex items-start gap-4 p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 p-0 m-0">
+                               <Terminal className="w-5 h-5 text-indigo-500 mt-0.5 shrink-0" />
+                               <span className="text-[14px] text-indigo-900 leading-relaxed font-medium">{task}</span>
+                            </li>
+                         ))}
+                      </ul>
+                   </div>
+                )}
+
+                {/* Documentation / Tutorials */}
+                {selectedUnitState.unit.resources && (selectedUnitState.unit.resources.documentation?.length > 0 || selectedUnitState.unit.resources.tutorials?.length > 0 || selectedUnitState.unit.resources.videos?.length > 0) && (
+                   <div className="mt-10 pt-8 border-t border-slate-100">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-6">Learning Resources</h4>
+                      
+                      <div className="space-y-6">
+                        {/* Videos */}
+                        {selectedUnitState.unit.resources.videos && selectedUnitState.unit.resources.videos.length > 0 && (
+                           <div>
+                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Videos</h5>
+                              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-0 list-none m-0">
+                                 {selectedUnitState.unit.resources.videos.map((vid, index) => (
+                                    <li key={index} className="p-0 m-0">
+                                       <a href={vid.url} target="_blank" rel="noopener noreferrer" className="group flex flex-col gap-2 p-3 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all text-slate-700 hover:text-slate-900 no-underline h-full">
+                                          {vid.thumbnail && <img src={vid.thumbnail} alt={vid.title} className="w-full h-32 object-cover rounded-xl bg-slate-100 mb-1" />}
+                                          <div className="flex items-start gap-2">
+                                             <div className="p-1.5 rounded-lg bg-red-50 text-red-500 shrink-0 mt-0.5">
+                                                <PlayCircle className="w-4 h-4" />
+                                             </div>
+                                             <span className="block font-medium leading-snug no-underline text-sm line-clamp-2">{vid.title || vid.url}</span>
+                                          </div>
+                                       </a>
+                                    </li>
+                                 ))}
+                              </ul>
+                           </div>
+                        )}
+
+                        {/* Read/Documentation */}
+                        {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().length > 0 && (
+                           <div>
+                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
+                              <ul className="space-y-3 p-0 list-none m-0">
+                                 {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().map((link, index) => (
+                                    <li key={index} className="p-0 m-0">
+                                       <a href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:shadow-sm transition-all text-slate-700 hover:text-slate-900 no-underline">
+                                          <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-400 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
+                                             <ExternalLink className="w-4 h-4" />
+                                          </div>
+                                          <div className="flex-1 min-w-0">
+                                             <span className="block font-medium mb-1 leading-snug no-underline text-[15px] truncate">{link.title || link.url}</span>
+                                             {link.description && <span className="block text-[13px] text-slate-500 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
+                                          </div>
+                                       </a>
+                                    </li>
+                                 ))}
+                              </ul>
+                           </div>
                         )}
                       </div>
-
-                      {/* Inline Quiz Panel */}
-                      {quizState.expanded && !quizState.loading && (
-                        <div className="mt-4 rounded-2xl border border-gray-200 bg-slate-50 p-4 space-y-3">
-                          {quizState.error && (
-                            <p className="text-sm text-red-600">{quizState.error}</p>
-                          )}
-                          {!quizState.error && (!quizState.questions || quizState.questions.length === 0) && (
-                            <p className="text-sm text-gray-500">Quiz is not available right now. Please try again later.</p>
-                          )}
-                          {quizState.questions && quizState.questions.length > 0 && (
-                            <div className="space-y-4">
-                              {quizState.questions.map((q, qIndex) => (
-                                <div key={q.id} className="border border-gray-200 rounded-xl bg-white p-3">
-                                  <p className="text-sm font-semibold text-gray-900 mb-2">
-                                    {qIndex + 1}. {q.question}
-                                  </p>
-                                  <div className="space-y-1">
-                                    {q.options.map((opt, optIndex) => {
-                                      const selected = quizState.answers?.[qIndex];
-                                      const isCorrect = optIndex === q.correctIndex;
-                                      const showResult = quizState.submitted;
-
-                                      let optionClasses = 'w-full text-left text-xs px-3 py-2 rounded-full border transition ';
-                                      if (showResult) {
-                                        if (isCorrect) {
-                                          optionClasses += 'border-green-500 bg-green-50 text-green-800';
-                                        } else if (selected === optIndex) {
-                                          optionClasses += 'border-red-500 bg-red-50 text-red-800';
-                                        } else {
-                                          optionClasses += 'border-gray-200 text-gray-700';
-                                        }
-                                      } else if (selected === optIndex) {
-                                        optionClasses += 'border-[#416BB3] bg-blue-50 text-gray-900';
-                                      } else {
-                                        optionClasses += 'border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-slate-50';
-                                      }
-
-                                      return (
-                                        <button
-                                          key={optIndex}
-                                          type="button"
-                                          disabled={quizState.submitted}
-                                          onClick={() => {
-                                            setTopicQuizState((prev) => ({
-                                              ...prev,
-                                              [topic.id]: {
-                                                ...prev[topic.id],
-                                                error: '',
-                                                answers: {
-                                                  ...(prev[topic.id]?.answers || {}),
-                                                  [qIndex]: optIndex,
-                                                },
-                                              },
-                                            }));
-                                          }}
-                                          className={optionClasses}
-                                        >
-                                          {opt}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                  {quizState.submitted && q.explanation && (
-                                    <p className="mt-2 text-xs text-gray-600">{q.explanation}</p>
-                                  )}
-                                </div>
-                              ))}
-
-                              <div className="flex items-center justify-between pt-2 border-t border-dashed border-gray-200 mt-2">
-                                {quizState.submitted && (
-                                  <p className={`text-sm font-semibold ${quizState.passed ? 'text-green-700' : 'text-red-700'}`}>
-                                    Score: {quizState.score}% ({quizState.correct}/{quizState.total} correct) – {quizState.passed ? 'Great job, you passed!' : 'Keep practicing and try again.'}
-                                  </p>
-                                )}
-                                {!quizState.submitted && quizState.questions && quizState.questions.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSubmitQuiz(topic)}
-                                    className="ml-auto inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] text-xs font-medium transition"
-                                  >
-                                    <CheckCircle className="w-4 h-4" />
-                                    <span>Submit quiz</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                   </div>
+                )}
+              </div>
+            </div>
           </div>
-
-          {topics.length === 0 && (
-            <p className="text-center text-gray-500 py-8">
-              No topics available for this level
-            </p>
-          )}
-        </div>
-
-      </main>
+        </>
+      )}
     </div>
   );
 };

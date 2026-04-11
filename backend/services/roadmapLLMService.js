@@ -7,6 +7,10 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_ARCHITECT_MODEL = process.env.GROQ_ARCHITECT_MODEL || "llama-3.3-70b-versatile";
 const GROQ_INTEGRATION_MODEL = process.env.GROQ_INTEGRATION_MODEL || "llama-3.3-70b-versatile";
 const GROQ_BUILDER_MODEL = process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
+const SKILL_PLANNER_MODEL = process.env.SKILL_PLANNER_MODEL || GROQ_ARCHITECT_MODEL;
+const SKILL_BUILDER_MODEL = process.env.SKILL_BUILDER_MODEL || GROQ_BUILDER_MODEL;
+const SKILL_EXPANDER_MODEL = process.env.SKILL_EXPANDER_MODEL || SKILL_BUILDER_MODEL;
+const SKILL_CHAT_MODEL = process.env.SKILL_CHAT_MODEL || GROQ_ARCHITECT_MODEL;
 const DEFAULT_GROQ_MODEL = process.env.DEFAULT_GROQ_MODEL || "moonshotai/kimi-k2-instruct-0905";
 const DEFAULT_OPENROUTER_MODEL = process.env.CareerRoadmap_MODEL || "meta-llama/llama-3.3-70b-instruct:free";
 
@@ -32,10 +36,16 @@ class ModelRateLimiter {
     // any reentrant call is a no-op — the active caller drains the queue fully before releasing.
     this._processing = false;
 
+    // Cooldown gate set from provider headers (retry-after / reset windows).
+    this.blockedUntil = 0;
+
     this.lastRefill = Date.now();
 
     // Store interval ID so the timer can be cleared via dispose().
     this._refillIntervalId = setInterval(() => this.refill(), 1000);
+    if (typeof this._refillIntervalId?.unref === 'function') {
+      this._refillIntervalId.unref();
+    }
   }
 
   /**
@@ -66,9 +76,58 @@ class ModelRateLimiter {
 
   async acquire(tokensNeeded) {
     return new Promise((resolve) => {
-      this.queue.push({ tokensNeeded, resolve });
+      this.queue.push({
+        tokensNeeded: Math.max(1, Math.ceil(tokensNeeded)),
+        resolve
+      });
       this.processQueue();
     });
+  }
+
+  setBlockedUntil(timestampMs) {
+    if (!Number.isFinite(timestampMs)) return;
+    this.blockedUntil = Math.max(this.blockedUntil, timestampMs);
+    this.processQueue();
+  }
+
+  applyGroqRateLimitHeaders(headers = {}) {
+    if (!headers || typeof headers !== 'object') return;
+
+    const now = Date.now();
+    const limitTokensHeader = getHeaderValue(headers, 'x-ratelimit-limit-tokens');
+    const remainingTokensHeader = getHeaderValue(headers, 'x-ratelimit-remaining-tokens');
+    const remainingRequestsHeader = getHeaderValue(headers, 'x-ratelimit-remaining-requests');
+    const resetTokensHeader = getHeaderValue(headers, 'x-ratelimit-reset-tokens');
+    const resetRequestsHeader = getHeaderValue(headers, 'x-ratelimit-reset-requests');
+    const retryAfterHeader = getHeaderValue(headers, 'retry-after');
+
+    const limitTokens = parsePositiveInt(limitTokensHeader, null);
+    if (limitTokens != null) {
+      this.tokensPerMinute = limitTokens;
+      this.tokenCapacity = limitTokens;
+      this.currentTokens = Math.min(this.currentTokens, this.tokenCapacity);
+    }
+
+    const remainingTokens = parseNonNegativeInt(remainingTokensHeader, null);
+    if (remainingTokens != null) {
+      this.currentTokens = Math.min(this.tokenCapacity, remainingTokens);
+    }
+
+    const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
+    if (retryAfterMs > 0) {
+      this.setBlockedUntil(now + retryAfterMs);
+    }
+
+    const resetTokensMs = parseDurationToMs(resetTokensHeader);
+    if (remainingTokens === 0 && resetTokensMs > 0) {
+      this.setBlockedUntil(now + resetTokensMs);
+    }
+
+    const remainingRequests = parseNonNegativeInt(remainingRequestsHeader, null);
+    const resetRequestsMs = parseDurationToMs(resetRequestsHeader);
+    if (remainingRequests === 0 && resetRequestsMs > 0) {
+      this.setBlockedUntil(now + resetRequestsMs);
+    }
   }
 
   processQueue() {
@@ -81,6 +140,10 @@ class ModelRateLimiter {
     try {
     const now = Date.now();
 
+    if (now < this.blockedUntil) {
+      return;
+    }
+
     this.requestTimestamps = this.requestTimestamps.filter(
       (t) => now - t < 60000
     );
@@ -92,12 +155,12 @@ class ModelRateLimiter {
         this.requestTimestamps.length >=
         this.requestsPerMinute;
 
-      const tokensInsufficient =
-        this.currentTokens < job.tokensNeeded;
+      const effectiveTokensNeeded = Math.min(job.tokensNeeded, this.tokenCapacity);
+      const tokensInsufficient = this.currentTokens < effectiveTokensNeeded;
 
       if (rpmExceeded || tokensInsufficient) break;
 
-      this.currentTokens -= job.tokensNeeded;
+      this.currentTokens -= effectiveTokensNeeded;
       this.requestTimestamps.push(now);
 
       this.queue.shift();
@@ -112,21 +175,194 @@ class ModelRateLimiter {
 // -------------------------------------------------------
 // LIMITERS PER MODEL (Groq Free Tier Safe Defaults)
 // -------------------------------------------------------
-const limiters = {
+function parsePositiveInt(rawValue, fallback) {
+  const parsed = parseInt(rawValue, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
-  [GROQ_ARCHITECT_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: parseInt(process.env.GROQ_ARCHITECT_MODEL_TPM, 10) || 12000,
-    requestsPerMinute: parseInt(process.env.GROQ_ARCHITECT_MODEL_RPM, 10) || 30
-  }),
-  [GROQ_INTEGRATION_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: parseInt(process.env.GROQ_INTEGRATION_MODEL_TPM, 10) || 12000,
-    requestsPerMinute: parseInt(process.env.GROQ_INTEGRATION_MODEL_RPM, 10) || 30
-  }),
-  [GROQ_BUILDER_MODEL]: new ModelRateLimiter({
-    tokensPerMinute: parseInt(process.env.GROQ_BUILDER_MODEL_TPM, 10) || 30000,
-    requestsPerMinute: parseInt(process.env.GROQ_BUILDER_MODEL_RPM, 10) || 60
-  })
-};
+function parseNonNegativeInt(rawValue, fallback) {
+  const parsed = parseInt(rawValue, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function getHeaderValue(headers, headerName) {
+  if (!headers || typeof headers !== 'object') return undefined;
+
+  if (headers[headerName] != null) {
+    return headers[headerName];
+  }
+
+  const wanted = String(headerName).toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (String(key).toLowerCase() === wanted) {
+      return headers[key];
+    }
+  }
+
+  return undefined;
+}
+
+function parseDurationToMs(rawValue) {
+  if (rawValue == null) return 0;
+  const input = String(rawValue).trim();
+  if (!input) return 0;
+
+  if (/^\d+(?:\.\d+)?$/.test(input)) {
+    return Math.ceil(parseFloat(input) * 1000);
+  }
+
+  const durationPattern = /(\d+(?:\.\d+)?)(ms|s|m|h|d)/gi;
+  let totalMs = 0;
+  let matched = false;
+  let match;
+
+  while ((match = durationPattern.exec(input)) !== null) {
+    matched = true;
+    const value = parseFloat(match[1]);
+    const unit = String(match[2]).toLowerCase();
+
+    if (!Number.isFinite(value)) continue;
+
+    if (unit === 'ms') totalMs += value;
+    if (unit === 's') totalMs += value * 1000;
+    if (unit === 'm') totalMs += value * 60000;
+    if (unit === 'h') totalMs += value * 3600000;
+    if (unit === 'd') totalMs += value * 86400000;
+  }
+
+  return matched ? Math.ceil(totalMs) : 0;
+}
+
+function parseRetryAfterMs(rawValue) {
+  if (rawValue == null) return 0;
+  const input = String(rawValue).trim();
+  if (!input) return 0;
+
+  if (/^\d+(?:\.\d+)?$/.test(input)) {
+    return Math.ceil(parseFloat(input) * 1000);
+  }
+
+  const targetTime = Date.parse(input);
+  if (!Number.isFinite(targetTime)) return 0;
+
+  return Math.max(0, targetTime - Date.now());
+}
+
+function getGroqRetryDelayMs(headers, fallbackMs) {
+  const retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, 'retry-after'));
+  if (retryAfterMs > 0) return retryAfterMs;
+
+  const resetTokensMs = parseDurationToMs(getHeaderValue(headers, 'x-ratelimit-reset-tokens'));
+  const resetRequestsMs = parseDurationToMs(getHeaderValue(headers, 'x-ratelimit-reset-requests'));
+  const resetWindowMs = Math.max(resetTokensMs, resetRequestsMs);
+
+  if (resetWindowMs > 0) return resetWindowMs;
+  return fallbackMs;
+}
+
+async function sleep(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createModelLimiter({ tpmEnvName, rpmEnvName, defaultTpm, defaultRpm }) {
+  return new ModelRateLimiter({
+    tokensPerMinute: parsePositiveInt(process.env[tpmEnvName], defaultTpm),
+    requestsPerMinute: parsePositiveInt(process.env[rpmEnvName], defaultRpm)
+  });
+}
+
+const limiters = {};
+const dynamicLimiters = {};
+
+function registerLimiter(model, config) {
+  if (!model || limiters[model]) return;
+  limiters[model] = createModelLimiter(config);
+}
+
+registerLimiter(GROQ_ARCHITECT_MODEL, {
+  tpmEnvName: 'GROQ_ARCHITECT_MODEL_TPM',
+  rpmEnvName: 'GROQ_ARCHITECT_MODEL_RPM',
+  defaultTpm: 12000,
+  defaultRpm: 30
+});
+
+registerLimiter(GROQ_INTEGRATION_MODEL, {
+  tpmEnvName: 'GROQ_INTEGRATION_MODEL_TPM',
+  rpmEnvName: 'GROQ_INTEGRATION_MODEL_RPM',
+  defaultTpm: 12000,
+  defaultRpm: 30
+});
+
+registerLimiter(GROQ_BUILDER_MODEL, {
+  tpmEnvName: 'GROQ_BUILDER_MODEL_TPM',
+  rpmEnvName: 'GROQ_BUILDER_MODEL_RPM',
+  defaultTpm: 30000,
+  defaultRpm: 60
+});
+
+registerLimiter(SKILL_PLANNER_MODEL, {
+  tpmEnvName: 'SKILL_PLANNER_MODEL_TPM',
+  rpmEnvName: 'SKILL_PLANNER_MODEL_RPM',
+  defaultTpm: 12000,
+  defaultRpm: 30
+});
+
+registerLimiter(SKILL_BUILDER_MODEL, {
+  tpmEnvName: 'SKILL_BUILDER_MODEL_TPM',
+  rpmEnvName: 'SKILL_BUILDER_MODEL_RPM',
+  defaultTpm: 30000,
+  defaultRpm: 60
+});
+
+registerLimiter(SKILL_EXPANDER_MODEL, {
+  tpmEnvName: 'SKILL_EXPANDER_MODEL_TPM',
+  rpmEnvName: 'SKILL_EXPANDER_MODEL_RPM',
+  defaultTpm: 30000,
+  defaultRpm: 60
+});
+
+registerLimiter(SKILL_CHAT_MODEL, {
+  tpmEnvName: 'SKILL_CHAT_MODEL_TPM',
+  rpmEnvName: 'SKILL_CHAT_MODEL_RPM',
+  defaultTpm: 12000,
+  defaultRpm: 30
+});
+
+
+
+const FALLBACK_GROQ_MODEL_TPM = parsePositiveInt(
+  process.env.GROQ_UNREGISTERED_MODEL_TPM,
+  parsePositiveInt(
+    process.env.GROQ_DEFAULT_MODEL_TPM,
+    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_TPM, 12000)
+  )
+);
+
+const FALLBACK_GROQ_MODEL_RPM = parsePositiveInt(
+  process.env.GROQ_UNREGISTERED_MODEL_RPM,
+  parsePositiveInt(
+    process.env.GROQ_DEFAULT_MODEL_RPM,
+    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_RPM, 30)
+  )
+);
+
+function getLimiterForModel(model) {
+  if (!model) return null;
+  if (limiters[model]) return limiters[model];
+
+  if (!dynamicLimiters[model]) {
+    console.warn(
+      `⚠️ [RoadmapLLM] Missing limiter config for Groq model "${model}". Using fallback ${FALLBACK_GROQ_MODEL_TPM} TPM / ${FALLBACK_GROQ_MODEL_RPM} RPM.`
+    );
+
+    dynamicLimiters[model] = new ModelRateLimiter({
+      tokensPerMinute: FALLBACK_GROQ_MODEL_TPM,
+      requestsPerMinute: FALLBACK_GROQ_MODEL_RPM
+    });
+  }
+
+  return dynamicLimiters[model];
+}
 
 /**
  * Call OpenRouter API (Fallback provider — wider model selection, slower)
@@ -201,7 +437,7 @@ async function callRoadmapLLMGroq(prompt, options = {}, retries = 2, delay = 500
     throw new Error('GROQ_API_KEY not configured');
   }
 
-  const limiter = limiters[model];
+  const limiter = getLimiterForModel(model);
   const estimatedTokens = maxTokens + 1500;
 
   if (limiter) {
@@ -233,6 +469,10 @@ async function callRoadmapLLMGroq(prompt, options = {}, retries = 2, delay = 500
       { headers, timeout: 60000 }
     );
 
+    if (limiter) {
+      limiter.applyGroqRateLimitHeaders(response.headers);
+    }
+
     const content = response.data?.choices?.[0]?.message?.content;
     if (!content) {
       throw new Error('Empty response from Groq');
@@ -241,7 +481,20 @@ async function callRoadmapLLMGroq(prompt, options = {}, retries = 2, delay = 500
     return content;
 
   } catch (error) {
+    const responseHeaders = error.response?.headers || {};
+    if (limiter) {
+      limiter.applyGroqRateLimitHeaders(responseHeaders);
+    }
+
     const status = error.response?.status;
+
+    if (status === 429 && retries > 0) {
+      const retryDelayMs = getGroqRetryDelayMs(responseHeaders, delay);
+      console.warn(`⚠️ [RoadmapLLM] Groq 429 for ${model}. Retrying in ${retryDelayMs}ms...`);
+      await sleep(retryDelayMs);
+      return callRoadmapLLMGroq(prompt, options, retries - 1, Math.min(retryDelayMs * 2, 60000));
+    }
+
     if (status === 400) {
       console.error(`❌ [RoadmapLLM] Groq Bad Request:`, error.response.data?.error?.message || error.message);
     }
