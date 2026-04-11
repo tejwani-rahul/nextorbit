@@ -308,12 +308,12 @@ Returns comprehensive analytics including:
 5. **Embedding Service**: Uses existing embedding utilities for semantic search
 6. **Chat System**: Extends existing ChatMessage model for conversation history
 
-### Backward Compatibility
+### Current Data Model (Development Phase)
 
-- All existing skill routes remain functional
-- Legacy `roadmap` field maintained alongside new `levels` structure
-- Existing enrollments continue to work with enhanced progress tracking
-- Old API endpoints preserved for frontend compatibility
+- Skill learning uses a single source of truth: `levels`
+- Legacy `roadmap` duplication is intentionally removed to avoid storing the same curriculum twice
+- Frontend and backend endpoints now consume module/topic data from `levels` only
+- Existing development data should be regenerated or migrated to `levels` format
 
 ## 🎯 Usage Examples
 

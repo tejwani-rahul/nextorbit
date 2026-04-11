@@ -47,7 +47,7 @@ async function getSemanticContext(skill, userMessage, userLevel) {
 
     if (!entries) {
       entries = [];
-      const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+      const levels = Array.isArray(skill.levels) ? skill.levels : [];
       const currentLevel = levels.find(l => (l.level || l.name) === userLevel) || levels[0];
 
       if (!currentLevel) return [];
@@ -164,7 +164,7 @@ const buildLearningContext = async (skillId, moduleId = null, topicId = null, us
     };
     
     // Find current level details
-    const levelsToSearch = skill.levels?.length > 0 ? skill.levels : skill.roadmap;
+    const levelsToSearch = Array.isArray(skill.levels) ? skill.levels : [];
     const currentLevelData = levelsToSearch.find(l => (l.level || l.name) === userLevel);
     
     if (currentLevelData) {
@@ -203,7 +203,7 @@ const buildLearningContext = async (skillId, moduleId = null, topicId = null, us
       }
     }
     
-    // Find topic in level topics (legacy structure)
+    // Find topic in level-level direct topics when modules are not present
     if (topicId && !context.topic && currentLevelData?.topics) {
       const topic = currentLevelData.topics.find(t => t.id === topicId);
       if (topic) {
