@@ -55,7 +55,12 @@ const TopicQuizPage = () => {
     if (!retryAtMs) return undefined;
 
     const timer = setInterval(() => {
-      setCooldownNow(Date.now());
+      const now = Date.now();
+      setCooldownNow(now);
+      if (now >= retryAtMs) {
+        setRetryAtMs(null);
+        clearInterval(timer);
+      }
     }, 1000);
 
     return () => clearInterval(timer);

@@ -481,7 +481,7 @@ const SkillLearning = () => {
                             <Award className="w-3.5 h-3.5" /> Completed
                           </div>
                         ) : (
-                          <div className={`border text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 ${colorTheme.light} border-${colorTheme.ring} ${colorTheme.text}`}>
+                          <div className={`text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 ring-1 ring-inset ${colorTheme.light} ${colorTheme.ring} ${colorTheme.text}`}>
                             {skill.enrollmentCount ? `${skill.enrollmentCount} enrolled` : 'Hot'}
                           </div>
                         )}
