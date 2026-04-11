@@ -64,8 +64,7 @@ const TopicQuizPage = () => {
   const orderedTopics = useMemo(() => {
     if (!skill) return [];
 
-    const levelData = skill?.levels?.find((l) => (l.level || l.name) === level)
-      || skill?.roadmap?.find((r) => (r.level || r.name) === level);
+    const levelData = skill?.levels?.find((l) => (l.level || l.name) === level);
 
     if (!levelData) return [];
 

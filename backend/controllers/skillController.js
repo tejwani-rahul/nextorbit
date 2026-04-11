@@ -50,9 +50,7 @@ const getLevelDataFromSkill = (skill, levelName) => {
   const levelFromLevels = (skill.levels || []).find(
     (level) => (level.level || level.name) === levelName
   );
-  if (levelFromLevels) return levelFromLevels;
-
-  return (skill.roadmap || []).find((level) => (level.level || level.name) === levelName) || null;
+  return levelFromLevels || null;
 };
 
 const getOrderedTopicsForLevel = (skill, levelName) => {
@@ -1152,7 +1150,7 @@ const generateTopicQuiz = async (req, res) => {
     }
 
     // Locate topic across levels/modules/topics
-    const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+    const levels = Array.isArray(skill.levels) ? skill.levels : [];
     let targetTopic = null;
     let topicLevel = null;
     let moduleId = null;

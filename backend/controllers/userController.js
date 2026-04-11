@@ -140,17 +140,29 @@ exports.getUserSkillProgress = async (req, res) => {
     // Format progress data
     const progressData = enrollments.map(enrollment => {
       const skill = enrollment.skillId;
-      const roadmapLevels = skill?.roadmap || [];
-      const totalTopics = roadmapLevels.reduce((sum, level) => sum + (level.topics?.length || 0), 0);
-      
-      // Get level info
-      const beginnerLevel = roadmapLevels.find(l => l.name === 'beginner');
-      const intermediateLevel = roadmapLevels.find(l => l.name === 'intermediate');
-      const advancedLevel = roadmapLevels.find(l => l.name === 'advanced');
-      
-      const beginnerTopicIds = beginnerLevel ? beginnerLevel.topics.map(t => t.id) : [];
-      const intermediateTopicIds = intermediateLevel ? intermediateLevel.topics.map(t => t.id) : [];
-      const advancedTopicIds = advancedLevel ? advancedLevel.topics.map(t => t.id) : [];
+      const levels = Array.isArray(skill?.levels) ? skill.levels : [];
+
+      const getLevelTopicIds = (levelName) => {
+        const levelData = levels.find((lvl) => (lvl.level || lvl.name) === levelName);
+        if (!levelData) return [];
+
+        const directTopicIds = (levelData.topics || [])
+          .map((topic) => topic?.id || topic?._id?.toString())
+          .filter(Boolean);
+
+        const moduleTopicIds = (levelData.modules || []).flatMap((moduleItem) =>
+          (moduleItem.topics || [])
+            .map((topic) => topic?.id || topic?._id?.toString())
+            .filter(Boolean)
+        );
+
+        return [...new Set([...moduleTopicIds, ...directTopicIds])];
+      };
+
+      const beginnerTopicIds = getLevelTopicIds('beginner');
+      const intermediateTopicIds = getLevelTopicIds('intermediate');
+      const advancedTopicIds = getLevelTopicIds('advanced');
+      const totalTopics = beginnerTopicIds.length + intermediateTopicIds.length + advancedTopicIds.length;
       
       const completedBeginnerCount = (enrollment.progress?.beginner || []).filter(t => t.completed).length;
       const completedIntermediateCount = (enrollment.progress?.intermediate || []).filter(t => t.completed).length;

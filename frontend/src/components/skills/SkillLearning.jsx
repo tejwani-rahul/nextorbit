@@ -132,9 +132,7 @@ const SkillLearning = () => {
 
   const getAiResultLevels = (skill) => {
     if (!skill) return [];
-    const levels = Array.isArray(skill.levels) && skill.levels.length
-      ? skill.levels
-      : skill.roadmap || [];
+    const levels = Array.isArray(skill.levels) ? skill.levels : [];
 
     return levels.map((lvl) => {
       const label = lvl.title || lvl.level || lvl.name || 'Level';

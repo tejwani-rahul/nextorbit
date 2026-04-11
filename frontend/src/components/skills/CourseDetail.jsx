@@ -9,6 +9,7 @@ import {
   Lock,
   Trophy,
   Play,
+  ArrowRight,
 } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import {
@@ -27,7 +28,6 @@ import {
   selectEnrollmentError,
 } from '../../store/slices/enrollmentSlice';
 import { unenrollFromCourse } from '../../store/slices/learningSlice';
-import { selectUser } from '../../store/slices/userMetadataSlice';
 
 const CourseDetail = () => {
   const dispatch = useDispatch();
@@ -39,7 +39,6 @@ const CourseDetail = () => {
   const skillsLoading = useSelector(selectSkillsLoading);
   const enrollmentLoading = useSelector(selectEnrollmentLoading);
   const error = useSelector(selectSkillsError) || useSelector(selectEnrollmentError);
-  const user = useSelector(selectUser);
 
   const loading = skillsLoading || enrollmentLoading;
   const [expandedLevel, setExpandedLevel] = useState('beginner');
@@ -111,7 +110,8 @@ const CourseDetail = () => {
 
   const isTopicCompleted = (topicId) => {
     if (!enrollment) return false;
-    return enrollment.completedTopics.includes(topicId);
+    return Array.isArray(enrollment.completedTopics)
+      && enrollment.completedTopics.includes(topicId);
   };
 
   const isLevelUnlocked = (levelName) => {
@@ -123,14 +123,32 @@ const CourseDetail = () => {
     return false;
   };
 
+  const levelEntries = ['beginner', 'intermediate', 'advanced']
+    .map((levelName) => {
+      const levelData = (skill?.levels || []).find(
+        (level) => (level.level || level.name) === levelName
+      );
+      if (!levelData) return null;
+
+      const moduleTopics = (levelData.modules || []).flatMap((moduleItem) => moduleItem.topics || []);
+      const directTopics = levelData.topics || [];
+
+      return {
+        ...levelData,
+        name: levelName,
+        topics: moduleTopics.length > 0 ? moduleTopics : directTopics,
+      };
+    })
+    .filter(Boolean);
+
   const getLevelProgress = (levelName) => {
     if (!enrollment || !skill) return 0;
-    const levelData = skill.roadmap.find((l) => l.name === levelName);
+    const levelData = levelEntries.find((l) => l.name === levelName);
     if (!levelData) return 0;
 
     const totalTopics = levelData.topics.length;
     const completedCount = levelData.topics.filter((topic) =>
-      enrollment.completedTopics.includes(topic.id)
+      Array.isArray(enrollment.completedTopics) && enrollment.completedTopics.includes(topic.id)
     ).length;
 
     return totalTopics > 0 ? Math.round((completedCount / totalTopics) * 100) : 0;
@@ -261,7 +279,7 @@ const CourseDetail = () => {
                 </div>
 
                 <div className="grid gap-6">
-                {skill.roadmap.map((level, idx) => {
+                {levelEntries.map((level, idx) => {
                   const unlocked = isLevelUnlocked(level.name);
                   const progress = getLevelProgress(level.name);
                   const isExpanded = expandedLevel === level.name;

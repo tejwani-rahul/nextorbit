@@ -116,10 +116,9 @@ const CourseOverview = () => {
     return 'text-purple-700';
   };
 
-  // Build levels data from skill.levels (module-aware) or skill.roadmap (legacy flat)
+  // Build levels data from module-aware levels structure.
   const buildLevelData = (levelName) => {
-    const levelData = skill?.levels?.find(l => l.level === levelName || l.name === levelName)
-      || skill?.roadmap?.find(r => r.name === levelName || r.level === levelName);
+    const levelData = skill?.levels?.find(l => l.level === levelName || l.name === levelName);
     
     if (!levelData) return { name: levelName, title: levelName.charAt(0).toUpperCase() + levelName.slice(1), description: '', topics: 0, modules: 0, estimatedHours: 0, learningObjectives: [] };
     
