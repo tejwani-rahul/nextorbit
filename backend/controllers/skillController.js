@@ -256,7 +256,7 @@ const getSkills = async (req, res) => {
 
     const [skills, total] = await Promise.all([
       Skill.find(filter)
-        .select('name description category icon slug difficulty enrollmentCount trending status isLLMGenerated generationMetadata enrichmentStatus features roadmap levels')
+        .select('name description category icon slug difficulty enrollmentCount trending status isLLMGenerated generationMetadata enrichmentStatus features levels')
         .sort(isTrending ? { trending: -1, enrollmentCount: -1 } : { name: 1 })
         .skip(skip)
         .limit(limit)
@@ -283,7 +283,7 @@ const getSkills = async (req, res) => {
 /** GET /api/skills/:id */
 const getSkillById = async (req, res) => {
   try {
-    const skill = await Skill.findById(req.params.id).lean();
+    const skill = await Skill.findById(req.params.id).select('-roadmap').lean();
     if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
     res.json({ success: true, data: skill });
   } catch (error) {
@@ -788,7 +788,7 @@ const enrollInSkillEnhanced = async (req, res) => {
 /** GET /api/skills/:id/detailed */
 const getDetailedSkill = async (req, res) => {
   try {
-    const skill = await Skill.findById(req.params.id);
+    const skill = await Skill.findById(req.params.id).select('-roadmap').lean();
     if (!skill) return res.status(404).json({ success: false, message: 'Skill not found' });
 
     const enrollment = await SkillEnrollment.findOne({ userId: req.user._id, skillId: req.params.id }).populate('skillId');

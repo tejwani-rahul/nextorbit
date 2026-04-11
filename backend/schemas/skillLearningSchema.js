@@ -56,15 +56,23 @@ const estimatedTimeSchema = z
   );
 
 const topicBlueprintSchema = z.object({
-  id: nonEmptyString,
+  id: nonEmptyString.optional(),
   title: nonEmptyString,
-  description: z.string().optional().default('').transform(() => ''),
   estimatedTime: estimatedTimeSchema.optional(),
-  order: z.number().min(1)
+  order: z.number().min(1).optional()
 });
 
 // ─── Pass 1: Planner Output ─────────────────────────
 // What the "Skill Planner" LLM returns (high-level structure)
+
+const moduleProjectSchema = z.object({
+  title: nonEmptyString,
+  description: z.string().min(12),
+  requirements: z.array(nonEmptyString)
+    .min(3, 'Module project must include at least 3 concrete requirements'),
+  estimatedTime: estimatedTimeSchema,
+  difficulty: difficultyLevel
+});
 
 const levelStructureSchema = z.object({
   level: difficultyLevel,
@@ -75,13 +83,13 @@ const levelStructureSchema = z.object({
   learningFlow: z.array(nonEmptyString).optional().default([]),
   estimatedTime: estimatedTimeSchema,
   modules: z.array(z.object({
-    id: nonEmptyString,
+    id: nonEmptyString.optional(),
     title: nonEmptyString,
-    description: z.string().optional().default('').transform(() => ''),
     estimatedTime: estimatedTimeSchema,
-    order: z.number().min(1),
-    topicBlueprints: z.array(topicBlueprintSchema).optional().default([])
-  })).min(2, 'Each level must have at least 2 modules')
+    order: z.number().min(1).optional(),
+    topicBlueprints: z.array(topicBlueprintSchema).min(2, 'Each module must plan at least 2 topics'),
+    moduleProject: moduleProjectSchema.optional()
+  })).min(3, 'Each level must have at least 3 modules')
 });
 
 const plannerOutputSchema = z.object({
@@ -129,44 +137,25 @@ const normalizeTitleToken = (value) => {
     .trim();
 };
 
-const broadTaxonomyTopicPattern = /\b(data\s*types?|operators?|collections?|status\s*codes?|error\s*codes?|selectors?|properties|events?|hooks?)\b/i;
-const taxonomyTopicPattern = /\b(types?|famil(?:y|ies)|variants?|categories|operators?|collections?|protocols?|models?|metrics|loss\s*functions?|optimizers?|architectures?|status\s*codes?|error\s*codes?|selectors?|properties|events?|hooks?)\b/i;
-
-const isBroadTaxonomyTopic = (topicTitle) => broadTaxonomyTopicPattern.test(topicTitle || '');
-const isTaxonomyTopic = (topicTitle) => taxonomyTopicPattern.test(topicTitle || '');
-
-const expectedMinimumUnitsForTopic = (topicTitle) => {
-  if (isBroadTaxonomyTopic(topicTitle)) return 6;
-  if (isTaxonomyTopic(topicTitle)) return 4;
-  return 2;
-};
 
 const taskSchema = z.object({
-  id: nonEmptyString,
+  id: nonEmptyString.optional(),
   title: nonEmptyString,
   description: z.string().min(8),
   type: z.enum(['theoretical', 'practical', 'project', 'exercise', 'quiz']),
   estimatedTime: estimatedTimeSchema,
-  order: z.number().min(1),
+  order: z.number().min(1).optional(),
   isRequired: z.boolean().default(true),
   prerequisites: z.array(nonEmptyString).optional().default([])
 });
 
 const subtopicSchema = z.object({
-  id: nonEmptyString,
+  id: nonEmptyString.optional(),
   title: nonEmptyString,
-  description: z.string().optional().default(''),
-  keyPoints: z.array(nonEmptyString).optional().default([]),
   estimatedTime: estimatedTimeSchema,
-  order: z.number().min(1),
+  order: z.number().min(1).optional(),
   tasks: z.array(taskSchema).optional().default([])
-}).transform((subtopic) => ({
-  ...subtopic,
-  // Units are title-first. We intentionally normalize these to prevent
-  // verbose boilerplate text from being stored on each unit.
-  description: '',
-  keyPoints: []
-}));
+});
 
 const topicSchema = z.preprocess((rawTopic) => {
   if (!rawTopic || typeof rawTopic !== 'object' || Array.isArray(rawTopic)) {
@@ -183,25 +172,15 @@ const topicSchema = z.preprocess((rawTopic) => {
 
   return normalizedTopic;
 }, z.object({
-  id: nonEmptyString,
+  id: nonEmptyString.optional(),
   title: nonEmptyString,
-  description: z.string().optional().default('').transform(() => ''),
   learningOutcomes: z.array(nonEmptyString).optional().default([]),
   estimatedTime: estimatedTimeSchema,
-  order: z.number().min(1),
+  order: z.number().min(1).optional(),
   subtopics: z.array(subtopicSchema)
     .min(1, 'Each topic must have at least 1 unit'),
   practicalTasks: z.array(taskSchema).optional().default([])
 }).superRefine((topic, ctx) => {
-  const minimumUnits = expectedMinimumUnitsForTopic(topic.title);
-  if (topic.subtopics.length < minimumUnits) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['subtopics'],
-      message: `Topic "${topic.title}" is under-detailed: expected at least ${minimumUnits} units, received ${topic.subtopics.length}.`
-    });
-  }
-
   const normalizedTopicTitle = normalizeTitleToken(topic.title);
   const normalizedUnitTitles = topic.subtopics
     .map((subtopic) => normalizeTitleToken(subtopic.title))
@@ -219,38 +198,19 @@ const topicSchema = z.preprocess((rawTopic) => {
     });
   }
 
-  const topicEchoUnits = normalizedUnitTitles.filter(
-    (unitTitle) => unitTitle === normalizedTopicTitle
-  );
-
-  if (topicEchoUnits.length > 0) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['subtopics'],
-      message: `Topic "${topic.title}" has units that repeat the topic title instead of specific concepts.`
-    });
-  }
 }));
 
 const placeholderRequirementPattern = /^(req(uirement)?\s*\d+|tbd|todo|n\/a|placeholder)$/i;
 
 const moduleSchema = z.object({
-  id: nonEmptyString,
+  id: nonEmptyString.optional(),
   title: nonEmptyString,
-  description: z.string().optional().default('').transform(() => ''),
   learningObjectives: z.array(nonEmptyString).optional().default([]),
   estimatedTime: estimatedTimeSchema,
-  order: z.number().min(1),
+  order: z.number().min(1).optional(),
   topics: z.array(topicSchema)
-    .min(1, 'Each module must have at least 1 topic'),
-  moduleProject: z.object({
-    title: nonEmptyString,
-    description: z.string().min(12),
-    requirements: z.array(nonEmptyString)
-      .min(3, 'Module project must include at least 3 concrete requirements'),
-    estimatedTime: estimatedTimeSchema,
-    difficulty: difficultyLevel
-  })
+    .min(2, 'Each module must have at least 2 topics'),
+  moduleProject: moduleProjectSchema.optional()
 }).superRefine((moduleItem, ctx) => {
   const placeholderRequirements = (moduleItem.moduleProject?.requirements || []).filter(
     (requirement) => placeholderRequirementPattern.test(String(requirement).trim())
@@ -272,7 +232,7 @@ const detailedLevelSchema = z.object({
   prerequisites: z.array(nonEmptyString).default([]),
   learningObjectives: z.array(nonEmptyString).optional().default([]),
   estimatedTime: estimatedTimeSchema,
-  modules: z.array(moduleSchema).min(2),
+  modules: z.array(moduleSchema).min(3, 'Each level must have at least 3 modules'),
   levelAssessment: z.object({
     type: z.enum(['quiz', 'project', 'mixed']),
     description: z.string().min(12),
@@ -361,13 +321,13 @@ function validateUniqueIds(skill) {
       allIds.push(module.id);
       module.topics.forEach(topic => {
         allIds.push(topic.id);
-        topic.subtopics.forEach(subtopic => {
+        (topic.subtopics || []).forEach(subtopic => {
           allIds.push(subtopic.id);
-          subtopic.tasks.forEach(task => {
+          (subtopic.tasks || []).forEach(task => {
             allIds.push(task.id);
           });
         });
-        topic.practicalTasks.forEach(task => {
+        (topic.practicalTasks || []).forEach(task => {
           allIds.push(task.id);
         });
       });
@@ -457,10 +417,36 @@ const skillEnrollmentRequestSchema = z.object({
   }).optional()
 });
 
+// ─── Learning Layer: Lightweight per-level expansion schema ──
+// The LLM outputs only titles + time for units. No tasks, no descriptions.
+
+const learningUnitSchema = z.object({
+  title: nonEmptyString,
+  estimatedTime: estimatedTimeSchema
+});
+
+const learningTopicSchema = z.object({
+  title: nonEmptyString,
+  estimatedTime: estimatedTimeSchema,
+  units: z.array(learningUnitSchema).min(2, 'Each topic must have at least 2 units')
+});
+
+const learningModuleExpansionSchema = z.object({
+  title: nonEmptyString,
+  learningObjectives: z.array(nonEmptyString).min(2).optional().default([]),
+  topics: z.array(learningTopicSchema).min(2, 'Each module must have at least 2 topics')
+});
+
+const learningLevelExpansionSchema = z.object({
+  modules: z.array(learningModuleExpansionSchema).min(3, 'Each level must have at least 3 modules')
+});
+
 module.exports = {
   plannerOutputSchema,
   builderOutputSchema, 
   detailedLevelSchema,
+  moduleSchema,
+  learningLevelExpansionSchema,
   finalSkillSchema,
   skillAnalysisRequestSchema,
   skillEnrollmentRequestSchema,

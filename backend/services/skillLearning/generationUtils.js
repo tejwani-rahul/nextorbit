@@ -4,10 +4,10 @@ const SKILL_PLANNER_MODEL = process.env.SKILL_PLANNER_MODEL || 'llama-3.3-70b-ve
 const SKILL_BUILDER_MODEL = process.env.SKILL_BUILDER_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct';
 const SKILL_EXPANDER_MODEL = process.env.SKILL_EXPANDER_MODEL || SKILL_BUILDER_MODEL;
 
-const parsedValidationRetries = parseInt(process.env.SKILL_LLM_VALIDATION_RETRIES || '5', 10);
+const parsedValidationRetries = parseInt(process.env.SKILL_LLM_VALIDATION_RETRIES || '3', 10);
 const MAX_VALIDATION_RETRIES = Number.isFinite(parsedValidationRetries) && parsedValidationRetries > 0
   ? parsedValidationRetries
-  : 5;
+  : 3;
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -136,6 +136,107 @@ function normalizeGeneratedIdsAndOrder(payload) {
   return payload;
 }
 
+/**
+ * Module-level ID/order normalization.
+ * Used by the per-module expansion pipeline where the LLM returns a bare module
+ * object (not wrapped in {levels:[...]}), so normalizeGeneratedIdsAndOrder no-ops.
+ */
+function normalizeModuleIdsAndOrder(moduleItem, levelName = 'unknown', moduleIndex = 0) {
+  if (!moduleItem || typeof moduleItem !== 'object') return moduleItem;
+
+  if (!moduleItem.id || !String(moduleItem.id).trim()) {
+    const moduleToken = slugifyFragment(moduleItem.title, `module-${moduleIndex + 1}`);
+    moduleItem.id = `${levelName}-module-${moduleIndex + 1}-${moduleToken}`;
+  }
+
+  if (!Number.isInteger(moduleItem.order) || moduleItem.order < 1) {
+    moduleItem.order = moduleIndex + 1;
+  }
+
+  if (Array.isArray(moduleItem.topicBlueprints)) {
+    moduleItem.topicBlueprints.forEach((tb, tbIndex) => {
+      if (!tb || typeof tb !== 'object') return;
+      if (!tb.id || !String(tb.id).trim()) {
+        const topicToken = slugifyFragment(tb.title, `topic-${tbIndex + 1}`);
+        tb.id = `${moduleItem.id}-plan-topic-${tbIndex + 1}-${topicToken}`;
+      }
+      if (!Number.isInteger(tb.order) || tb.order < 1) {
+        tb.order = tbIndex + 1;
+      }
+    });
+  }
+
+  if (!Array.isArray(moduleItem.topics)) return moduleItem;
+
+  moduleItem.topics.forEach((topicItem, topicIndex) => {
+    if (!topicItem || typeof topicItem !== 'object') return;
+
+    if (!topicItem.id || !String(topicItem.id).trim()) {
+      const topicToken = slugifyFragment(topicItem.title, `topic-${topicIndex + 1}`);
+      topicItem.id = `${moduleItem.id}-topic-${topicIndex + 1}-${topicToken}`;
+    }
+
+    if (!Number.isInteger(topicItem.order) || topicItem.order < 1) {
+      topicItem.order = topicIndex + 1;
+    }
+
+    const unitItems = Array.isArray(topicItem.subtopics)
+      ? topicItem.subtopics
+      : (Array.isArray(topicItem.units) ? topicItem.units : null);
+
+    if (Array.isArray(unitItems)) {
+      if (!Array.isArray(topicItem.subtopics)) {
+        topicItem.subtopics = unitItems;
+      }
+
+      unitItems.forEach((subtopicItem, subtopicIndex) => {
+        if (!subtopicItem || typeof subtopicItem !== 'object') return;
+
+        if (!subtopicItem.id || !String(subtopicItem.id).trim()) {
+          const subtopicToken = slugifyFragment(subtopicItem.title, `subtopic-${subtopicIndex + 1}`);
+          subtopicItem.id = `${topicItem.id}-subtopic-${subtopicIndex + 1}-${subtopicToken}`;
+        }
+
+        if (!Number.isInteger(subtopicItem.order) || subtopicItem.order < 1) {
+          subtopicItem.order = subtopicIndex + 1;
+        }
+
+        if (Array.isArray(subtopicItem.tasks)) {
+          subtopicItem.tasks.forEach((taskItem, taskIndex) => {
+            if (!taskItem || typeof taskItem !== 'object') return;
+
+            if (!taskItem.id || !String(taskItem.id).trim()) {
+              const taskToken = slugifyFragment(taskItem.title, `task-${taskIndex + 1}`);
+              taskItem.id = `${subtopicItem.id}-task-${taskIndex + 1}-${taskToken}`;
+            }
+
+            if (!Number.isInteger(taskItem.order) || taskItem.order < 1) {
+              taskItem.order = taskIndex + 1;
+            }
+          });
+        }
+      });
+    }
+
+    if (Array.isArray(topicItem.practicalTasks)) {
+      topicItem.practicalTasks.forEach((taskItem, taskIndex) => {
+        if (!taskItem || typeof taskItem !== 'object') return;
+
+        if (!taskItem.id || !String(taskItem.id).trim()) {
+          const taskToken = slugifyFragment(taskItem.title, `practical-task-${taskIndex + 1}`);
+          taskItem.id = `${topicItem.id}-practical-${taskIndex + 1}-${taskToken}`;
+        }
+
+        if (!Number.isInteger(taskItem.order) || taskItem.order < 1) {
+          taskItem.order = taskIndex + 1;
+        }
+      });
+    }
+  });
+
+  return moduleItem;
+}
+
 function clampText(value, maxChars) {
   if (typeof value !== 'string') return value;
   const compact = value.replace(/\s+/g, ' ').trim();
@@ -204,7 +305,7 @@ function sanitizeGeneratedSkillPayload(payload) {
 
     level.title = clampText(level.title, 90);
     level.description = clampText(level.description, 160);
-    level.learningObjectives = clampStringArray(level.learningObjectives, 6, 110);
+    level.learningObjectives = clampStringArray(level.learningObjectives, 8, 110);
     level.learningFlow = clampStringArray(level.learningFlow, 20, 120);
 
     if (!Array.isArray(level.modules)) return;
@@ -214,7 +315,7 @@ function sanitizeGeneratedSkillPayload(payload) {
 
       moduleItem.title = clampText(moduleItem.title, 90);
       moduleItem.description = '';
-      moduleItem.learningObjectives = clampStringArray(moduleItem.learningObjectives, 5, 100);
+      moduleItem.learningObjectives = clampStringArray(moduleItem.learningObjectives, 6, 100);
 
       if (Array.isArray(moduleItem.topicBlueprints)) {
         moduleItem.topicBlueprints = moduleItem.topicBlueprints.map((topicBlueprint) => ({
@@ -231,7 +332,7 @@ function sanitizeGeneratedSkillPayload(payload) {
 
         topic.title = clampText(topic.title, 90);
         topic.description = '';
-        topic.learningOutcomes = clampStringArray(topic.learningOutcomes, 5, 100);
+        topic.learningOutcomes = clampStringArray(topic.learningOutcomes, 6, 100);
 
         const unitItems = Array.isArray(topic.subtopics)
           ? topic.subtopics
@@ -352,7 +453,19 @@ async function generateStructuredWithRetries({
       lastError = error;
       const errorMessage = error?.issues ? JSON.stringify(error.issues) : error.message;
 
-      retryPrompt = `${prompt}\n\nVALIDATION ERROR FROM PREVIOUS ATTEMPT:\n${errorMessage}\n\nRETRY RULES (MANDATORY):\n- Correct every path listed in the validation error.\n- Do NOT remove modules/topics/units; only fix missing or invalid fields.\n- If a taxonomy topic is under-covered (types/operators/models/protocols/etc.), add the missing unit-level coverage instead of compressing it into 2-3 units.\n- Descriptions policy is strict: module.description=\"\", topic.description=\"\", unit.description=\"\".\n- Unit keyPoints policy is strict: unit.keyPoints=[].\n- Ban generic placeholders in titles and text (e.g., \"Understanding ...\", \"Example of ...\", \"Learn about ...\", \"Requirement 1\").\n- Ensure module learningObjectives and topic learningOutcomes are concrete and non-empty.\n- Ensure each module has a real moduleProject with 3+ non-placeholder requirements.\n- Do NOT generate resource links/content during roadmap generation; resource enrichment is a separate external step.\n- Satisfy required fields and minimum viability constraints, while treating non-mandatory count ranges as flexible guidance.\n- Return strict JSON only (no markdown, no commentary).`;
+      retryPrompt = `${prompt}
+
+FIX REQUIRED — VALIDATION ERRORS FROM PREVIOUS ATTEMPT:
+${errorMessage}
+
+MANDATORY FIX RULES:
+- Correct every field path listed in the errors above.
+- Do NOT drop modules, topics, or units — only add/fix missing or invalid values.
+- For "under-detailed" unit errors: add the missing units to that topic.
+- For "moduleProject" missing: add a moduleProject with title, description (≥12 chars), 4 concrete requirements, estimatedTime, difficulty.
+- Omit optional fields (description, keyPoints, resources) to save tokens.
+- All text 15–100 chars. No generic placeholders ("Requirement 1", "Learn about X").
+- Return strict JSON only, no markdown.`;
 
       console.warn(`[${label}] attempt ${attempt} failed, retrying...`);
     }
@@ -369,6 +482,7 @@ module.exports = {
   wait,
   slugifyFragment,
   normalizeGeneratedIdsAndOrder,
+  normalizeModuleIdsAndOrder,
   sanitizeGeneratedSkillPayload,
   prefixLevelIds,
   generateStructuredWithRetries,

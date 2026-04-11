@@ -1,178 +1,200 @@
-const { detailedLevelSchema } = require('../../schemas/skillLearningSchema');
+const { learningLevelExpansionSchema } = require('../../schemas/skillLearningSchema');
 const {
   SKILL_BUILDER_MODEL,
   wait,
-  normalizeGeneratedIdsAndOrder,
+  slugifyFragment,
   sanitizeGeneratedSkillPayload,
   prefixLevelIds,
   generateStructuredWithRetries,
 } = require('./generationUtils');
 
-const LEVEL_BUILDER_INSTRUCTIONS = {
-  beginner: `BEGINNER LEVEL — FOUNDATIONAL CONTENT RULES:
-- Explain from scratch with concrete examples and practical progression.
-- Preserve module and topic blueprint intent from the planner.
-- Use strict hierarchy: Module -> Topic -> Unit.
-- Unit depth minimums: narrow topics >=2 units; taxonomy topics >=4 units; broad taxonomy topics >=6 units.
-- topic.description and unit.description must be empty strings; unit.keyPoints must be [].
-- Every topic must include at least 1 practical task.
-- moduleProject is mandatory with at least 3 concrete requirements.`,
+// ─────────────────────────────────────────────────────────────────────────────
+// Level-specific instruction blocks
+// ─────────────────────────────────────────────────────────────────────────────
 
-  intermediate: `INTERMEDIATE LEVEL — APPLIED COMPETENCY RULES:
-- Expand planner topics into architecture, integration, debugging, testing, and performance content.
-- Keep Module -> Topic -> Unit hierarchy with concrete outcomes.
-- Unit depth minimums: narrow topics >=2 units; taxonomy topics >=4 units; broad taxonomy topics >=6 units.
-- topic.description and unit.description must be empty strings; unit.keyPoints must be [].
-- Every topic must include at least 1 practical task.
-- moduleProject is mandatory with at least 3 concrete requirements.`,
+const LEVEL_INSTRUCTIONS = {
+  beginner: `BEGINNER — foundational content. Assume no prior knowledge.
+- Unit depth: vary by complexity. Simple topics: 2 units. Taxonomy topics (types/operators/collections): 3-5 units.`,
 
-  advanced: `ADVANCED LEVEL — PRODUCTION MASTERY RULES:
-- Expand planner topics into scale, reliability, optimization, security, and incident-response coverage.
-- Keep Module -> Topic -> Unit hierarchy with advanced trade-off reasoning.
-- Unit depth minimums: narrow topics >=2 units; taxonomy topics >=4 units; broad taxonomy topics >=6 units.
-- topic.description and unit.description must be empty strings; unit.keyPoints must be [].
-- Every topic must include at least 1 practical task.
-- moduleProject is mandatory with at least 3 concrete requirements.`,
+  intermediate: `INTERMEDIATE — applied proficiency with real-world scenarios.
+- Unit depth: vary by complexity. Narrow topics: 2-3 units. Pattern/strategy topics: 3-5 units.`,
+
+  advanced: `ADVANCED — production mastery, senior-level.
+- Unit depth: vary by complexity. Focused topics: 2-3 units. Architecture/security topics: 3-5 units.`,
 };
 
-function renderModulePlanWithTopics(modules = []) {
-  return modules
-    .map((moduleItem, moduleIndex) => {
-      const plannedTopics = (moduleItem.topicBlueprints || [])
-        .map((topic, topicIndex) => `      ${topicIndex + 1}. ${topic.title}`)
-        .join('\n');
-
-      return `${moduleIndex + 1}. "${moduleItem.title}" (est. ${moduleItem.estimatedTime?.hours || 8}h)\n    Planned Topics:\n${plannedTopics || '      - none provided'}`;
-    })
-    .join('\n');
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Per-level prompt builder — all modules in ONE call, units-only output
+// ─────────────────────────────────────────────────────────────────────────────
 
 function buildLevelExpansionPrompt(skillName, levelData) {
   const levelName = levelData.level;
-  const levelInstructions = LEVEL_BUILDER_INSTRUCTIONS[levelName] || LEVEL_BUILDER_INSTRUCTIONS.intermediate;
+  const instructions = LEVEL_INSTRUCTIONS[levelName] || LEVEL_INSTRUCTIONS.intermediate;
+  const modules = levelData.modules || [];
 
-  const modulesPlanText = renderModulePlanWithTopics(levelData.modules || []);
+  const moduleList = modules.map((mod, mIdx) => {
+    const topics = (mod.topicBlueprints || [])
+      .map((t, i) => `      ${i + 1}. ${t.title} (~${t.estimatedTime?.hours || 2}h)`)
+      .join('\n');
+    return `  Module ${mIdx + 1}: "${mod.title}" (~${mod.estimatedTime?.hours || 10}h)\n    Topics:\n${topics}`;
+  }).join('\n\n');
 
-  return `You are the Learning Layer for a two-step curriculum system.
+  return `You are a curriculum API. Expand ALL topics into units for the ${levelName} level of a "${skillName}" course.
 
-Task: Expand ONE pre-planned level of "${skillName}" into detailed learning content.
+LEVEL: ${levelName}
+${modules.length} MODULES TO EXPAND:
 
-LEVEL: ${levelName.toUpperCase()}
-LEVEL TITLE: ${levelData.title || levelName}
-LEVEL DESCRIPTION: ${levelData.description || ''}
-LEARNING FLOW: ${(levelData.learningFlow || []).join(' -> ') || 'Not provided'}
+${moduleList}
 
-PLANNER OUTPUT (must preserve module titles and topic intent):
-${modulesPlanText}
+${instructions}
 
-${levelInstructions}
+RULES:
+1. Expand ALL topics from ALL modules. Do NOT drop, merge, or rename any.
+2. Each topic → 2–6 units depending on complexity. Each unit is just a title + estimated time.
+3. Unit titles must be SPECIFIC concepts, not generic. BANNED: "Introduction to X", "Overview of X", "Basics of X".
+4. Generate 2-3 learningObjectives per module.
 
-SCHEMA RULES:
-- Keep ALL modules from planner output (do not drop or merge).
-- Keep topic intent aligned with topicBlueprints.
-- Each module must contain: id,title,description="",learningObjectives,estimatedTime,order,topics,moduleProject.
-- Each topic must contain: id,title,description="",learningOutcomes,estimatedTime,order,units,practicalTasks.
-- Each unit must contain: id,title,description="",keyPoints=[],estimatedTime,order,tasks.
-- Task type must be one of: theoretical|practical|project|exercise|quiz.
-- Return strict JSON only.
+TOKEN BUDGET — this output must be compact:
+- Unit titles: 3-8 words. No padding.
+- estimatedTime: {"hours": 0, "minutes": 45} format for units.
+- Do NOT include tasks, descriptions, practicalTasks, or any extra fields.
 
-OUTPUT JSON SHAPE:
+OUTPUT: strict JSON. No markdown, no commentary, no code fences.
 {
-  "level": "${levelName}",
-  "title": "${levelData.title || levelName}",
-  "description": "${levelData.description || ''}",
-  "prerequisites": ${JSON.stringify(levelData.prerequisites || [])},
-  "learningObjectives": ${JSON.stringify(levelData.learningObjectives || [])},
-  "estimatedTime": ${JSON.stringify(levelData.estimatedTime || { hours: 50, minutes: 0 })},
   "modules": [
     {
-      "id": "module-id",
-      "title": "Planner module title",
-      "description": "",
-      "learningObjectives": ["Objective 1", "Objective 2"],
-      "estimatedTime": {"hours": 10, "minutes": 0},
-      "order": 1,
+      "title": "Exact module title from above",
+      "learningObjectives": ["obj1", "obj2"],
       "topics": [
         {
-          "id": "topic-id",
-          "title": "Planner-aligned topic title",
-          "description": "",
-          "learningOutcomes": ["Outcome 1", "Outcome 2"],
-          "estimatedTime": {"hours": 4, "minutes": 0},
-          "order": 1,
+          "title": "Exact topic title from blueprint",
+          "estimatedTime": {"hours": 3, "minutes": 0},
           "units": [
-            {
-              "id": "unit-id",
-              "title": "Specific unit",
-              "description": "",
-              "keyPoints": [],
-              "estimatedTime": {"hours": 1, "minutes": 0},
-              "order": 1,
-              "tasks": [
-                {
-                  "id": "task-id",
-                  "title": "Specific task",
-                  "description": "Concrete instruction",
-                  "type": "practical",
-                  "estimatedTime": {"hours": 0, "minutes": 45},
-                  "order": 1,
-                  "isRequired": true
-                }
-              ]
-            }
-          ],
-          "practicalTasks": [
-            {
-              "id": "practical-task-id",
-              "title": "Hands-on assignment",
-              "description": "Concrete practical objective",
-              "type": "practical",
-              "estimatedTime": {"hours": 1, "minutes": 0},
-              "order": 1,
-              "isRequired": true
-            }
+            {"title": "Specific concept name", "estimatedTime": {"hours": 0, "minutes": 45}},
+            {"title": "Another specific concept", "estimatedTime": {"hours": 0, "minutes": 45}}
           ]
         }
-      ],
-      "moduleProject": {
-        "title": "Module project",
-        "description": "Concrete project deliverables",
-        "requirements": ["Req 1", "Req 2", "Req 3"],
-        "estimatedTime": {"hours": 4, "minutes": 0},
-        "difficulty": "${levelName}"
-      }
+      ]
     }
   ]
 }`;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Normalize the lightweight expansion output into full module structure
+// ─────────────────────────────────────────────────────────────────────────────
+
+function normalizeExpansionToFullLevel(levelData, expansionOutput) {
+  const levelName = levelData.level;
+  const plannerModules = levelData.modules || [];
+  const expandedModules = expansionOutput.modules || [];
+
+  const assembledModules = plannerModules.map((plannerMod, mIdx) => {
+    // Match by index (modules are ordered)
+    const expanded = expandedModules[mIdx] || {};
+    const expandedTopics = expanded.topics || [];
+
+    const moduleToken = slugifyFragment(plannerMod.title, `module-${mIdx + 1}`);
+    const moduleId = plannerMod.id || `${levelName}-module-${mIdx + 1}-${moduleToken}`;
+
+    // Build full topics from expanded units
+    const topics = expandedTopics.map((topicData, tIdx) => {
+      const topicToken = slugifyFragment(topicData.title, `topic-${tIdx + 1}`);
+      const topicId = `${moduleId}-topic-${tIdx + 1}-${topicToken}`;
+
+      const subtopics = (topicData.units || []).map((unit, uIdx) => {
+        const unitToken = slugifyFragment(unit.title, `subtopic-${uIdx + 1}`);
+        return {
+          id: `${topicId}-subtopic-${uIdx + 1}-${unitToken}`,
+          title: unit.title,
+          description: '',
+          keyPoints: [],
+          estimatedTime: unit.estimatedTime || { hours: 0, minutes: 45 },
+          order: uIdx + 1,
+          tasks: [],
+          resources: { videos: [], documentation: [], tutorials: [] },
+          isEnriched: false,
+        };
+      });
+
+      return {
+        id: topicId,
+        title: topicData.title,
+        description: '',
+        learningOutcomes: [],
+        estimatedTime: topicData.estimatedTime || { hours: 2, minutes: 0 },
+        order: tIdx + 1,
+        subtopics,
+        practicalTasks: [],
+      };
+    });
+
+    return {
+      id: moduleId,
+      title: plannerMod.title,
+      description: '',
+      learningObjectives: expanded.learningObjectives || plannerMod.learningObjectives || [],
+      estimatedTime: plannerMod.estimatedTime || { hours: 10, minutes: 0 },
+      order: mIdx + 1,
+      topics,
+      moduleProject: plannerMod.moduleProject || null,
+    };
+  });
+
+  return {
+    level: levelData.level,
+    name: levelData.level,
+    title: levelData.title,
+    description: levelData.description || levelData.title,
+    prerequisites: levelData.prerequisites || [],
+    learningObjectives: levelData.learningObjectives || [],
+    estimatedTime: levelData.estimatedTime || { hours: 50, minutes: 0 },
+    modules: assembledModules,
+    topics: [], // No duplication — topics live inside modules only
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Expand a single level — ONE LLM call for all modules (~2000-3000 tokens out)
+// ─────────────────────────────────────────────────────────────────────────────
+
 async function expandSingleLevel(skillName, levelData) {
   const levelName = levelData.level;
-  console.log(`   [Learning Layer:${levelName}] Expanding level...`);
+  const moduleCount = (levelData.modules || []).length;
+  console.log(`   [Learning Layer:${levelName}] Expanding ${moduleCount} modules in ONE call...`);
 
   const prompt = buildLevelExpansionPrompt(skillName, levelData);
 
   const validated = await generateStructuredWithRetries({
     label: `Learning:${skillName}:${levelName}`,
     prompt,
-    schema: detailedLevelSchema,
+    schema: learningLevelExpansionSchema,
     model: SKILL_BUILDER_MODEL,
     temperature: 0.1,
-    maxTokens: 7800,
-    systemPrompt: `You are a meticulous curriculum learning API for ${skillName}. Preserve planner intent and output strict JSON only.`,
+    maxTokens: 5000,
+    systemPrompt: `You are a curriculum JSON API. Expand topics into units for the ${levelName} level of "${skillName}". Output only titles and time estimates. Strict JSON, no markdown.`,
   });
 
-  const wrappedForNormalization = { levels: [validated] };
-  const normalized = normalizeGeneratedIdsAndOrder(wrappedForNormalization);
-  const sanitized = sanitizeGeneratedSkillPayload(normalized);
+  const fullLevel = normalizeExpansionToFullLevel(levelData, validated);
+
+  // Run sanitization pipeline
+  const wrapped = { levels: [fullLevel] };
+  const sanitized = sanitizeGeneratedSkillPayload(wrapped);
   const finalLevel = sanitized.levels[0];
 
   prefixLevelIds(finalLevel, levelName);
 
-  console.log(`   [Learning Layer:${levelName}] Expanded ${finalLevel.modules?.length || 0} modules`);
+  const totalTopics = (finalLevel.modules || []).reduce((sum, m) => sum + (m.topics?.length || 0), 0);
+  const totalUnits = (finalLevel.modules || []).reduce((sum, m) =>
+    sum + (m.topics || []).reduce((ts, t) => ts + (t.subtopics?.length || 0), 0), 0);
 
+  console.log(`   [Learning Layer:${levelName}] ✓ ${moduleCount} modules, ${totalTopics} topics, ${totalUnits} units`);
   return finalLevel;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Expand full roadmap plan (1 call per level = 3 calls total)
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function expandSkillRoadmapPlan(skillPlan) {
   console.log(`[Learning Layer] Expanding roadmap for: "${skillPlan.skillName}"`);
@@ -183,6 +205,7 @@ async function expandSkillRoadmapPlan(skillPlan) {
     const expandedLevel = await expandSingleLevel(skillPlan.skillName, levelData);
     expandedLevels.push(expandedLevel);
 
+    // Pause between levels to respect rate limits
     if (expandedLevels.length < (skillPlan.levels || []).length) {
       await wait(2000);
     }
@@ -196,7 +219,6 @@ async function expandSkillRoadmapPlan(skillPlan) {
   sanitizeGeneratedSkillPayload(assembled);
 
   console.log(`[Learning Layer] Expansion complete: ${expandedLevels.length} levels`);
-
   return assembled;
 }
 

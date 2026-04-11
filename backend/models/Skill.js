@@ -559,26 +559,27 @@ skillSchema.methods.updateEnrichmentStatus = function() {
   const levelsToCheck = this.levels?.length > 0 ? this.levels : this.roadmap;
   
   levelsToCheck?.forEach(level => {
-    const topics = level.topics || [];
-    totalTopics += topics.length;
+    const hasModules = Array.isArray(level.modules) && level.modules.length > 0;
     
-    topics.forEach(topic => {
-      if (topic.isEnriched) {
-        enrichedTopics++;
-      }
-    });
-    
-    // Also count module topics if present
-    level.modules?.forEach(module => {
-      const moduleTopics = module.topics || [];
-      totalTopics += moduleTopics.length;
-      
-      moduleTopics.forEach(topic => {
+    if (hasModules) {
+      level.modules.forEach(module => {
+        const moduleTopics = module.topics || [];
+        totalTopics += moduleTopics.length;
+        moduleTopics.forEach(topic => {
+          if (topic.isEnriched) {
+            enrichedTopics++;
+          }
+        });
+      });
+    } else {
+      const topics = level.topics || [];
+      totalTopics += topics.length;
+      topics.forEach(topic => {
         if (topic.isEnriched) {
           enrichedTopics++;
         }
       });
-    });
+    }
   });
   
   this.enrichmentStatus = {
