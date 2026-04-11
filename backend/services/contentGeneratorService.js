@@ -1,5 +1,6 @@
 const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
+const { fetchTopicResources } = require('./skillResourceService');
 
 // -------------------------------------------------------
 // TYPE-SPECIFIC CONTENT INSTRUCTIONS
@@ -15,6 +16,15 @@ const TYPE_INSTRUCTIONS = {
     '"whyItMatters" should connect this concept to real production codebases.',
     '"exampleCode" should be a concise, runnable demonstration.',
     '"challenge" should be null for concept units.'
+  ].join(' '),
+
+  'deep-dive': [
+    'Go deeper than normal explanation: include internals, edge cases, and design trade-offs.',
+    '"description" should explain underlying mechanics and why they matter in production scenarios.',
+    '"whyItMatters" should connect internals knowledge to debugging, performance, or architecture decisions.',
+    '"exampleCode" should highlight an implementation detail, instrumentation approach, or under-the-hood behavior.',
+    '"commonMistakes" should include misconceptions that happen when developers only know surface-level usage.',
+    '"challenge" should be null for deep-dive units unless explicitly practice-oriented.'
   ].join(' '),
 
   practice: [
@@ -43,6 +53,15 @@ const TYPE_INSTRUCTIONS = {
     '"challenge" should be null for pitfall units.'
   ].join(' '),
 
+  'real-world-case': [
+    'Frame the unit as a concrete production scenario, incident, or delivery constraint.',
+    '"description" should explain context, decision points, and final outcome in a realistic team environment.',
+    '"whyItMatters" should emphasize transferable lessons for production delivery.',
+    '"exampleCode" should show a practical snippet tied to the case (or null if narrative-only).',
+    '"keyTakeaways" should focus on decisions, trade-offs, and operational outcomes.',
+    '"challenge" should be null unless the case naturally leads into a build exercise.'
+  ].join(' '),
+
   capstone: [
     'This is a mini-project that synthesizes everything in the module.',
     '"description" should outline the project: what the learner will build and why.',
@@ -50,7 +69,185 @@ const TYPE_INSTRUCTIONS = {
     '"exampleCode" should show a key architectural snippet from the finished project.',
     '"keyTakeaways" should summarize the skills demonstrated by completing this project.',
     '"commonMistakes" should list architectural mistakes to avoid in this type of project.'
+  ].join(' '),
+
+  'real-world-case': [
+    'This is a case-study grounded in a realistic production scenario.',
+    '"description" should set the context: the system, constraints, and problem being solved.',
+    '"whyItMatters" should connect the case to common situations engineers face in real teams and codebases.',
+    '"exampleCode" should show key excerpts or simplified versions of the real-world implementation.',
+    '"commonMistakes" should describe incorrect decisions or approaches that teams often take in this scenario.',
+    '"challenge" should be an optional follow-up task asking the learner to adapt the case to a new but similar context (or null if not applicable).'
   ].join(' ')
+};
+
+const EMPTY_RESOURCES = {
+  videos: [],
+  documentation: [],
+  tutorials: []
+};
+
+const DEFAULT_RESOURCE_RETRY_TTL_MS = 6 * 60 * 60 * 1000;
+const parsedRetryTtl = Number.parseInt(process.env.RESOURCE_FETCH_RETRY_TTL_MS || '', 10);
+const RESOURCE_FETCH_RETRY_TTL_MS = Number.isFinite(parsedRetryTtl) && parsedRetryTtl > 0
+  ? parsedRetryTtl
+  : DEFAULT_RESOURCE_RETRY_TTL_MS;
+
+function hasNonEmptyResources(resources) {
+  if (!resources || typeof resources !== 'object') return false;
+  const videos = Array.isArray(resources.videos) ? resources.videos : [];
+  const documentation = Array.isArray(resources.documentation) ? resources.documentation : [];
+  const tutorials = Array.isArray(resources.tutorials) ? resources.tutorials : [];
+  return videos.length > 0 || documentation.length > 0 || tutorials.length > 0;
+}
+
+function normalizeResources(resources) {
+  if (!resources || typeof resources !== 'object') return { ...EMPTY_RESOURCES };
+  return {
+    videos: Array.isArray(resources.videos) ? resources.videos : [],
+    documentation: Array.isArray(resources.documentation) ? resources.documentation : [],
+    tutorials: Array.isArray(resources.tutorials) ? resources.tutorials : []
+  };
+}
+
+function parseTimestamp(value) {
+  if (!value) return null;
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function shouldAttemptResourceFetch(unit, nowMs) {
+  if (hasNonEmptyResources(unit.resources)) {
+    return false;
+  }
+
+  const lastAttemptRaw = unit.resourcesLastAttemptedAt || unit.resourcesFetchedAt;
+  const lastAttemptMs = parseTimestamp(lastAttemptRaw);
+
+  if (!lastAttemptMs) {
+    return true;
+  }
+
+  return nowMs - lastAttemptMs >= RESOURCE_FETCH_RETRY_TTL_MS;
+}
+
+/**
+ * Enriches resources for roadmap units on-demand and persists into roadmapData.
+ *
+ * @param {string} blueprintId
+ * @param {string} domainId
+ * @param {string} topicId
+ * @param {Object} context
+ * @param {string} [context.careerName]
+ * @param {string} [context.toolName]
+ * @param {string} [context.moduleName]
+ * @param {Object} opts
+ * @param {string|null} [opts.unitId]
+ */
+exports.enrichRoadmapUnitResources = async (
+  blueprintId,
+  domainId,
+  topicId,
+  context = {},
+  opts = {}
+) => {
+  const { careerName = 'Software Developer', toolName = '', moduleName = '' } = context;
+  const { unitId = null } = opts;
+
+  const blueprint = await CareerRoadmap.findById(blueprintId);
+  if (!blueprint) {
+    throw new Error('Blueprint not found');
+  }
+
+  const domainIdLower = String(domainId).toLowerCase();
+  const topicIdLower = String(topicId).toLowerCase();
+  const unitIdLower = unitId ? String(unitId).toLowerCase() : null;
+
+  const domain = blueprint.roadmapData?.domains?.find(
+    d => d.id === domainId || d.id?.toLowerCase() === domainIdLower
+  );
+  if (!domain) {
+    throw new Error('Domain not found in roadmap');
+  }
+
+  const topic = domain.topics?.find(
+    t => t.id === topicId || t.id?.toLowerCase() === topicIdLower
+  );
+  if (!topic || !Array.isArray(topic.units)) {
+    throw new Error('Topic not found in domain');
+  }
+
+  let resourcesEnrichedCount = 0;
+  let isUpdated = false;
+  const nowMs = Date.now();
+  const resourceScope = [toolName, moduleName, topic.name].filter(Boolean).join(' ');
+  const resourceSkillName = [careerName, toolName].filter(Boolean).join(' ').trim() || 'Software Developer';
+
+  for (const unit of topic.units) {
+    const currentUnitId = String(unit.id || '');
+
+    if (unitIdLower && currentUnitId.toLowerCase() !== unitIdLower) {
+      continue;
+    }
+
+    const hasResources = hasNonEmptyResources(unit.resources);
+    if (hasResources) {
+      if (unit.resourcesFetched !== true || unit.resourcesFetchStatus !== 'success') {
+        unit.resourcesFetched = true;
+        unit.resourcesFetchStatus = 'success';
+        if (!unit.resourcesFetchedAt) {
+          unit.resourcesFetchedAt = new Date(nowMs).toISOString();
+        }
+        isUpdated = true;
+      }
+      continue;
+    }
+
+    if (!shouldAttemptResourceFetch(unit, nowMs)) {
+      continue;
+    }
+
+    const attemptedAt = new Date().toISOString();
+
+    const resourceQuery = [resourceScope, unit.title].filter(Boolean).join(' ').trim() || unit.title;
+
+    let fetchedResources = { ...EMPTY_RESOURCES };
+    let fetchStatus = 'empty';
+    try {
+      fetchedResources = normalizeResources(await fetchTopicResources(resourceQuery, resourceSkillName));
+      if (hasNonEmptyResources(fetchedResources)) {
+        fetchStatus = 'success';
+      }
+    } catch (error) {
+      fetchStatus = 'failed';
+      console.warn(`⚠️ [Content Resources] Resource fetch failed for unit "${unit.title}": ${error.message}`);
+    }
+
+    unit.resources = fetchedResources;
+    unit.resourcesLastAttemptedAt = attemptedAt;
+    unit.resourcesFetchStatus = fetchStatus;
+
+    if (fetchStatus === 'success') {
+      unit.resourcesFetched = true;
+      unit.resourcesFetchedAt = attemptedAt;
+      resourcesEnrichedCount += 1;
+    } else {
+      unit.resourcesFetched = false;
+      unit.resourcesFetchedAt = null;
+    }
+
+    isUpdated = true;
+  }
+
+  if (isUpdated) {
+    blueprint.markModified('roadmapData');
+    await blueprint.save();
+  }
+
+  return {
+    units: topic.units,
+    resourcesEnrichedCount
+  };
 };
 
 /**
@@ -129,7 +326,7 @@ FOR EVERY UNIT, produce a JSON object with these 7 fields:
 6. "exampleCode" — A practical ${toolName || ''} code snippet (or null if purely conceptual).
    - Use ${currentYear} syntax and modern APIs. Include inline comments.
    - For pitfall units: show WRONG code first (commented "// ❌ Wrong"), then CORRECT (commented "// ✅ Correct").
-7. "challenge" — For practice/capstone units ONLY (null for concept/pattern/pitfall):
+7. "challenge" — Required for practice/capstone, optional for real-world-case, null for concept/deep-dive/pattern/pitfall:
    { "prompt": "What to build...", "hints": ["Hint 1", "Hint 2"], "starterCode": "// optional starter" }
 
 ---

@@ -16,6 +16,8 @@ const { tavily } = require("@tavily/core");
 const TrendScoutResponse = require('../models/TrendScoutResponse');
 const { callRoadmapLLMGroq, parseJSONResponse } = require('./roadmapLLMService');
 
+const TREND_SIGNAL_MODEL = process.env.TREND_SCOUT_SIGNAL_MODEL  || 'llama-3.1-8b-instant';
+
 // ────────────────────────────────────────
 // IN-MEMORY CACHE (Redis-ready interface)
 // ────────────────────────────────────────
@@ -337,7 +339,7 @@ RULES:
 - If a category has no data, return empty array []`;
 
     const raw = await callRoadmapLLMGroq(extractionPrompt, {
-      model: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+      model: TREND_SIGNAL_MODEL,
       temperature: 0.1,
       maxTokens: 1500,
       systemPrompt: 'You are a precise data extraction system. Output strict JSON only, no markdown or explanations.'

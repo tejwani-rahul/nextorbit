@@ -14,7 +14,7 @@ import {
   selectSuccessMessage
 } from '../../store/slices/levelEnrollmentSlice';
 import { syncLearningProgress } from '../../store/slices/learningSlice';
-import { Lock, Unlock, CheckCircle, ArrowRight, BookOpen, Award } from 'lucide-react';
+import { Lock, Unlock, CheckCircle, ArrowRight, BookOpen, Clock, Activity, AlertCircle } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 
 const CourseOverview = () => {
@@ -116,28 +116,38 @@ const CourseOverview = () => {
     return 'text-purple-700';
   };
 
+  // Build levels data from module-aware levels structure.
+  const buildLevelData = (levelName) => {
+    const levelData = skill?.levels?.find(l => l.level === levelName || l.name === levelName);
+    
+    if (!levelData) return { name: levelName, title: levelName.charAt(0).toUpperCase() + levelName.slice(1), description: '', topics: 0, modules: 0, estimatedHours: 0, learningObjectives: [] };
+    
+    const modules = levelData.modules?.length || 0;
+    const directTopics = levelData.topics?.length || 0;
+    const moduleTopics = (levelData.modules || []).reduce((sum, m) => sum + (m.topics?.length || 0), 0);
+    const totalTopics = directTopics + moduleTopics;
+    const hours = levelData.estimatedTime?.hours || 0;
+    const minutes = levelData.estimatedTime?.minutes || 0;
+    const estimatedHours = hours + Math.round(minutes / 60);
+    
+    return {
+      name: levelName,
+      title: levelData.title || levelName.charAt(0).toUpperCase() + levelName.slice(1),
+      description: levelData.description || '',
+      topics: totalTopics,
+      modules,
+      estimatedHours,
+      learningObjectives: levelData.learningObjectives || []
+    };
+  };
+
   const levels = [
-    { 
-      name: 'beginner', 
-      title: 'Beginner', 
-      description: 'Start your journey with fundamental concepts',
-      topics: skill?.roadmap?.find(r => r.name === 'beginner')?.topics?.length || 0
-    },
-    { 
-      name: 'intermediate', 
-      title: 'Intermediate', 
-      description: 'Build on basics with more advanced topics',
-      topics: skill?.roadmap?.find(r => r.name === 'intermediate')?.topics?.length || 0
-    },
-    { 
-      name: 'advanced', 
-      title: 'Advanced', 
-      description: 'Master complex concepts and real-world applications',
-      topics: skill?.roadmap?.find(r => r.name === 'advanced')?.topics?.length || 0
-    },
+    buildLevelData('beginner'),
+    buildLevelData('intermediate'),
+    buildLevelData('advanced'),
   ];
 
-  if ((skillLoading || loading) && !skill) {
+  if ((skillLoading || loading || (skill && skill._id !== id && skill.id !== id))) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -151,7 +161,7 @@ const CourseOverview = () => {
     );
   }
 
-  if (!skill) {
+  if (!skill || (skill._id !== id && skill.id !== id)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
         <DashboardNavbar mobileTitle="Skill Learning" />
@@ -171,151 +181,167 @@ const CourseOverview = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      <DashboardNavbar mobileTitle="Skill Learning" />
+    <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
+      <DashboardNavbar mobileTitle="Course Overview" />
       
-      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        {/* Success Message */}
-        {successMessage && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-green-200 rounded-4xl text-green-700 flex items-center justify-between shadow-xl">
-            <span>{successMessage}</span>
-            <button onClick={() => dispatch(clearSuccessMessage())} className="text-green-700 hover:text-green-900">
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div className="mb-6 p-4 bg-white/80 backdrop-blur-xl border border-red-200 rounded-4xl text-red-700 flex items-center justify-between shadow-xl">
-            <span>{error}</span>
-            <button onClick={() => dispatch(clearError())} className="text-red-700 hover:text-red-900">
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Course Header */}
-        <div className="mb-8">
-          <button
-            onClick={() => navigate('/skills')}
-            className="hidden lg:flex text-gray-600 hover:text-gray-900 mb-4 items-center space-x-2 transition-colors"
-          >
-            <span>←</span>
-            <span>Back to Courses</span>
-          </button>
+      <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-5xl mx-auto">
+        
+        {/* Top Header Info */}
+        <div className="w-full h-fit space-y-8 z-10 bg-white border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-sm">
           
-          <div className={`backdrop-blur-xl border rounded-4xl shadow-xl p-8 ${
-            enrollment?.levels?.beginner?.completed && 
-            enrollment?.levels?.intermediate?.completed && 
-            enrollment?.levels?.advanced?.completed
-              ? 'bg-linear-to-br from-blue-50 to-purple-50 border-purple-300 border-2'
-              : 'bg-white/80 border-gray-200'
-          }`}>
-            <div className="flex items-start gap-6">
-              <div className="w-20 h-20 rounded-3xl bg-linear-to-br from-slate-50 to-slate-100 border border-gray-200 flex items-center justify-center text-4xl shrink-0 shadow-sm">
-                {skill.icon || <BookOpen className="w-10 h-10 text-gray-700" />}
+          {/* Messages */}
+          {successMessage && (
+            <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+              <div className="flex items-center gap-3">
+                <CheckCircle className="w-5 h-5 text-emerald-600" />
+                <span className="font-medium text-sm">{successMessage}</span>
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="text-4xl font-bold text-gray-900">{skill.name}</h1>
-                  {enrollment?.levels?.beginner?.completed && 
-                   enrollment?.levels?.intermediate?.completed && 
-                   enrollment?.levels?.advanced?.completed && (
-                    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r from-blue-500 to-purple-600 text-white shadow-lg">
-                      <Award className="w-5 h-5" />
-                      <span className="font-semibold">Completed</span>
-                    </div>
-                  )}
-                </div>
-                <p className="text-lg text-gray-500 mb-4">{skill.description}</p>
-                <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
-                  <span className="px-3 py-1 bg-slate-100 text-gray-700 rounded-full border border-gray-200">{skill.category}</span>
-                  <span>•</span>
-                  <span>{levels.reduce((sum, l) => sum + l.topics, 0)} total topics</span>
-                </div>
+              <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-600 hover:text-emerald-900 transition-colors">✕</button>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+              <div className="flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 text-red-600" />
+                <span className="font-medium text-sm">{error}</span>
               </div>
+              <button onClick={() => dispatch(clearError())} className="text-red-600 hover:text-red-900 transition-colors">✕</button>
+            </div>
+          )}
+
+          <div className="space-y-6">
+            <button 
+              onClick={() => navigate('/skills')} 
+              className="group flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-slate-900 transition-colors"
+            >
+              <ArrowRight className="w-4 h-4 rotate-180 group-hover:-translate-x-1 transition-transform" />
+              Back to Courses
+            </button>
+            
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100/80 border border-slate-200/60 text-xs font-semibold text-slate-600 uppercase tracking-widest backdrop-blur-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+              {skill.category}
+            </div>
+            
+            <h1 className="text-5xl lg:text-7xl font-medium tracking-tight text-slate-900 leading-[1.05]">
+              {skill.name}
+            </h1>
+            
+            {enrollment?.levels?.beginner?.completed && 
+             enrollment?.levels?.intermediate?.completed && 
+             enrollment?.levels?.advanced?.completed && (
+              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-bold tracking-wide">
+                <CheckCircle className="w-4 h-4" />
+                Mastered
+              </span>
+            )}
+            
+            <p className="text-lg text-slate-500 leading-relaxed max-w-md pt-2">
+              {skill.description}
+            </p>
+          </div>
+          
+          <div className="flex flex-wrap gap-8 pt-8 border-t border-slate-100">
+            {levels.reduce((sum, l) => sum + l.modules, 0) > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.modules, 0)}</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Modules</span>
+              </div>
+            )}
+            <div className="w-px h-12 bg-slate-100 self-center"></div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.topics, 0)}</span>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Topics</span>
+            </div>
+            <div className="w-px h-12 bg-slate-100 self-center"></div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.estimatedHours, 0)}<span className="text-2xl text-slate-400">h</span></span>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Duration</span>
             </div>
           </div>
         </div>
 
-        {/* Level Cards */}
-        <div className="grid gap-6 md:grid-cols-3">
-          {levels.map((level) => {
+        {/* Bottom Body - The Path */}
+        <div className="w-full flex flex-col gap-6 lg:gap-8 pb-32 mt-4">
+          {levels.map((level, index) => {
             const status = getLevelStatus(level.name);
             const progress = getLevelProgress(level.name);
+            const isLocked = !status.isUnlocked;
             
             return (
-              <div
-                key={level.name}
-                className={`bg-white/80 backdrop-blur-xl border border-gray-200 rounded-4xl p-6 shadow-xl ${
-                  !status.isUnlocked ? 'opacity-60' : ''
-                }`}
+              <div 
+                key={level.name} 
+                className={`group relative p-8 lg:p-10 rounded-[2rem] bg-white border border-slate-200/60 transition-all duration-500 ${isLocked ? 'opacity-60 grayscale-[0.3]' : 'hover:shadow-[0_8px_40px_rgb(0,0,0,0.04)] hover:border-slate-300'}`}
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-2xl font-bold text-gray-900">
+                
+                {/* Top row: Number and Status Icon */}
+                <div className="flex justify-between items-start mb-10">
+                  <span className={`text-6xl lg:text-7xl font-light tracking-tighter tabular-nums transition-colors duration-500 ${isLocked ? 'text-slate-100' : 'text-slate-200 group-hover:text-slate-300'}`}>
+                    0{index + 1}
+                  </span>
+                  <div className={`p-3 rounded-2xl transition-colors duration-300 ${status.isCompleted ? 'bg-emerald-50 text-emerald-600' : status.isEnrolled ? 'bg-slate-900 text-white shadow-md' : isLocked ? 'bg-slate-50 text-slate-300' : 'bg-slate-50 text-slate-500 border border-slate-200/60'}`}>
+                    {status.isCompleted ? <CheckCircle className="w-6 h-6" /> : status.isEnrolled ? <Activity className="w-6 h-6" /> : isLocked ? <Lock className="w-6 h-6" /> : <Unlock className="w-6 h-6" />}
+                  </div>
+                </div>
+                
+                {/* Content */}
+                <div className="space-y-4 mb-10">
+                  <h3 className={`text-3xl lg:text-4xl font-medium tracking-tight ${isLocked ? 'text-slate-400' : 'text-slate-900'}`}>
                     {level.title}
                   </h3>
-                  {getLevelIcon(level.name)}
-                </div>
-                
-                <p className="text-gray-500 mb-4 min-h-12">{level.description}</p>
-                
-                <div className="mb-4">
-                  <div className="flex justify-between text-sm text-gray-700 mb-2">
-                    <span>{level.topics} topics</span>
-                    {status.isEnrolled && (
-                      <span className="font-semibold">{progress.percentage}%</span>
-                    )}
-                  </div>
-                  {status.isEnrolled && (
-                    <div className="w-full bg-slate-100 rounded-full h-3 border border-gray-200">
-                      <div
-                        className={`h-3 rounded-full ${
-                          level.name === 'beginner' ? 'bg-[#416BB3]' :
-                          level.name === 'intermediate' ? 'bg-[#416BB3]' :
-                          'bg-[#416BB3]'
-                        }`}
-                        style={{ width: `${progress.percentage}%` }}
-                      />
-                    </div>
+                  <p className="text-slate-500 leading-relaxed max-w-xl text-lg">
+                    {level.description || 'Master the essential concepts and build a strong foundation for your journey.'}
+                  </p>
+
+                  {/* Learning Objectives (subtle) */}
+                  {!isLocked && level.learningObjectives?.length > 0 && (
+                     <div className="pt-4 flex flex-wrap gap-2">
+                        {level.learningObjectives.slice(0, 3).map((obj, objIdx) => (
+                           <span key={objIdx} className="inline-flex px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-xs font-medium text-slate-600">
+                             {obj}
+                           </span>
+                        ))}
+                     </div>
                   )}
                 </div>
-
-                {/* Action Button */}
-                {!status.isUnlocked ? (
-                  <button
-                    disabled
-                    className="w-full py-3 bg-slate-100 text-gray-400 rounded-full font-medium cursor-not-allowed border border-gray-200"
-                  >
-                    <Lock className="w-4 h-4 inline mr-2" />
-                    Complete Previous Level
-                  </button>
-                ) : status.isCompleted ? (
-                  <button
-                    onClick={() => handleContinueLevel(level.name)}
-                    className="w-full py-3 bg-[#416BB3] text-white rounded-full hover:bg-[#35588f] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
-                  >
-                    <CheckCircle className="w-5 h-5" />
-                    <span>Review</span>
-                  </button>
-                ) : status.isEnrolled ? (
-                  <button
-                    onClick={() => handleContinueLevel(level.name)}
-                    className="w-full py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium flex items-center justify-center space-x-2 shadow-lg"
-                  >
-                    <span>Continue</span>
-                    <ArrowRight className="w-5 h-5" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleEnrollInLevel(level.name)}
-                    disabled={loading}
-                    className="w-full py-3 bg-[#111827] text-white rounded-full hover:bg-[#1f2937] transition font-medium disabled:opacity-50 shadow-lg"
-                  >
-                    {loading ? 'Enrolling...' : 'Enroll in Level'}
-                  </button>
-                )}
+                
+                {/* Footer / Action */}
+                <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+                  {/* Meta / Progress */}
+                  <div className="flex-1 w-full sm:max-w-xs">
+                    {status.isEnrolled && !status.isCompleted ? (
+                      <div>
+                        <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
+                          <span>Progress</span>
+                          <span className="text-slate-900">{progress.percentage}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-slate-900 rounded-full transition-all duration-1000 ease-out" style={{ width: `${progress.percentage}%` }} />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-6 text-sm font-medium text-slate-400">
+                         <span className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> {level.modules > 0 ? `${level.modules} Modules` : `${level.topics} Topics`}</span>
+                         {level.estimatedHours > 0 && <span className="flex items-center gap-2"><Clock className="w-4 h-4" /> ~{level.estimatedHours}h</span>}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Action Button */}
+                  <div className="mt-4 sm:mt-0 w-full sm:w-auto">
+                    {isLocked ? (
+                       <button disabled className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-50 text-slate-400 text-sm font-semibold border border-slate-200 cursor-not-allowed">Locked</button>
+                    ) : status.isCompleted ? (
+                       <button onClick={() => handleContinueLevel(level.name)} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-white text-slate-900 text-sm font-semibold border border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all">Review Material</button>
+                    ) : status.isEnrolled ? (
+                       <button onClick={() => handleContinueLevel(level.name)} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 hover:shadow-lg transition-all flex items-center justify-center gap-2">Continue <ArrowRight className="w-4 h-4" /></button>
+                    ) : (
+                       <button onClick={() => handleEnrollInLevel(level.name)} disabled={loading} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 hover:shadow-lg transition-all disabled:opacity-50">{loading ? 'Starting...' : 'Start Level'}</button>
+                    )}
+                  </div>
+                </div>
+                
               </div>
             );
           })}
