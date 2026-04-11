@@ -45,6 +45,70 @@ function isDomain(url, domainSet) {
   } catch { return false; }
 }
 
+function normalizeId(value) {
+  return value === undefined || value === null ? '' : String(value);
+}
+
+function hasResourceData(resources) {
+  if (!resources || typeof resources !== 'object') return false;
+  return Boolean(
+    (resources.videos || []).length
+    || (resources.documentation || []).length
+    || (resources.tutorials || []).length
+  );
+}
+
+function buildEmptyResources() {
+  return {
+    videos: [],
+    documentation: [],
+    tutorials: [],
+  };
+}
+
+async function mapWithConcurrency(items, concurrency, worker) {
+  const safeItems = Array.isArray(items) ? items : [];
+  const maxConcurrency = Math.max(1, Math.floor(concurrency || 1));
+
+  let nextIndex = 0;
+
+  const workers = Array.from({ length: Math.min(maxConcurrency, safeItems.length) }, async () => {
+    while (nextIndex < safeItems.length) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+      // eslint-disable-next-line no-await-in-loop
+      await worker(safeItems[currentIndex], currentIndex);
+    }
+  });
+
+  await Promise.all(workers);
+}
+
+function findTopicInSkill(skill, topicId) {
+  const normalizedTopicId = normalizeId(topicId);
+  const levels = Array.isArray(skill.levels) ? skill.levels : [];
+
+  for (const level of levels) {
+    for (const topic of (level.topics || [])) {
+      const candidateId = normalizeId(topic.id || topic._id?.toString());
+      if (candidateId === normalizedTopicId) {
+        return { levelRef: level, moduleRef: null, topicRef: topic };
+      }
+    }
+
+    for (const mod of (level.modules || [])) {
+      for (const topic of (mod.topics || [])) {
+        const candidateId = normalizeId(topic.id || topic._id?.toString());
+        if (candidateId === normalizedTopicId) {
+          return { levelRef: level, moduleRef: mod, topicRef: topic };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 // ─── Core: Tavily search helper ──────────────────────
 
 async function tavilySearch(query, options = {}) {
@@ -190,18 +254,19 @@ async function enrichSkillWithResources(skillId) {
   let topicsProcessed = 0;
   let resourcesAdded = 0;
 
-  // Walk through levels → modules → topics  OR  legacy roadmap → topics
-  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+  // Walk through levels → modules → topics (or level-level direct topics)
+  const levels = Array.isArray(skill.levels) ? skill.levels : [];
 
   for (const level of levels) {
     const modules = level.modules || [];
     const topics  = level.topics  || [];
 
-    // Direct topics (legacy roadmap)
+    // Direct topics on level object
     for (const topic of topics) {
-      if (topic.resources?.videos?.length > 0) continue; // already enriched
+      if (hasResourceData(topic.resources)) continue;
       const resources = await fetchTopicResources(topic.title, skill.name);
       topic.resources = resources;
+      topic.isEnriched = hasResourceData(resources);
       topicsProcessed++;
       resourcesAdded += resources.videos.length + resources.documentation.length + resources.tutorials.length;
     }
@@ -209,9 +274,10 @@ async function enrichSkillWithResources(skillId) {
     // Module-based topics (new LLM structure)
     for (const mod of modules) {
       for (const topic of (mod.topics || [])) {
-        if (topic.resources?.videos?.length > 0) continue;
+        if (hasResourceData(topic.resources)) continue;
         const resources = await fetchTopicResources(topic.title, skill.name);
         topic.resources = resources;
+        topic.isEnriched = hasResourceData(resources);
         topicsProcessed++;
         resourcesAdded += resources.videos.length + resources.documentation.length + resources.tutorials.length;
       }
@@ -239,30 +305,16 @@ async function getTopicWithResources(skillId, topicId) {
   const skill = await Skill.findById(skillId);
   if (!skill) throw new Error('Skill not found');
 
-  // Search across levels/modules/topics for the target topicId
-  let target = null;
-
-  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
-  for (const level of levels) {
-    for (const topic of (level.topics || [])) {
-      if ((topic.id || topic._id?.toString()) === topicId) { target = topic; break; }
-    }
-    if (target) break;
-    for (const mod of (level.modules || [])) {
-      for (const topic of (mod.topics || [])) {
-        if ((topic.id || topic._id?.toString()) === topicId) { target = topic; break; }
-      }
-      if (target) break;
-    }
-    if (target) break;
-  }
+  const locatedTopic = findTopicInSkill(skill, topicId);
+  const target = locatedTopic?.topicRef;
 
   if (!target) throw new Error('Topic not found');
 
   // Fetch live if empty
-  if (!target.resources?.videos?.length) {
+  if (!hasResourceData(target.resources)) {
     const resources = await fetchTopicResources(target.title, skill.name);
     target.resources = resources;
+    target.isEnriched = hasResourceData(resources);
     await skill.save();
   }
 
@@ -275,11 +327,72 @@ async function getTopicWithResources(skillId, topicId) {
   };
 }
 
+/**
+ * Get all units (subtopics) in a topic with resources.
+ * If any unit misses resources, generate for all missing units and persist on the Skill document.
+ */
+async function getTopicUnitsWithResources(skillId, topicId) {
+  const skill = await Skill.findById(skillId);
+  if (!skill) throw new Error('Skill not found');
+
+  const locatedTopic = findTopicInSkill(skill, topicId);
+  const topicRef = locatedTopic?.topicRef;
+
+  if (!topicRef) throw new Error('Topic not found');
+
+  const units = Array.isArray(topicRef.subtopics) ? topicRef.subtopics : [];
+  if (!units.length) {
+    return {
+      topicId: topicRef.id || topicRef._id?.toString(),
+      topicTitle: topicRef.title,
+      units: [],
+      source: 'cache'
+    };
+  }
+
+  let generatedAny = false;
+  const unitsMissingResources = units
+    .map((unit, index) => ({ unit, index }))
+    .filter(({ unit }) => !hasResourceData(unit.resources));
+
+  await mapWithConcurrency(unitsMissingResources, 3, async ({ unit, index }) => {
+    const unitTitle = String(unit?.title || `Unit ${index + 1}`).trim();
+    const queryTitle = `${topicRef.title} - ${unitTitle}`;
+    const resources = await fetchTopicResources(queryTitle, skill.name);
+
+    unit.resources = hasResourceData(resources) ? resources : buildEmptyResources();
+    unit.isEnriched = hasResourceData(unit.resources);
+    unit.resourcesGeneratedAt = new Date();
+    generatedAny = true;
+  });
+
+  if (generatedAny) {
+    skill.markModified('levels');
+    await skill.save();
+  }
+
+  return {
+    topicId: topicRef.id || topicRef._id?.toString(),
+    topicTitle: topicRef.title,
+    source: generatedAny ? 'generated' : 'cache',
+    units: units.map((unit) => ({
+      id: unit.id || unit._id?.toString(),
+      title: unit.title,
+      description: unit.description,
+      keyPoints: unit.keyPoints || [],
+      tasks: unit.tasks || [],
+      resources: unit.resources || buildEmptyResources(),
+      isEnriched: Boolean(unit.isEnriched)
+    }))
+  };
+}
+
 // ─── Exports ─────────────────────────────────────────
 module.exports = {
   fetchTopicResources,
   enrichSkillWithResources,
   getTopicWithResources,
+  getTopicUnitsWithResources,
   fetchYouTubeVideos,
   fetchDocumentationLinks,
   fetchTutorialLinks

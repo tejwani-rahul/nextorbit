@@ -16,6 +16,7 @@ import SkillLearning from './components/skills/SkillLearning';
 import CourseDetail from './components/skills/CourseDetail';
 import CourseOverview from './components/skills/CourseOverview';
 import LevelLearning from './components/skills/LevelLearning';
+import TopicQuizPage from './components/skills/TopicQuizPage';
 import SkillProgress from './components/progress/SkillProgress';
 import Settings from './components/settings/Settings';
 import CertificatesPage from './components/certificates/CertificatesPage';
@@ -175,6 +176,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <LevelLearning />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills/:id/learn/quiz/:topicId"
+          element={
+            <ProtectedRoute>
+              <TopicQuizPage />
             </ProtectedRoute>
           }
         />

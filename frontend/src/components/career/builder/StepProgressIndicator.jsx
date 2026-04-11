@@ -12,6 +12,9 @@ const StepProgressIndicator = ({ currentStep }) => {
     { step: 4, label: 'Generate' }
   ];
 
+  const boundedStep = Math.min(Math.max(currentStep, 1), steps.length);
+  const progress = steps.length > 1 ? (boundedStep - 1) / (steps.length - 1) : 0;
+
   return (
     <div className="max-w-2xl mx-auto mb-16 mt-8 px-4 sm:px-8">
       <div className="relative px-2 sm:px-6"> {/* Padding ensures track starts at centers */}
@@ -20,8 +23,8 @@ const StepProgressIndicator = ({ currentStep }) => {
 
         {/* Active track line - animated */}
         <div
-          className="absolute top-1/2 left-6 sm:left-12 h-[3px] bg-indigo-600 -translate-y-1/2 transition-all duration-700 ease-in-out rounded-full"
-          style={{ width: `calc((${((currentStep - 1) / (steps.length - 1)) * 100}% - ${((currentStep - 1) / (steps.length - 1)) * (window.innerWidth < 640 ? 3 : 6)}rem))` }}
+          className="absolute top-1/2 left-6 right-6 sm:left-12 sm:right-12 h-[3px] bg-indigo-600 rounded-full origin-left transition-transform duration-700 ease-in-out"
+          style={{ transform: `translateY(-50%) scaleX(${progress})` }}
         />
 
         {/* Nodes */}
