@@ -86,7 +86,7 @@ async function mapWithConcurrency(items, concurrency, worker) {
 
 function findTopicInSkill(skill, topicId) {
   const normalizedTopicId = normalizeId(topicId);
-  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+  const levels = Array.isArray(skill.levels) ? skill.levels : [];
 
   for (const level of levels) {
     for (const topic of (level.topics || [])) {
@@ -254,14 +254,14 @@ async function enrichSkillWithResources(skillId) {
   let topicsProcessed = 0;
   let resourcesAdded = 0;
 
-  // Walk through levels → modules → topics  OR  legacy roadmap → topics
-  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+  // Walk through levels → modules → topics (or level-level direct topics)
+  const levels = Array.isArray(skill.levels) ? skill.levels : [];
 
   for (const level of levels) {
     const modules = level.modules || [];
     const topics  = level.topics  || [];
 
-    // Direct topics (legacy roadmap)
+    // Direct topics on level object
     for (const topic of topics) {
       if (hasResourceData(topic.resources)) continue;
       const resources = await fetchTopicResources(topic.title, skill.name);
@@ -368,7 +368,6 @@ async function getTopicUnitsWithResources(skillId, topicId) {
 
   if (generatedAny) {
     skill.markModified('levels');
-    skill.markModified('roadmap');
     await skill.save();
   }
 

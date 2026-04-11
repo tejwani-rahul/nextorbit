@@ -23,6 +23,63 @@ const LEVEL_INSTRUCTIONS = {
 - Unit depth: vary by complexity. Focused topics: 2-3 units. Architecture/security topics: 3-5 units.`,
 };
 
+function normalizeTitleToken(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findByTitle(items = [], title) {
+  const expected = normalizeTitleToken(title);
+  if (!expected) return null;
+  return items.find((item) => normalizeTitleToken(item?.title) === expected) || null;
+}
+
+function ensurePlannerCoverage(levelData, expansionOutput) {
+  const plannerModules = Array.isArray(levelData?.modules) ? levelData.modules : [];
+  const expandedModules = Array.isArray(expansionOutput?.modules) ? expansionOutput.modules : [];
+  const issues = [];
+
+  plannerModules.forEach((plannerModule, moduleIndex) => {
+    const expandedModule = findByTitle(expandedModules, plannerModule.title);
+    if (!expandedModule) {
+      issues.push({
+        path: ['modules', moduleIndex],
+        message: `Missing module "${plannerModule.title}" from expansion output.`,
+      });
+      return;
+    }
+
+    const plannerTopics = Array.isArray(plannerModule.topicBlueprints)
+      ? plannerModule.topicBlueprints
+      : [];
+    const expandedTopics = Array.isArray(expandedModule.topics)
+      ? expandedModule.topics
+      : [];
+
+    plannerTopics.forEach((plannerTopic, topicIndex) => {
+      const expandedTopic = findByTitle(expandedTopics, plannerTopic.title);
+      if (!expandedTopic) {
+        issues.push({
+          path: ['modules', moduleIndex, 'topics', topicIndex],
+          message: `Missing topic "${plannerTopic.title}" under module "${plannerModule.title}".`,
+        });
+      }
+    });
+  });
+
+  if (issues.length > 0) {
+    const error = new Error('Learning layer output is missing planned modules/topics.');
+    error.issues = issues;
+    throw error;
+  }
+
+  return expansionOutput;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Per-level prompt builder — all modules in ONE call, units-only output
 // ─────────────────────────────────────────────────────────────────────────────
@@ -90,16 +147,25 @@ function normalizeExpansionToFullLevel(levelData, expansionOutput) {
   const expandedModules = expansionOutput.modules || [];
 
   const assembledModules = plannerModules.map((plannerMod, mIdx) => {
-    // Match by index (modules are ordered)
-    const expanded = expandedModules[mIdx] || {};
+    const expanded = findByTitle(expandedModules, plannerMod.title) || {};
     const expandedTopics = expanded.topics || [];
+    const plannedTopics = plannerMod.topicBlueprints || [];
 
     const moduleToken = slugifyFragment(plannerMod.title, `module-${mIdx + 1}`);
     const moduleId = plannerMod.id || `${levelName}-module-${mIdx + 1}-${moduleToken}`;
 
-    // Build full topics from expanded units
-    const topics = expandedTopics.map((topicData, tIdx) => {
-      const topicToken = slugifyFragment(topicData.title, `topic-${tIdx + 1}`);
+    const fallbackLearningObjectives = plannedTopics
+      .slice(0, 3)
+      .map((topic) => `Demonstrate practical understanding of ${topic.title}`);
+    const moduleLearningObjectives = Array.isArray(expanded.learningObjectives)
+      && expanded.learningObjectives.length > 0
+      ? expanded.learningObjectives
+      : fallbackLearningObjectives;
+
+    // Build topics using planner order/titles to guarantee exact plan fidelity.
+    const topics = plannedTopics.map((plannerTopic, tIdx) => {
+      const topicData = findByTitle(expandedTopics, plannerTopic.title) || {};
+      const topicToken = slugifyFragment(plannerTopic.title, `topic-${tIdx + 1}`);
       const topicId = `${moduleId}-topic-${tIdx + 1}-${topicToken}`;
 
       const subtopics = (topicData.units || []).map((unit, uIdx) => {
@@ -119,10 +185,10 @@ function normalizeExpansionToFullLevel(levelData, expansionOutput) {
 
       return {
         id: topicId,
-        title: topicData.title,
+        title: plannerTopic.title,
         description: '',
         learningOutcomes: [],
-        estimatedTime: topicData.estimatedTime || { hours: 2, minutes: 0 },
+        estimatedTime: topicData.estimatedTime || plannerTopic.estimatedTime || { hours: 2, minutes: 0 },
         order: tIdx + 1,
         subtopics,
         practicalTasks: [],
@@ -133,11 +199,11 @@ function normalizeExpansionToFullLevel(levelData, expansionOutput) {
       id: moduleId,
       title: plannerMod.title,
       description: '',
-      learningObjectives: expanded.learningObjectives || plannerMod.learningObjectives || [],
+      learningObjectives: moduleLearningObjectives,
       estimatedTime: plannerMod.estimatedTime || { hours: 10, minutes: 0 },
       order: mIdx + 1,
       topics,
-      moduleProject: plannerMod.moduleProject || null,
+      moduleProject: plannerMod.moduleProject,
     };
   });
 
@@ -173,6 +239,7 @@ async function expandSingleLevel(skillName, levelData) {
     temperature: 0.1,
     maxTokens: 5000,
     systemPrompt: `You are a curriculum JSON API. Expand topics into units for the ${levelName} level of "${skillName}". Output only titles and time estimates. Strict JSON, no markdown.`,
+    preprocessForValidation: (payload) => ensurePlannerCoverage(levelData, payload),
   });
 
   const fullLevel = normalizeExpansionToFullLevel(levelData, validated);

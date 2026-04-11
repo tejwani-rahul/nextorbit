@@ -397,18 +397,20 @@ const LevelLearning = () => {
   };
 
   const getLevelTopics = () => {
-    // Prefer skill.levels (module-aware) over skill.roadmap (legacy flat)
     const levelFromLevels = skill?.levels?.find((l) => l.level === level || l.name === level);
-    if (levelFromLevels) {
-      if (levelFromLevels.topics?.length) {
-        return sortByOrder(levelFromLevels.topics);
-      }
-      if (levelFromLevels.modules?.length) {
-        return sortByOrder(levelFromLevels.modules).flatMap((module) => sortByOrder(module.topics || []));
-      }
+    if (!levelFromLevels) {
+      return [];
     }
-    const levelFromRoadmap = skill?.roadmap?.find((r) => r.name === level || r.level === level);
-    return sortByOrder(levelFromRoadmap?.topics || []);
+
+    if (levelFromLevels.topics?.length) {
+      return sortByOrder(levelFromLevels.topics);
+    }
+
+    if (levelFromLevels.modules?.length) {
+      return sortByOrder(levelFromLevels.modules).flatMap((module) => sortByOrder(module.topics || []));
+    }
+
+    return [];
   };
 
   // Get module grouping info for the curriculum map heading
@@ -421,8 +423,7 @@ const LevelLearning = () => {
   const moduleGroups = getModuleGroups();
 
   const orderedTopics = useMemo(() => {
-    const levelData = skill?.levels?.find((l) => l.level === level || l.name === level)
-      || skill?.roadmap?.find((r) => r.name === level || r.level === level);
+    const levelData = skill?.levels?.find((l) => l.level === level || l.name === level);
 
     if (!levelData) return [];
 

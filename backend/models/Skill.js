@@ -518,7 +518,7 @@ skillSchema.virtual('enrichmentPercentage').get(function() {
 skillSchema.virtual('isFullyGenerated').get(function() {
   return this.isLLMGenerated && 
          this.generationMetadata?.validationStatus === 'validated' &&
-         (this.levels?.length > 0 || this.roadmap?.length > 0);
+         (this.levels?.length > 0);
 });
 
 // Total estimated hours across all levels
@@ -527,9 +527,9 @@ skillSchema.virtual('totalHours').get(function() {
     return this.totalEstimatedTime.hours + (this.totalEstimatedTime.minutes / 60);
   }
   
-  // Fallback: calculate from levels/roadmap
+  // Fallback: calculate from levels
   let total = 0;
-  const levelsToCheck = this.levels?.length > 0 ? this.levels : this.roadmap;
+  const levelsToCheck = Array.isArray(this.levels) ? this.levels : [];
   
   levelsToCheck?.forEach(level => {
     if (level.estimatedTime) {
@@ -555,31 +555,31 @@ skillSchema.methods.generateSlug = function() {
 skillSchema.methods.updateEnrichmentStatus = function() {
   let totalTopics = 0;
   let enrichedTopics = 0;
+  const seenTopicKeys = new Set();
   
-  const levelsToCheck = this.levels?.length > 0 ? this.levels : this.roadmap;
+  const levelsToCheck = Array.isArray(this.levels) ? this.levels : [];
   
-  levelsToCheck?.forEach(level => {
-    const hasModules = Array.isArray(level.modules) && level.modules.length > 0;
-    
-    if (hasModules) {
-      level.modules.forEach(module => {
-        const moduleTopics = module.topics || [];
-        totalTopics += moduleTopics.length;
-        moduleTopics.forEach(topic => {
-          if (topic.isEnriched) {
-            enrichedTopics++;
-          }
-        });
-      });
-    } else {
-      const topics = level.topics || [];
-      totalTopics += topics.length;
-      topics.forEach(topic => {
-        if (topic.isEnriched) {
-          enrichedTopics++;
-        }
-      });
-    }
+  levelsToCheck.forEach((level, levelIndex) => {
+    const directTopics = Array.isArray(level.topics) ? level.topics : [];
+    const moduleTopics = (level.modules || []).flatMap((module) => module.topics || []);
+
+    [...moduleTopics, ...directTopics].forEach((topic, topicIndex) => {
+      if (!topic || typeof topic !== 'object') return;
+
+      const topicKey = String(
+        topic.id
+        || topic._id
+        || `${levelIndex}-${topicIndex}-${String(topic.title || '').toLowerCase().trim()}`
+      );
+
+      if (seenTopicKeys.has(topicKey)) return;
+      seenTopicKeys.add(topicKey);
+
+      totalTopics += 1;
+      if (topic.isEnriched) {
+        enrichedTopics += 1;
+      }
+    });
   });
   
   this.enrichmentStatus = {

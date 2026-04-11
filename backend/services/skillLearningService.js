@@ -34,7 +34,7 @@ function isDuplicateKeyError(error) {
  * 1. Planner Layer: high-level levels/modules/topic flow
  * 2. Learning Layer: detailed expansion for beginner/intermediate/advanced
  * 3. Validation Pipeline: schema + id/time consistency checks
- * 4. Storage Layer: persistence + embeddings + legacy compatibility
+ * 4. Storage Layer: persistence + embeddings
  */
 
 // -----------------------------------------------------------------------------
@@ -190,9 +190,6 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
       skillDependencies: normalizedSkillData.skillDependencies,
       careerPaths: normalizedSkillData.careerPaths,
 
-      // Legacy roadmap no longer generated to prevent duplication
-      // roadmap: convertToLegacyRoadmap(normalizedLevels),
-
       intentVector,
       aliases,
       searchTags: generateSearchTags({ ...normalizedSkillData, levels: normalizedLevels }),
@@ -282,9 +279,7 @@ exports.enrollUserInSkill = async (userId, skillId, enrollmentOptions = {}) => {
       enrollment.levels.beginner.enrolled = true;
       enrollment.levels.beginner.enrolledAt = new Date();
 
-      const beginnerLevel =
-        skill.levels?.find((l) => l.level === 'beginner') ||
-        skill.roadmap?.find((l) => l.name === 'beginner');
+      const beginnerLevel = skill.levels?.find((l) => l.level === 'beginner');
 
       if (beginnerLevel) {
         const topics = (beginnerLevel.modules || []).flatMap(m => m.topics || []);
@@ -359,7 +354,6 @@ exports.expandTopicContent = async (skillId, topicId, options = {}) => {
   };
 
   skill.markModified('levels');
-  skill.markModified('roadmap');
   await skill.save();
 
   return topicRef.aiExpansion;
@@ -370,7 +364,7 @@ exports.expandTopicContent = async (skillId, topicId, options = {}) => {
 // -----------------------------------------------------------------------------
 
 function findTopicById(skill, topicId) {
-  const levels = skill.levels?.length ? skill.levels : skill.roadmap || [];
+  const levels = Array.isArray(skill.levels) ? skill.levels : [];
 
   for (const level of levels) {
     for (const topic of level.topics || []) {

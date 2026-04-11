@@ -332,12 +332,18 @@ registerLimiter(SKILL_CHAT_MODEL, {
 
 const FALLBACK_GROQ_MODEL_TPM = parsePositiveInt(
   process.env.GROQ_UNREGISTERED_MODEL_TPM,
-  parsePositiveInt(process.env.GROQ_DEFAULT_MODEL_TPM, 12000)
+  parsePositiveInt(
+    process.env.GROQ_DEFAULT_MODEL_TPM,
+    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_TPM, 12000)
+  )
 );
 
 const FALLBACK_GROQ_MODEL_RPM = parsePositiveInt(
   process.env.GROQ_UNREGISTERED_MODEL_RPM,
-  parsePositiveInt(process.env.GROQ_DEFAULT_MODEL_RPM, 30)
+  parsePositiveInt(
+    process.env.GROQ_DEFAULT_MODEL_RPM,
+    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_RPM, 30)
+  )
 );
 
 function getLimiterForModel(model) {
