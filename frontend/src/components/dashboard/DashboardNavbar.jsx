@@ -39,12 +39,12 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
   return (
     <>
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200 px-4 py-3">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 backdrop-blur-xl border-b border-white/20 px-4 py-3">
         <div className="flex items-center justify-between">
           {/* Mobile Menu Button */}
           <button
             onClick={toggleMobile}
-            className="p-2 rounded-lg bg-white border border-slate-200 shadow-sm hover:bg-slate-50 transition"
+            className="p-2 flex items-center justify-center text-gray-900 hover:text-gray-700 transition"
             aria-label="Toggle menu"
           >
             {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -55,7 +55,7 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
             {mobileCenterContent ? (
               mobileCenterContent
             ) : mobileTitle ? (
-              <h1 className="text-lg font-semibold text-gray-900 leading-none truncate">{mobileTitle}</h1>
+              <h1 className="text-lg font-semibold text-gray-900 truncate">{mobileTitle}</h1>
             ) : (
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 bg-gray-900 rounded flex items-center justify-center">

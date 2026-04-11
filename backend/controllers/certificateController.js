@@ -553,6 +553,7 @@ exports.getMyCertificates = async (req, res) => {
         id: cert._id,
         certificateId: cert.certificateId,
         careerPath: cert.careerPath,
+        level: cert.level,
         completionDate: cert.completionDate,
         skill: cert.skillId,
         createdAt: cert.createdAt,

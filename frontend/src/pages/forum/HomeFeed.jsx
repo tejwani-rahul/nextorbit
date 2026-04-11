@@ -124,10 +124,10 @@ export default function HomeFeed() {
       <main 
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 h-screen relative scroll-smooth overflow-y-auto selection:bg-indigo-100 selection:text-indigo-900 w-full pt-14 lg:pt-0"
+        className="flex-1 h-screen relative scroll-smooth overflow-y-auto overflow-x-hidden selection:bg-indigo-100 selection:text-indigo-900 w-full pt-14 lg:pt-0"
       >
         <GlobalHeader />
-        <div className="max-w-7xl mx-auto pt-6 px-4 sm:px-6 pb-24 lg:pb-12 flex flex-col lg:flex-row gap-6">
+        <div className="max-w-7xl mx-auto pt-4 sm:pt-6 px-2 md:px-6 pb-24 lg:pb-12 flex flex-col lg:flex-row gap-6">
           
           {/* Main Feed Column */}
           <div className="flex-1 w-full min-w-0">
