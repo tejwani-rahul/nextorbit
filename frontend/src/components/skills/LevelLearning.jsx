@@ -331,6 +331,24 @@ const LevelLearning = () => {
     if (!topicId) return;
 
     const unitId = getUnitId(topicId, unit, unitIndex);
+    const cachedTopicUnits = topicUnitResources[topicId];
+
+    // If we already have the fetched unit resources in cache, use those.
+    if (cachedTopicUnits?.units?.length) {
+      const cachedUnit = cachedTopicUnits.units[unitIndex] || unit;
+      setSelectedUnitState({
+        topicId,
+        unitId,
+        unitIndex,
+        title: cachedUnit?.title || unit?.title || `Unit ${unitIndex + 1}`,
+        unit: cachedUnit,
+        parentTopic: topic.title,
+      });
+      setIsSidebarOpen(true);
+      return;
+    }
+
+    // Set initial state as fallback/loading state
     setSelectedUnitState({
       topicId,
       unitId,
@@ -340,11 +358,6 @@ const LevelLearning = () => {
       parentTopic: topic.title,
     });
     setIsSidebarOpen(true);
-
-    const cachedTopicUnits = topicUnitResources[topicId];
-    if (cachedTopicUnits?.units?.length) {
-      return;
-    }
 
     setTopicUnitResources((prev) => ({
       ...prev,
@@ -357,7 +370,7 @@ const LevelLearning = () => {
 
     try {
       const response = await apiClient.post(`/skills/${id}/topics/${topicId}/unit-resources`);
-      const units = response.data?.data?.units || [];
+      const fetchedUnits = response.data?.data?.units || [];
 
       setTopicUnitResources((prev) => ({
         ...prev,
@@ -365,9 +378,23 @@ const LevelLearning = () => {
           loading: false,
           error: '',
           source: response.data?.data?.source || 'cache',
-          units,
+          units: fetchedUnits,
         },
       }));
+
+      // Update the side panel if it's still showing the same unit we just fetched
+      setSelectedUnitState((prev) => {
+        if (prev?.topicId === topicId && prev?.unitIndex === unitIndex) {
+          const updatedUnit = fetchedUnits[unitIndex] || prev.unit;
+          return {
+            ...prev,
+            title: updatedUnit?.title || prev.title,
+            unit: updatedUnit,
+          };
+        }
+        return prev;
+      });
+
     } catch (err) {
       setTopicUnitResources((prev) => ({
         ...prev,
@@ -655,729 +682,486 @@ const LevelLearning = () => {
   const progressPercentage = getProgressPercentage();
 
   return (
-    <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex flex-col lg:flex-row relative overflow-hidden">
-      <DashboardNavbar mobileTitle="Skill Learning" />
+    <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
+      <DashboardNavbar mobileTitle={`${level} Level`} />
 
-      <div className="flex-1 transition-all duration-300 h-full overflow-y-auto roadmap-scroll-area">
-        <main className="max-w-5xl mx-auto px-4 lg:px-6 py-8 pt-20 lg:pt-8 pb-32">
-        {/* Success Message */}
-        {successMessage && (
-          <div className="mb-8 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
-            <div className="flex items-center gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-600" />
-              <span className="font-medium text-sm">{successMessage}</span>
-            </div>
-            <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-600 hover:text-emerald-900 transition-colors">
-              X
-            </button>
-          </div>
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div className="mb-8 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
-            <div className="flex items-center gap-3">
-              <XCircle className="w-5 h-5 text-red-600" />
-              <span className="font-medium text-sm">{error}</span>
-            </div>
-            <button onClick={() => dispatch(clearError())} className="text-red-600 hover:text-red-900 transition-colors">
-              X
-            </button>
-          </div>
-        )}
-
-        {/* Back Button - Hidden on Mobile */}
-        <button
-          onClick={() => navigate(`/skills/${id}`)}
-          className="group hidden lg:flex text-slate-400 hover:text-slate-800 mb-8 items-center space-x-2 transition-colors font-medium text-sm tracking-wide"
-        >
-          <span className="transform group-hover:-translate-x-1 transition-transform">&lt;-</span>
-          <span>Course Overview</span>
-        </button>
-
-        {/* Premium Topic Header */}
-        <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm p-8 md:p-12 mb-8 relative overflow-hidden">
-          <div className="absolute top-0 right-0 -mt-16 -mr-16 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-8">
-            <div className="flex items-start gap-5">
-              <div className={`w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-2xl flex items-center justify-center border shadow-sm ${isLevelCompleted() ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-blue-50 border-blue-100 text-blue-600'
-                }`}>
-                {isLevelCompleted() ? <Trophy className="w-8 h-8" /> : <BookOpen className="w-8 h-8" />}
-              </div>
-              <div>
-                <h1 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight mb-2">
-                  {skill.name} <span className="text-slate-300 font-light mx-1">|</span> {level.charAt(0).toUpperCase() + level.slice(1)}
-                </h1>
-                <p className="text-slate-500 text-lg">
-                  {isLevelCompleted() ? "You have mastered this level!" : "Complete all topics to finish this level"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Progress Bar Container */}
-          <div className="mb-8 p-6 bg-slate-50 rounded-2xl border border-slate-100">
-            <div className="flex justify-between items-center text-sm font-bold text-slate-700 uppercase tracking-wide mb-3">
-              <span>Overall Progress</span>
-              <span className={isLevelCompleted() ? "text-emerald-600" : "text-blue-600"}>{progressPercentage}%</span>
-            </div>
-            <div className="w-full bg-slate-200/80 rounded-full h-2.5 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-1000 ease-out relative ${isLevelCompleted() ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-500 to-indigo-500'
-                  }`}
-                style={{ width: `${progressPercentage}%` }}
-              >
-                <div className="absolute inset-0 bg-white/20 animate-[shimmer_2s_infinite]"></div>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4">
-            {canCompleteLevel && (
-              <button
-                onClick={handleCompleteLevel}
-                disabled={loading}
-                className="flex-1 py-4 bg-slate-900 text-white rounded-xl hover:bg-slate-800 transition font-bold text-sm tracking-wide flex items-center justify-center space-x-2 shadow-lg shadow-slate-900/20"
-              >
-                <Trophy className="w-5 h-5" />
-                <span>Complete {level.charAt(0).toUpperCase() + level.slice(1)} Level</span>
-              </button>
-            )}
-
-            {!isLevelCompleted() && (
-              <button
-                onClick={handleUnenroll}
-                disabled={loading}
-                className="px-6 py-4 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900 transition font-bold text-sm flex items-center justify-center space-x-2 shadow-sm"
-              >
-                <XCircle className="w-5 h-5" />
-                <span>Unenroll</span>
-              </button>
-            )}
-          </div>
-
-          {/* Level Certificate */}
-          {isLevelCompleted() && (
-            <div className="mt-8 pt-8 border-t border-slate-100">
-              <DownloadCertificate
-                skillId={id}
-                skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
-                progress={progressPercentage}
-                compact={false}
-                level={level}
-              />
-            </div>
-          )}
-        </div>
-        {/* Curriculum Map */}
-        <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm p-4 md:p-8">
-          <div className="flex flex-col mb-8 md:mb-10 pl-2">
-            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center border border-blue-100 shrink-0">
-                <Layers className="w-5 h-5 text-blue-600" />
-              </div>
-              Curriculum Map
-            </h2>
-            <p className="text-slate-500 mt-2 ml-14">Your learning journey for the {level} level</p>
-            {moduleGroups.length > 0 && (
-              <div className="ml-14 mt-3 flex flex-wrap gap-2">
-                <span className="text-xs font-semibold bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg border border-blue-100">{moduleGroups.length} Modules</span>
-                <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">{moduleGroups.reduce((sum, m) => sum + (m.topics?.length || 0), 0)} Topics</span>
-                <span className="text-xs font-semibold bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg border border-violet-100">{moduleGroups.reduce((sum, m) => sum + (m.topics || []).reduce((ts, t) => ts + (t.subtopics?.length || 0), 0), 0)} Units</span>
-                {moduleGroups.reduce((sum, m) => sum + (m.estimatedTime?.hours || 0), 0) > 0 && (
-                  <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">
-                    ~{moduleGroups.reduce((sum, m) => sum + (m.estimatedTime?.hours || 0), 0)}h estimated
-                  </span>
+      <div className="flex-1 w-full h-[100dvh] lg:h-screen overflow-y-auto custom-scrollbar relative flex flex-col items-center">
+        
+        {/* Top Header Section */}
+        <div className="w-full bg-white border-b border-slate-100 flex shrink-0 justify-center relative overflow-hidden">
+          <div className="w-full max-w-5xl px-6 lg:px-12 pb-10 lg:pb-14 pt-32 lg:pt-8">
+            
+            {(successMessage || error) && (
+              <div className="space-y-4 mb-8">
+                {successMessage && (
+                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 flex items-start gap-4 shadow-sm">
+                    <CheckCircle className="w-5 h-5 text-emerald-600 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{successMessage}</p>
+                    </div>
+                    <button onClick={() => dispatch(clearSuccessMessage())} className="text-emerald-400 hover:text-emerald-600 ml-2 transition z-10"><XCircle className="w-4 h-4" /></button>
+                  </div>
+                )}
+                {error && (
+                  <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-800 flex items-start gap-4 shadow-sm">
+                    <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{error}</p>
+                    </div>
+                    <button onClick={() => dispatch(clearError())} className="text-red-400 hover:text-red-600 ml-2 transition z-10"><XCircle className="w-4 h-4" /></button>
+                  </div>
                 )}
               </div>
             )}
+
+
+            <div className="mt-8 bg-slate-50 border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-md flex flex-col lg:flex-row lg:items-end justify-between gap-10">
+               <div className="flex-1 space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-300/80 text-xs font-bold text-slate-700 uppercase tracking-widest backdrop-blur-sm shadow-sm">
+                    <span className={`w-1.5 h-1.5 rounded-full ${level === 'beginner' ? 'bg-emerald-500' : level === 'intermediate' ? 'bg-indigo-500' : 'bg-purple-500'}`}></span>
+                    {level}
+                  </div>
+                  <div>
+                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 leading-[1.1] mb-3 capitalize drop-shadow-sm">
+                      {level} Level
+                    </h1>
+                    <p className="text-lg text-slate-600 leading-relaxed font-semibold">
+                        {skill.name}
+                    </p>
+                  </div>
+               </div>
+
+               <div className="w-full lg:w-[380px] bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm shrink-0">
+                  <div className="flex items-end justify-between mb-4">
+                    <span className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">Progress</span>
+                    <span className="text-3xl font-medium tabular-nums tracking-tighter text-slate-900">{progressPercentage}%</span>
+                  </div>
+                  <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden flex mb-6 shadow-inner">
+                     <div
+                       className={`h-full rounded-full transition-all duration-1000 ease-out flex ${isLevelCompleted() ? 'bg-emerald-500' : 'bg-slate-900 shadow-md'}`}
+                       style={{ width: `${progressPercentage}%` }}
+                     />
+                  </div>
+                  <div className="flex gap-3">
+                     {!isLevelCompleted() && (
+                         <button
+                           onClick={handleUnenroll}
+                           disabled={loading}
+                           className="flex-1 py-3 px-4 bg-white border border-slate-200 text-slate-600 font-semibold text-sm rounded-xl hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                         >
+                           Unenroll
+                         </button>
+                     )}
+                     {canCompleteLevel && (
+                         <button
+                           onClick={handleCompleteLevel}
+                           disabled={loading}
+                           className="flex-[2] py-3 px-4 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 shadow-md transition flex justify-center items-center gap-2"
+                         >
+                           <Trophy className="w-4 h-4" />
+                           Complete Level
+                         </button>
+                      )}
+                  </div>
+               </div>
+            </div>
+
+            {isLevelCompleted() && (
+              <div className="mt-8 pt-8 border-t border-slate-100">
+                <DownloadCertificate
+                  skillId={id}
+                  skillName={`${skill.name} - ${level.charAt(0).toUpperCase() + level.slice(1)} Level`}
+                  progress={progressPercentage}
+                  compact={false}
+                  level={level}
+                />
+              </div>
+            )}
+            
           </div>
+        </div>
 
-          <div className="relative">
-            {moduleGroups?.length > 0 ? (
-              <div className="space-y-6">
-                {moduleGroups.map((module, mIdx) => {
-                  const moduleKey = module.id || `module-${mIdx}`;
-                  const moduleTopics = sortByOrder(module.topics || []);
-                  const moduleTopicCount = moduleTopics.length;
-                  const moduleCompletedTopics = moduleTopics.filter(t => getTopicGate(getTopicId(t)).completed).length;
-                  const hasObjectives = Array.isArray(module.learningObjectives) && module.learningObjectives.length > 0;
-                  const objectivesExpanded = Boolean(expandedObjectivesByModule[moduleKey]);
-
-                  return (
-                    <div key={moduleKey} className="mb-10 last:mb-0">
-                      {/* Modern Module Header */}
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
-                        <div className="flex items-center gap-3">
-                          <span className="flex items-center justify-center w-7 h-7 rounded border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold">
-                            {mIdx + 1}
-                          </span>
-                          <h4 className="text-xs uppercase tracking-widest font-bold text-slate-500">
-                            Module {mIdx + 1}
-                          </h4>
+        {/* Bottom Curriculum Section */}
+        <div className="w-full bg-[#FDFDFD] flex-1 flex justify-center">
+            <div className="w-full max-w-5xl px-6 lg:px-12 py-16 lg:py-24 pb-32">
+                
+                <div className="flex items-center justify-between gap-4 mb-10 border-b border-slate-100 pb-6">
+                    <div className="flex items-center gap-4 text-sm font-medium text-slate-500 uppercase tracking-widest">
+                    <Layers className="w-4 h-4 text-slate-400" />
+                    Curriculum Map
+                    </div>
+                    {moduleGroups.length > 0 && (
+                        <div className="flex flex-wrap gap-2 justify-end">
+                        <span className="text-[10px] font-semibold bg-blue-50 text-blue-600 px-2 py-1 rounded-lg border border-blue-100">{moduleGroups.length} Modules</span>
+                        <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-1 rounded-lg">{moduleGroups.reduce((sum, m) => sum + (m.topics?.length || 0), 0)} Topics</span>
                         </div>
-                        <div className="flex-1 h-px bg-slate-100 hidden sm:block" />
-                        <h3 className="text-lg md:text-xl font-bold text-slate-800">{module.title}</h3>
+                    )}
+                </div>
+
+                <div className="space-y-16">
+                    {moduleGroups?.length > 0 ? moduleGroups.map((module, mIdx) => {
+                    const moduleKey = module.id || `module-${mIdx}`;
+                    const moduleTopics = sortByOrder(module.topics || []);
+                    const hasObjectives = Array.isArray(module.learningObjectives) && module.learningObjectives.length > 0;
+                    const objectivesExpanded = Boolean(expandedObjectivesByModule[moduleKey]);
+
+                    return (
+                        <div key={moduleKey} className="group/module relative">
                         
-                        <div className="flex items-center gap-3 shrink-0 ml-auto">
-                          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
-                            <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                            {moduleTopicCount} Topics
-                          </div>
-                          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
-                            <CheckCircle className="w-3.5 h-3.5 text-blue-500" />
-                            {moduleCompletedTopics}/{moduleTopicCount} Completed
-                          </div>
-                        </div>
-                      </div>
+                        {/* Module Header */}
+                        <div className="mb-8 pl-4 border-l-2 border-slate-200/60 transition-colors group-hover/module:border-slate-400">
+                            <div className="flex items-baseline gap-4 mb-3">
+                            <span className="text-sm font-bold tracking-widest text-slate-400 uppercase">Module {mIdx + 1}</span>
+                            <h2 className="text-2xl lg:text-3xl font-medium tracking-tight text-slate-800">{module.title}</h2>
+                            </div>
 
-                      {/* MODULE BODY */}
-                      <div className="bg-white">
-                        <div className="overflow-hidden">
-                          <div className="pb-6 pt-2">
+                            {/* Expandable Module Objectives */}
                             {hasObjectives && (
-                              <div className="mb-6 bg-indigo-50/50 rounded-xl border border-indigo-100 overflow-hidden">
+                            <div className="mt-4">
                                 <button
-                                  type="button"
-                                  onClick={() => handleObjectivesToggle(moduleKey)}
-                                  className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-indigo-50 transition-colors"
+                                onClick={() => handleObjectivesToggle(moduleKey)}
+                                className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors"
                                 >
-                                  <div className="flex items-center gap-2">
-                                    <p className="text-xs font-bold text-indigo-600 uppercase tracking-wide">Learning Objectives</p>
-                                    <span className="text-[11px] font-semibold text-indigo-500 bg-indigo-100 px-2 py-0.5 rounded-full">
-                                      {module.learningObjectives.length}
-                                    </span>
-                                  </div>
-                                  <ChevronDown className={`w-4 h-4 text-indigo-500 transition-transform duration-200 ${objectivesExpanded ? 'rotate-180' : ''}`} />
+                                    <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${objectivesExpanded ? 'rotate-180' : ''}`} />
+                                    {objectivesExpanded ? 'Hide Objectives' : 'View Learning Objectives'}
                                 </button>
-
-                                <div className={`grid transition-all duration-300 ease-in-out ${objectivesExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-                                  <div className="overflow-hidden">
-                                    <ul className="space-y-1.5 px-4 pb-4">
-                                      {module.learningObjectives.slice(0, 5).map((obj, oi) => (
-                                        <li key={oi} className="text-sm text-slate-700 flex items-start gap-2">
-                                          <span className="text-indigo-400 mt-0.5 shrink-0">&#8226;</span>
-                                          <span>{obj}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                </div>
-                              </div>
+                                {objectivesExpanded && (
+                                <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 pl-4 animate-in fade-in slide-in-from-top-4 duration-300">
+                                    {module.learningObjectives.slice(0, 5).map((obj, oi) => (
+                                    <li key={oi} className="flex items-start gap-2.5 text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-1.5 shrink-0" />
+                                        <span className="leading-snug">{obj}</span>
+                                    </li>
+                                    ))}
+                                </ul>
+                                )}
+                            </div>
                             )}
+                        </div>
 
-                            {/* TOPICS TIMELINE */}
-                            <div className="relative border-l-2 border-slate-200 ml-4 space-y-5">
-                              {moduleTopics.map((topic, tIdx) => {
+                        {/* Topics List for this Module */}
+                        <div className="flex flex-col gap-5">
+                            {moduleTopics.length === 0 ? (
+                            <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-[2rem] text-slate-400">
+                                No topics available for this module yet.
+                            </div>
+                            ) : (
+                            moduleTopics.map((topic, tIdx) => {
                                 const topicId = getTopicId(topic);
                                 const isActive = activeTopicId === topicId;
                                 const topicGate = getTopicGate(topicId);
                                 const isUnlocked = topicGate.isUnlocked;
                                 const isCompleted = topicGate.completed;
                                 const isQuizPassed = topicGate.quizPassed;
-                                const quizState = topicQuizState[topicId] || {};
                                 const topicIndex = topicIndexById[topicId] ?? tIdx;
                                 const units = sortByOrder(topic.subtopics || []);
-                                const selectedUnitInTopic = selectedUnitState?.topicId === topicId ? selectedUnitState : null;
-
+                                
                                 return (
-                                  <div key={topicId || `t-${mIdx}-${tIdx}`} className="relative pl-8 md:pl-10">
-                                    <div className={`absolute left-0 top-5 -translate-x-[50%] w-7 h-7 rounded-full border-[3px] flex items-center justify-center transition-colors shadow-sm ${!isUnlocked ? 'bg-slate-100 border-slate-300 text-slate-400' : isCompleted ? 'bg-emerald-50 border-emerald-500 text-emerald-600' : isActive ? 'bg-blue-50 border-blue-600 text-blue-700' : 'bg-white border-slate-300 text-slate-400'}`}>
-                                      {!isUnlocked ? <Lock className="w-3.5 h-3.5" /> : isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : <span className="text-[11px] font-bold">{topicIndex + 1}</span>}
-                                    </div>
-                                    <div
-                                      onClick={() => isUnlocked && handleTopicClick(topicId)}
-                                      className={`border rounded-xl transition-all duration-200 relative overflow-hidden ${!isUnlocked ? 'bg-slate-50 border-slate-200 opacity-75 cursor-not-allowed' : isActive ? 'bg-white border-slate-300 shadow-md ring-1 ring-slate-100 cursor-pointer' : isCompleted ? 'bg-emerald-50/30 border-emerald-100 hover:bg-emerald-50/60 cursor-pointer' : 'bg-white border-slate-200 hover:border-blue-200 hover:shadow-sm cursor-pointer'}`}
+                                <div 
+                                    key={topicId || `t-${mIdx}-${tIdx}`} 
+                                    className={`relative rounded-[1.5rem] transition-all duration-300 border ${isUnlocked || isActive ? 'bg-white border-slate-200/80 shadow-sm hover:border-slate-300' : 'bg-slate-50/50 border-slate-100 opacity-70 grayscale-[0.2]'}`}
+                                >
+                                    {/* Topic Header Row */}
+                                    <div 
+                                    className="p-6 lg:p-8 flex items-center justify-between gap-6 cursor-pointer select-none"
+                                    onClick={() => isUnlocked && handleTopicClick(topicId)}
                                     >
-                                      <div className="p-4 md:p-5 flex items-start justify-between gap-3">
-                                        <div className="flex-1 min-w-0">
-                                          <div className="flex items-center gap-2 flex-wrap mb-1">
-                                            <h5 className={`text-[15px] md:text-base font-semibold ${isActive ? 'text-slate-900' : isCompleted ? 'text-emerald-900' : 'text-slate-800'}`}>{topic.title}</h5>
-                                            {isCompleted && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-100 text-emerald-700">Done</span>}
-                                            {isQuizPassed && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-blue-100 text-blue-700">Quiz &#10003;</span>}
-                                            {!isUnlocked && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-slate-200 text-slate-600">Locked</span>}
-                                          </div>
-                                          <p className="text-sm text-slate-500 leading-relaxed line-clamp-2">{topic.description}</p>
-                                          {!isUnlocked && <p className="text-xs text-slate-500 mt-1.5 font-medium">{topicGate.lockReason}</p>}
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                          {units.length > 0 && <span className="text-xs font-medium text-violet-600 bg-violet-50 px-2 py-1 rounded-md border border-violet-100">{units.length} units</span>}
-                                          <div className="text-xs font-medium text-slate-500 bg-slate-50 px-2 py-1 rounded-md border border-slate-200 flex items-center gap-1"><Clock className="w-3 h-3" /> {topic.estimatedTime?.hours || 1}h</div>
-                                          {isUnlocked && <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isActive ? 'rotate-180' : ''}`} />}
-                                        </div>
-                                      </div>
-
-                                      {/* EXPANDED TOPIC */}
-                                      <div onClick={(e) => e.stopPropagation()} className={`grid transition-all duration-300 ease-in-out ${isActive ? 'grid-rows-[1fr] opacity-100 border-t border-slate-200' : 'grid-rows-[0fr] opacity-0'}`}>
-                                        <div className="overflow-hidden">
-                                          <div className="p-4 md:p-5 space-y-5 bg-slate-50/30">
-                                            {/* UNITS */}
-                                            {units.length > 0 && (
-                                              <div>
-                                                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 uppercase tracking-widest mb-3 pl-1">
-                                                  <BookOpen className="w-3.5 h-3.5 text-slate-400" /> Learning Units
-                                                </div>
-                                                <div className="space-y-2">
-                                                  {units.map((unit, uIdx) => (
-                                                    (() => {
-                                                      const unitId = getUnitId(topicId, unit, uIdx);
-                                                      const isSelectedUnit = selectedUnitInTopic?.unitId === unitId;
-
-                                                      return (
-                                                    <div
-                                                      key={unit.id || `u-${uIdx}`}
-                                                      onClick={(e) => handleUnitClick(topic, unit, uIdx, e)}
-                                                      className={`group/unit relative flex flex-col p-3 sm:px-4 text-sm rounded-lg border text-slate-700 shadow-sm transition-colors cursor-pointer ${
-                                                        isSelectedUnit
-                                                          ? 'bg-indigo-50/60 border-indigo-200 ring-1 ring-indigo-100'
-                                                          : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
-                                                      }`}
-                                                    >
-                                                      <div className="flex items-center">
-                                                        <div className={`flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center mr-3 transition-colors ${
-                                                          isSelectedUnit
-                                                            ? 'text-indigo-700 bg-white border border-indigo-200'
-                                                            : 'text-indigo-600 bg-indigo-50/50 group-hover/unit:text-indigo-600 group-hover/unit:bg-indigo-50 group-hover/unit:border-indigo-200'
-                                                        }`}>
-                                                          <PlayCircle className="w-4 h-4 text-indigo-500" />
-                                                        </div>
-                                                        <div className="flex-1 min-w-0 pr-3">
-                                                          <h6 className={`truncate transition-colors text-[13px] font-medium ${isSelectedUnit ? 'text-indigo-900' : 'text-slate-700 group-hover/unit:text-indigo-600'}`}>
-                                                            {unit.title}
-                                                          </h6>
-                                                        </div>
-                                                        <div className="shrink-0 pl-1">
-                                                          <div className={`w-7 h-7 rounded-md border flex items-center justify-center transition-all ${isSelectedUnit ? 'bg-indigo-600 text-white border-indigo-600 translate-x-0.5' : 'bg-white text-slate-300 border-slate-200 group-hover/unit:text-indigo-600 group-hover/unit:border-indigo-200 group-hover/unit:translate-x-0.5'}`}>
-                                                            <ChevronRight className="w-4 h-4" />
-                                                          </div>
-                                                        </div>
-                                                        {unit.estimatedTime?.hours > 0 && (
-                                                          <span className="text-[10px] text-slate-400 font-medium shrink-0 ml-auto whitespace-nowrap">
-                                                            {unit.estimatedTime.hours}h
-                                                          </span>
-                                                        )}
-                                                      </div>
-                                                      <div className="ml-11">
-                                                        <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{unit.description}</p>
-                                                        {unit.keyPoints?.length > 0 && (
-                                                          <div className="space-y-1.5 mt-2">
-                                                            {unit.keyPoints.map((point, pi) => (
-                                                              <div key={pi} className="flex items-start gap-2 text-xs text-slate-600">
-                                                                <span className="text-indigo-400 mt-0.5 shrink-0">&#9656;</span>
-                                                                <span className="leading-relaxed">{point}</span>
-                                                              </div>
-                                                            ))}
-                                                          </div>
-                                                        )}
-                                                        {unit.tasks?.length > 0 && (
-                                                          <div className="flex flex-wrap gap-1.5 mt-3">
-                                                            {unit.tasks.map((task, ti) => {
-                                                              const typeStyles = { theoretical: 'bg-blue-50 text-blue-700 border-blue-100', practical: 'bg-amber-50 text-amber-700 border-amber-100', project: 'bg-emerald-50 text-emerald-700 border-emerald-100', exercise: 'bg-orange-50 text-orange-700 border-orange-100', quiz: 'bg-indigo-50 text-indigo-700 border-indigo-100' };
-                                                              const typeIcons = { theoretical: '\uD83D\uDCD6', practical: '\uD83D\uDD27', project: '\uD83C\uDFD7\uFE0F', exercise: '\u270F\uFE0F', quiz: '\uD83D\uDCDD' };
-                                                              return (
-                                                                <span key={task.id || ti} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${typeStyles[task.type] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                                                                  <span>{typeIcons[task.type] || '\uD83D\uDCC4'}</span>
-                                                                  <span className="truncate max-w-[140px]">{task.title}</span>
-                                                                </span>
-                                                              );
-                                                            })}
-                                                          </div>
-                                                        )}
-                                                      </div>
-                                                    </div>
-                                                      );
-                                                    })()
-                                                  ))}
-                                                </div>
-                                              </div>
+                                    {/* Left Info */}
+                                    <div className="flex items-center gap-6 lg:gap-8 flex-1">
+                                        {/* Status Circle */}
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                isUnlocked && handleTopicToggle(topicId, isCompleted);
+                                            }}
+                                            disabled={!isUnlocked || progressLoading}
+                                            className={`shrink-0 relative group p-1 transition-transform ${isUnlocked ? 'hover:scale-105' : 'cursor-not-allowed opacity-50'}`}
+                                        >
+                                            <div className={`absolute inset-0 rounded-full transition-colors ${isCompleted ? 'bg-emerald-100 scale-100' : 'bg-slate-100 scale-0 group-hover:scale-100'}`} />
+                                            {isCompleted ? (
+                                            <CheckCircle className="w-8 h-8 text-emerald-500 relative z-10" />
+                                            ) : isUnlocked ? (
+                                            <Circle className="w-8 h-8 text-slate-300 relative z-10" />
+                                            ) : (
+                                            <Lock className="w-7 h-7 text-slate-400 relative z-10 m-0.5" />
                                             )}
+                                        </button>
 
-                                            {/* ACTION BUTTONS */}
-                                            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200">
-                                              <button onClick={() => handleAttemptQuiz(topic)} disabled={!isUnlocked || !topicGate.quizUnlocked || quizState.loading} className="inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                                                <PlayCircle className="w-4 h-4 text-blue-500" />
-                                                <span>{quizState.loading ? 'Generating...' : !isUnlocked ? 'Locked' : !topicGate.quizUnlocked ? 'Complete First' : 'Check Knowledge'}</span>
-                                              </button>
-                                              <div className="hidden md:block flex-1" />
-                                              <button onClick={() => handleTopicToggle(topicId, isCompleted)} disabled={progressLoading || (!isUnlocked && !isCompleted)} className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition-all border shadow-sm ${isCompleted ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700'} disabled:opacity-50 disabled:cursor-not-allowed`}>
-                                                {isCompleted ? (<><CheckCircle className="w-4 h-4" /><span>Completed</span></>) : (<><Circle className="w-4 h-4 opacity-70" /><span>{!isUnlocked ? 'Locked' : 'Mark Complete'}</span></>)}
-                                              </button>
+                                        {/* Titles */}
+                                        <div className="flex-1">
+                                            <div className="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1.5 flex flex-wrap items-center gap-3">
+                                            <span>Topic {topicIndex + 1}</span>
+                                            {isQuizPassed && (
+                                                <span className="flex items-center gap-1 text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                                    <Trophy className="w-3 h-3" /> Passed
+                                                </span>
+                                            )}
+                                            {!isUnlocked && (
+                                                <span className="flex items-center gap-1 text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                                                    Locked
+                                                </span>
+                                            )}
+                                            <span className="flex items-center gap-1 text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">
+                                                {units.length} units
+                                            </span>
+                                            </div>
+                                            <h3 className={`text-xl lg:text-2xl font-medium tracking-tight ${isUnlocked ? 'text-slate-900 group-hover:text-black' : 'text-slate-500'}`}>
+                                                {topic.title}
+                                            </h3>
+                                        </div>
+                                    </div>
+
+                                    {/* Right Details/Toggle */}
+                                    <div className="flex items-center gap-6 shrink-0">
+                                        {topic.estimatedTime && (
+                                            <div className="hidden sm:flex items-center gap-1.5 text-sm font-medium text-slate-400">
+                                            <Clock className="w-4 h-4" />
+                                            {topic.estimatedTime?.hours || 1}h
+                                            </div>
+                                        )}
+                                        <div className={`p-2 rounded-full transition-colors ${isUnlocked ? 'bg-slate-50 text-slate-400 group-hover:bg-slate-100' : 'text-slate-300'}`}>
+                                            <ChevronDown className={`w-5 h-5 transition-transform duration-300 ${isActive ? 'rotate-180 text-slate-800' : ''}`} />
+                                        </div>
+                                    </div>                             </div>
+
+                                    {/* Expandable Topic Details Container */}
+                                    {isActive && isUnlocked && (
+                                    <div className="px-6 pb-8 lg:px-8 pt-2 animate-in fade-in slide-in-from-top-4 duration-300 border-t border-slate-100">
+                                        <div className="text-slate-500 leading-relaxed text-base max-w-3xl mb-8 mt-6">
+                                            {topic.description}
+                                        </div>
+
+                                        <div className="grid lg:grid-cols-2 gap-8">
+                                            
+                                            {/* Left Details Column: Resources Map */}
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                                    <PlayCircle className="w-4 h-4 text-slate-400" /> Learning Units
+                                                </h4>
+                                                
+                                                <div className="space-y-3">
+                                                {units.length > 0 ? (
+                                                    units.map((unit, uIdx) => {
+                                                        const unitId = getUnitId(topicId, unit, uIdx);
+                                                        const selectedUnitInTopic = selectedUnitState?.topicId === topicId ? selectedUnitState : null;
+                                                        const isSelectedUnit = selectedUnitInTopic?.unitId === unitId;
+
+                                                        return (
+                                                        <button
+                                                            key={unitId}
+                                                            onClick={(e) => handleUnitClick(topic, unit, uIdx, e)}
+                                                            className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors border text-left ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
+                                                        >
+                                                            <div className="flex items-center gap-3 font-medium">
+                                                            {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-300" /> : <BookOpen className="w-4 h-4 text-slate-400" />}
+                                                            {unit.title || `Unit ${uIdx + 1}`}
+                                                            </div>
+                                                            <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
+                                                        </button>
+                                                        )
+                                                    })
+                                                ) : (
+                                                    <div className="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-100 border-dashed">
+                                                        <Loader2 className={`w-5 h-5 mb-2 text-slate-400 ${topicUnitResources[topicId]?.loading ? 'animate-spin text-blue-500' : ''}`} />
+                                                        <p className="text-sm font-medium text-slate-600 text-center">
+                                                        {topicUnitResources[topicId]?.loading ? 'Generating AI instructional materials...' : 'No learning materials are ready for this topic yet.'}
+                                                        </p>
+                                                    </div>
+                                                )}
+                                                </div>
                                             </div>
 
-                                            {/* QUIZ PANEL */}
-                                            {quizState.expanded && !quizState.loading && (
-                                              <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
-                                                {quizState.error && <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100">{quizState.error}</div>}
-                                                {!quizState.error && (!quizState.questions || quizState.questions.length === 0) && (
-                                                  <div className="p-6 bg-slate-50/50 border border-slate-200 text-center rounded-xl"><Trophy className="w-8 h-8 text-slate-300 mx-auto mb-2" /><p className="text-sm font-medium text-slate-600">Quiz not available right now.</p></div>
-                                                )}
-                                                {quizState.questions && quizState.questions.length > 0 && (
-                                                  <div className="space-y-5">
-                                                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                                      <h4 className="font-bold text-slate-900 flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-indigo-50 flex items-center justify-center border border-indigo-100"><Trophy className="w-3.5 h-3.5 text-indigo-500" /></div>Knowledge Review</h4>
-                                                      <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">{quizState.questions.length} Qs</span>
-                                                    </div>
-                                                    {quizState.questions.map((q, qIndex) => (
-                                                      <div key={q.id || `q-${qIndex}`}>
-                                                        <h5 className="text-sm font-semibold text-slate-900 mb-3 px-1"><span className="text-indigo-500 mr-1.5">{qIndex + 1}.</span>{q.question}</h5>
-                                                        <div className="space-y-2">
-                                                          {q.options.map((opt, optIndex) => {
-                                                            const isSelected = quizState.answers?.[qIndex] === optIndex;
-                                                            const showResult = quizState.submitted;
-                                                            const isCorrect = q.correctIndex === optIndex;
-                                                            let cls = 'w-full text-left p-3.5 rounded-xl text-[13px] font-medium transition-all border ';
-                                                            if (showResult) { if (isCorrect) cls += 'bg-emerald-50 border-emerald-300 text-emerald-800'; else if (isSelected) cls += 'bg-red-50 border-red-200 text-red-800 opacity-80'; else cls += 'bg-slate-50 border-slate-200 opacity-50'; }
-                                                            else { if (isSelected) cls += 'bg-indigo-50 border-indigo-300 text-indigo-800 ring-1 ring-indigo-100'; else cls += 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50'; }
-                                                            return (
-                                                              <button key={optIndex} disabled={showResult} onClick={(e) => { e.stopPropagation(); setTopicQuizState(prev => ({ ...prev, [topicId]: { ...prev[topicId], error: '', answers: { ...(prev[topicId]?.answers || {}), [qIndex]: optIndex } } })); }} className={cls}>
-                                                                <div className="flex items-center gap-3">
-                                                                  <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${showResult && isCorrect ? 'bg-emerald-500 border-emerald-500 text-white' : showResult && isSelected ? 'bg-red-500 border-red-500 text-white' : isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-slate-50'}`}>
-                                                                    {(showResult && isCorrect) ? <CheckCircle className="w-2.5 h-2.5" /> : (showResult && isSelected) ? <XCircle className="w-2.5 h-2.5" /> : isSelected ? <div className="w-1.5 h-1.5 bg-white rounded-full" /> : null}
-                                                                  </div>
-                                                                  <span>{opt}</span>
-                                                                </div>
-                                                              </button>
-                                                            );
-                                                          })}
-                                                        </div>
-                                                        {quizState.submitted && q.explanation && (
-                                                          <div className="mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-start gap-2"><BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" /><p className="text-xs text-slate-600 leading-relaxed">{q.explanation}</p></div>
-                                                        )}
-                                                      </div>
-                                                    ))}
-                                                    <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                                                      {quizState.submitted ? (
-                                                        <div className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm ${quizState.passed ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
-                                                          {quizState.passed ? <Trophy className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                                                          <span>{quizState.score}% ({quizState.correct}/{quizState.total}) {quizState.passed ? '- Passed!' : '- Try again'}</span>
-                                                        </div>
-                                                      ) : <div />}
-                                                      {!quizState.submitted && quizState.questions?.length > 0 && (
-                                                        <button onClick={(e) => { e.stopPropagation(); handleSubmitQuiz(topic); }} className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-indigo-600 text-sm font-bold transition-all shadow-sm ml-auto">Submit <ArrowRight className="w-4 h-4" /></button>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                )}
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                            {/* Right Details Column: Assessment */}
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                                    <Trophy className="w-4 h-4 text-slate-400" /> Assessment
+                                                </h4>
 
-                            {/* MODULE PROJECT */}
-                            {module.moduleProject && (
-                              <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-violet-50 rounded-xl border border-indigo-100">
-                                <div className="flex items-start gap-3">
-                                  <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center shrink-0"><Trophy className="w-4 h-4 text-indigo-600" /></div>
-                                  <div>
-                                    <p className="text-[10px] uppercase tracking-widest font-bold text-indigo-500 mb-1">Module Project</p>
-                                    <h5 className="text-sm font-bold text-slate-900">{module.moduleProject.title}</h5>
-                                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{module.moduleProject.description}</p>
-                                    {module.moduleProject.requirements?.length > 0 && (
-                                      <div className="flex flex-wrap gap-1.5 mt-2">
-                                        {module.moduleProject.requirements.slice(0, 4).map((req, ri) => (
-                                          <span key={ri} className="text-[10px] font-medium bg-white text-indigo-600 px-2 py-0.5 rounded-md border border-indigo-100">{req}</span>
-                                        ))}
-                                      </div>
+                                                <div className="bg-slate-50 rounded-xl border border-slate-100 p-6 flex flex-col items-start gap-4">
+                                                    
+                                                    <div className="flex items-start gap-3 w-full">
+                                                        <div className={`p-2 rounded-lg mt-0.5 ${isQuizPassed ? 'bg-emerald-100 text-emerald-600' : 'bg-white border border-slate-200 text-slate-400'}`}>
+                                                            {isQuizPassed ? <Trophy className="w-5 h-5" /> : <Terminal className="w-5 h-5" />}
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <h5 className="text-base font-medium text-slate-900">Topic Challenge</h5>
+                                                            <p className="text-sm text-slate-500 mt-1 max-w-sm">Test your knowledge to mark this topic as complete.</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                    onClick={() => handleAttemptQuiz(topic)}
+                                                    disabled={!topicGate.quizUnlocked}
+                                                    className={`w-full py-3.5 px-4 font-semibold text-sm rounded-xl transition mt-2 flex justify-center items-center gap-2 ${
+                                                        isQuizPassed 
+                                                        ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' 
+                                                        : topicGate.quizUnlocked 
+                                                        ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm' 
+                                                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex'
+                                                    }`}
+                                                    >
+                                                        {isQuizPassed ? 'Retake Quiz' : 
+                                                        topicGate.quizUnlocked ? 'Attempt Quiz' : 'Complete topic first'}
+                                                        {topicGate.quizUnlocked && !isQuizPassed && <ArrowRight className="w-4 h-4 ml-1" />}
+                                                        {!topicGate.quizUnlocked && <Lock className="w-4 h-4 ml-1" />}
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                        </div>
+                                    </div>
                                     )}
-                                  </div>
                                 </div>
-                              </div>
+                                );
+                            })
                             )}
-                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              /* LEGACY FLAT TOPIC VIEW */
-              <div className="relative before:absolute before:inset-0 before:ml-[1.125rem] before:-translate-x-px before:h-full before:w-0.5 before:bg-slate-200 space-y-6 pl-2">
-                {topics.map((topic) => {
-                  const topicId = getTopicId(topic);
-                  const isActive = activeTopicId === topicId;
-                  const topicGate = getTopicGate(topicId);
-                  const isUnlocked = topicGate.isUnlocked;
-                  const isCompleted = topicGate.completed;
-                  const isQuizPassed = topicGate.quizPassed;
-                  return (
-                    <div key={topicId || topic.title} className="relative pl-10" onClick={() => isUnlocked && handleTopicClick(topicId)}>
-                      <div className={`absolute left-0 top-5 -translate-x-[50%] w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white ${!isUnlocked ? 'border-slate-300 bg-slate-100' : isCompleted ? 'border-emerald-500' : isActive ? 'border-blue-500' : 'border-slate-300'}`}>
-                        {!isUnlocked ? <Lock className="w-3 h-3 text-slate-400" /> : isCompleted ? <CheckCircle className="w-4 h-4 text-emerald-500" /> : <Circle className="w-2 h-2 fill-current text-slate-300" />}
-                      </div>
-                      <div className={`p-5 border rounded-xl transition-all cursor-pointer ${!isUnlocked ? 'bg-slate-50 border-slate-200 opacity-80' : isActive ? 'bg-white border-blue-300 shadow-sm ring-1 ring-blue-100' : isCompleted ? 'bg-emerald-50/30 border-emerald-200' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
-                        <h5 className="font-semibold text-slate-800">{topic.title}</h5>
-                        <p className="text-sm text-slate-500 mt-1">{topic.description}</p>
-                        {!isUnlocked && <p className="text-xs text-slate-500 mt-2 font-medium">{topicGate.lockReason}</p>}
-                        {isQuizPassed && <p className="text-xs text-blue-600 mt-2 font-semibold">Quiz passed</p>}
-                        <div className={`grid transition-all duration-300 ${isActive ? 'grid-rows-[1fr] opacity-100 mt-4' : 'grid-rows-[0fr] opacity-0'}`}>
-                          <div className="overflow-hidden">
-                            <div className="flex items-center gap-3">
-                              <button disabled={!isUnlocked || !topicGate.quizUnlocked} onClick={(e) => { e.stopPropagation(); handleAttemptQuiz(topic); }} className="text-sm font-semibold flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50"><PlayCircle className="w-4 h-4 text-blue-500" /> Quiz</button>
-                              <button disabled={progressLoading || (!isUnlocked && !isCompleted)} onClick={(e) => { e.stopPropagation(); handleTopicToggle(topicId, isCompleted); }} className="ml-auto text-sm font-semibold px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50">{isCompleted ? 'Completed' : !isUnlocked ? 'Locked' : 'Mark Complete'}</button>
-                            </div>
-                          </div>
                         </div>
-                      </div>
+                    );
+                    }) : (
+                    <div className="text-center p-12 bg-slate-50 rounded-2xl border border-slate-100 border-dashed">
+                        <Layers className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                        <p className="text-slate-500 font-medium">No modules mapped for this level yet.</p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {topics.length === 0 && (
-            <div className="text-center py-16 bg-slate-50/50 rounded-[1.5rem] border-2 border-slate-200 border-dashed m-4">
-              <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-slate-200"><Navigation className="w-6 h-6 text-slate-400" /></div>
-              <h3 className="text-xl font-bold text-slate-800 mb-2">No Content Listed</h3>
-              <p className="text-slate-500">There are currently no topics available to display for this level.</p>
-            </div>
-          )}
-        </div>
-      </main>
-      </div>
-
-      {/* ═══════════════ SIDEBAR DRAWER ═══════════════ */}
-      <div
-        ref={sidebarRef}
-        style={{ width: isSidebarOpen ? sidebarWidth : 0 }}
-        className={`
-          fixed top-0 right-0 h-full bg-white shadow-2xl transform z-[100] border-l border-slate-200 overflow-hidden text-slate-800
-          ${isResizing ? '' : 'transition-all duration-300 ease-in-out'}
-          ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}
-        `}
-      >
-        {/* Resize Handle */}
-        <div
-          onMouseDown={handleMouseDown}
-          onDoubleClick={handleDoubleClick}
-          className={`
-            group absolute left-0 top-0 h-full w-3 cursor-ew-resize z-10 flex items-center justify-center
-            hover:bg-gradient-to-r hover:from-blue-500/20 hover:to-transparent
-            ${isResizing ? 'bg-gradient-to-r from-blue-500/30 to-transparent' : ''}
-          `}
-          title="Drag to resize • Double-click to reset"
-        >
-          <div className={`flex flex-col gap-1 items-center transition-all duration-200 ${isResizing ? 'opacity-100 scale-110' : 'opacity-60 group-hover:opacity-100'}`}>
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-            <div className="w-1 h-1 rounded-full bg-slate-400 group-hover:bg-blue-500" />
-          </div>
-        </div>
-
-        {/* Width indicator during resize */}
-        {isResizing && (
-          <div className="absolute top-4 left-6 bg-slate-900/80 text-white text-xs font-mono px-2 py-1 rounded z-20">
-            {sidebarWidth}px
-          </div>
-        )}
-
-        {/* Scrollable Content */}
-        <div className="h-full overflow-y-auto relative roadmap-scroll-area">
-          {/* Floating Sticky Close Button */}
-          <div className="sticky top-0 right-0 z-[110] flex justify-end p-4 pointer-events-none">
-            <button
-              onClick={() => setIsSidebarOpen(false)}
-              className="w-9 h-9 flex items-center justify-center bg-white/90 hover:bg-slate-100 border border-slate-200 shadow-sm rounded-full text-slate-500 hover:text-slate-800 transition-all pointer-events-auto backdrop-blur-md"
-              title="Close (ESC)"
-            >
-              <XCircle className="w-5 h-5" />
-            </button>
-          </div>
-
-          {selectedUnitState && selectedUnitState.unit ? (
-            <div className="flex flex-col h-full -mt-10">
-              {/* Sidebar Header */}
-              <div className="px-5 md:px-6 pt-4 pb-4 border-b border-slate-100 bg-white/80 backdrop-blur-md sticky top-0 z-[100]">
-                <div className="flex flex-col gap-2 relative">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] w-max font-bold text-indigo-600 uppercase tracking-widest bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-100/50">
-                    <BookOpen className="w-3.5 h-3.5" />
-                    {selectedUnitState.parentTopic || 'Learning Unit'}
-                  </div>
-                  <h2 className="text-xl md:text-2xl font-bold text-slate-800 leading-snug pr-8 tracking-tight">
-                    {selectedUnitState.title}
-                  </h2>
+                    )}
                 </div>
-              </div>
-
-              {/* Sidebar Body */}
-              <div className="p-5 md:p-6 pt-5 pb-28">
-                {(() => {
-                  const unitResourceState = topicUnitResources[selectedUnitState.topicId] || {};
-                  const isUnitResourcesLoading = Boolean(unitResourceState.loading);
-                  const selectedUnitResource = (unitResourceState.units || []).find((unitItem, unitIndex) => {
-                    const candidateUnitId = getUnitId(selectedUnitState.topicId, unitItem, unitIndex);
-                    return candidateUnitId === selectedUnitState.unitId;
-                  }) || null;
-
-                  return (
-                    <div className="space-y-8 roadmap-units-animate">
-                      {/* Description */}
-                      {selectedUnitState.unit.description && (
-                        <div className="prose prose-slate prose-sm md:prose-base max-w-none">
-                          <p className="text-slate-600 leading-relaxed text-[15px]">
-                            {selectedUnitState.unit.description}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Content Loading State */}
-                      {isUnitResourcesLoading ? (
-                        <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-4 bg-slate-50 rounded-2xl border border-slate-100/50">
-                          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-                          <p className="text-sm font-medium text-slate-500">Curating resources...</p>
-                        </div>
-                      ) : unitResourceState.error ? (
-                        <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm border border-red-100 flex items-start gap-3">
-                          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                          <div>
-                            <p className="font-bold">Failed to load content.</p>
-                            <p className="opacity-90">{unitResourceState.error}</p>
-                          </div>
-                        </div>
-                      ) : selectedUnitResource ? (
-                        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                          {/* Key Points */}
-                          {selectedUnitState.unit.keyPoints?.length > 0 && (
-                            <div>
-                              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                <span className="w-6 h-6 rounded bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-sm border border-indigo-100">
-                                  <Layers className="w-3.5 h-3.5" />
-                                </span>
-                                Key Points
-                              </h3>
-                              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden p-1">
-                                <ul className="divide-y divide-slate-100/60">
-                                  {selectedUnitState.unit.keyPoints.map((point, idx) => (
-                                    <li key={idx} className="p-3.5 text-[14px] text-slate-700 flex items-start gap-3 hover:bg-slate-50 transition-colors rounded-lg">
-                                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                                      <span className="leading-relaxed">{point}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Resources Grids */}
-                          <div className="space-y-6">
-                            {(selectedUnitResource.resources?.videos?.length > 0) && (
-                              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm relative overflow-hidden group hover:border-blue-300 transition-colors">
-                                <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl -mr-8 -mt-8 pointer-events-none transition-transform group-hover:scale-150"></div>
-                                <div className="relative">
-                                  <h3 className="flex items-center gap-2.5 font-bold text-slate-900 mb-4 pb-3 border-b border-slate-100/80">
-                                    <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100">
-                                      <PlayCircle className="w-4 h-4 text-blue-600" />
-                                    </div>
-                                    Watch & Learn
-                                  </h3>
-                                  <div className="space-y-2.5">
-                                    {selectedUnitResource.resources.videos.map((vid, vIdx) => (
-                                      <a
-                                        key={vIdx} href={vid.url} target="_blank" rel="noreferrer"
-                                        className="flex items-center gap-3 p-3 rounded-xl hover:bg-blue-50/60 border border-transparent hover:border-blue-100 transition-all text-sm group/link"
-                                      >
-                                        <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 group-hover/link:bg-white shadow-sm border border-slate-200 group-hover/link:border-blue-200 transition-colors">
-                                          <PlayCircle className="w-4 h-4 text-slate-400 group-hover/link:text-blue-500" />
-                                        </div>
-                                        <div className="flex-1 truncate">
-                                          <p className="font-semibold text-slate-800 group-hover/link:text-blue-700 truncate">{vid.title}</p>
-                                          {vid.platform && <p className="text-[11px] text-slate-400 font-medium uppercase mt-0.5">{vid.platform}</p>}
-                                        </div>
-                                        <ExternalLink className="w-4 h-4 text-slate-300 group-hover/link:text-blue-500 opacity-0 group-hover/link:opacity-100 transition-opacity" />
-                                      </a>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {(selectedUnitResource.resources?.documentation?.length > 0) && (
-                              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm relative overflow-hidden group hover:border-indigo-300 transition-colors">
-                                <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-50 rounded-full blur-2xl -mr-8 -mt-8 pointer-events-none transition-transform group-hover:scale-150"></div>
-                                <div className="relative">
-                                  <h3 className="flex items-center gap-2.5 font-bold text-slate-900 mb-4 pb-3 border-b border-slate-100/80">
-                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center border border-indigo-100">
-                                      <BookOpen className="w-4 h-4 text-indigo-600" />
-                                    </div>
-                                    Reading Material
-                                  </h3>
-                                  <div className="space-y-2.5">
-                                    {selectedUnitResource.resources.documentation.map((doc, dIdx) => (
-                                      <a
-                                        key={dIdx} href={doc.url} target="_blank" rel="noreferrer"
-                                        className="flex items-center gap-3 p-3 rounded-xl hover:bg-indigo-50/60 border border-transparent hover:border-indigo-100 transition-all text-sm group/link"
-                                      >
-                                        <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 group-hover/link:bg-white shadow-sm border border-slate-200 group-hover/link:border-indigo-200 transition-colors">
-                                          <BookOpen className="w-4 h-4 text-slate-400 group-hover/link:text-indigo-500" />
-                                        </div>
-                                        <div className="flex-1 truncate">
-                                          <p className="font-semibold text-slate-800 group-hover/link:text-indigo-700 truncate">{doc.title}</p>
-                                          {doc.platform && <p className="text-[11px] text-slate-400 font-medium uppercase mt-0.5">{doc.platform}</p>}
-                                        </div>
-                                        <ExternalLink className="w-4 h-4 text-slate-300 group-hover/link:text-indigo-500 opacity-0 group-hover/link:opacity-100 transition-opacity" />
-                                      </a>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {(selectedUnitResource.resources?.tutorials?.length > 0) && (
-                              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm relative overflow-hidden group hover:border-emerald-300 transition-colors">
-                                <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-full blur-2xl -mr-8 -mt-8 pointer-events-none transition-transform group-hover:scale-150"></div>
-                                <div className="relative">
-                                  <h3 className="flex items-center gap-2.5 font-bold text-slate-900 mb-4 pb-3 border-b border-slate-100/80">
-                                    <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center border border-emerald-100">
-                                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                                    </div>
-                                    Practice & Code
-                                  </h3>
-                                  <div className="space-y-2.5">
-                                    {selectedUnitResource.resources.tutorials.map((tut, tIdx) => (
-                                      <a
-                                        key={tIdx} href={tut.url} target="_blank" rel="noreferrer"
-                                        className="flex items-center gap-3 p-3 rounded-xl hover:bg-emerald-50/60 border border-transparent hover:border-emerald-100 transition-all text-sm group/link"
-                                      >
-                                        <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 group-hover/link:bg-white shadow-sm border border-slate-200 group-hover/link:border-emerald-200 transition-colors">
-                                          <Terminal className="w-4 h-4 text-slate-400 group-hover/link:text-emerald-500" /> {/* Ensure import if needed, or use Layers */}
-                                        </div>
-                                        <div className="flex-1 truncate">
-                                          <p className="font-semibold text-slate-800 group-hover/link:text-emerald-700 truncate">{tut.title}</p>
-                                          {tut.platform && <p className="text-[11px] text-slate-400 font-medium uppercase mt-0.5">{tut.platform}</p>}
-                                        </div>
-                                        <ExternalLink className="w-4 h-4 text-slate-300 group-hover/link:text-emerald-500 opacity-0 group-hover/link:opacity-100 transition-opacity" />
-                                      </a>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })()}
-              </div>
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8 text-center -mt-10">
-              <BookOpen className="w-16 h-16 text-slate-200 mb-4" />
-              <p className="text-lg font-medium text-slate-500 mb-2">No unit selected</p>
-              <p className="text-sm">Select a unit from the curriculum to view its content.</p>
-            </div>
-          )}
         </div>
-      </div>
+
+      </div> {/* end main scrolling container */}
+
+      {/* Sidebar Overlay and Panel for Learning Unit */}
+      {isSidebarOpen && selectedUnitState?.unit && (
+        <>
+          <div 
+            className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40 lg:hidden transition-opacity" 
+            onClick={() => setIsSidebarOpen(false)}
+          />
+          <div
+             ref={sidebarRef}
+             style={{ width: `${sidebarWidth}px` }}
+             className="fixed inset-y-0 right-0 z-50 bg-white border-l border-slate-200/80 shadow-2xl flex flex-col transform transition-transform duration-300 md:translate-x-0 w-full md:w-auto overflow-hidden sm:max-w-none"
+          >
+            {/* Grab Handle for Resize */}
+            <div
+              className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-emerald-500/20 active:bg-emerald-500/40 z-10 hidden md:block"
+              onMouseDown={handleMouseDown}
+              onDoubleClick={handleDoubleClick}
+            />
+            
+            {/* Header */}
+            <div className="flex items-center gap-4 px-6 py-5 border-b border-slate-100 bg-[#FDFDFD]">
+               <button
+                 onClick={() => setIsSidebarOpen(false)}
+                 className="p-2 -ml-2 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                 title="Close Sidebar"
+               >
+                  <ArrowRight className="w-5 h-5 mx-auto" />
+               </button>
+               <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate max-w-[80%] mb-1 flex items-center gap-2">
+                     <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span> {selectedUnitState.parentTopic || 'Learning Unit'}
+                  </div>
+                  <h3 className="font-semibold text-slate-900 text-base lg:text-lg truncate">
+                     {selectedUnitState.title}
+                  </h3>
+               </div>
+            </div>
+
+            {/* Content Area */}
+            <div className="flex-1 overflow-y-auto bg-white p-6 sm:p-8 lg:p-10 custom-scrollbar overscroll-contain">
+              <div className="max-w-3xl space-y-6 mx-auto pb-20 prose prose-slate prose-headings:font-medium prose-h2:text-2xl prose-h3:text-xl prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
+                {selectedUnitState.unit.description && (
+                   <p className="text-slate-600 leading-relaxed text-[15px]">{selectedUnitState.unit.description}</p>
+                )}
+                
+                {/* Key Points */}
+                {selectedUnitState.unit.keyPoints && selectedUnitState.unit.keyPoints.length > 0 && (
+                   <div className="mt-8">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Key Takeaways</h4>
+                      <ul className="space-y-3 p-0 list-none">
+                         {selectedUnitState.unit.keyPoints.map((point, index) => (
+                            <li key={index} className="flex items-start gap-3 p-0 m-0">
+                               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 shrink-0"></div>
+                               <span className="text-[15px] text-slate-700 leading-relaxed">{point}</span>
+                            </li>
+                         ))}
+                      </ul>
+                   </div>
+                )}
+
+                {/* Practical Tasks */}
+                {selectedUnitState.unit.tasks && selectedUnitState.unit.tasks.length > 0 && (
+                   <div className="mt-8">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Practical Tasks</h4>
+                      <ul className="space-y-3 p-0 list-none">
+                         {selectedUnitState.unit.tasks.map((task, index) => (
+                            <li key={index} className="flex items-start gap-4 p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 p-0 m-0">
+                               <Terminal className="w-5 h-5 text-indigo-500 mt-0.5 shrink-0" />
+                               <span className="text-[14px] text-indigo-900 leading-relaxed font-medium">{task}</span>
+                            </li>
+                         ))}
+                      </ul>
+                   </div>
+                )}
+
+                {/* Documentation / Tutorials */}
+                {selectedUnitState.unit.resources && (selectedUnitState.unit.resources.documentation?.length > 0 || selectedUnitState.unit.resources.tutorials?.length > 0 || selectedUnitState.unit.resources.videos?.length > 0) && (
+                   <div className="mt-10 pt-8 border-t border-slate-100">
+                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-6">Learning Resources</h4>
+                      
+                      <div className="space-y-6">
+                        {/* Videos */}
+                        {selectedUnitState.unit.resources.videos && selectedUnitState.unit.resources.videos.length > 0 && (
+                           <div>
+                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Videos</h5>
+                              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-0 list-none m-0">
+                                 {selectedUnitState.unit.resources.videos.map((vid, index) => (
+                                    <li key={index} className="p-0 m-0">
+                                       <a href={vid.url} target="_blank" rel="noopener noreferrer" className="group flex flex-col gap-2 p-3 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all text-slate-700 hover:text-slate-900 no-underline h-full">
+                                          {vid.thumbnail && <img src={vid.thumbnail} alt={vid.title} className="w-full h-32 object-cover rounded-xl bg-slate-100 mb-1" />}
+                                          <div className="flex items-start gap-2">
+                                             <div className="p-1.5 rounded-lg bg-red-50 text-red-500 shrink-0 mt-0.5">
+                                                <PlayCircle className="w-4 h-4" />
+                                             </div>
+                                             <span className="block font-medium leading-snug no-underline text-sm line-clamp-2">{vid.title || vid.url}</span>
+                                          </div>
+                                       </a>
+                                    </li>
+                                 ))}
+                              </ul>
+                           </div>
+                        )}
+
+                        {/* Read/Documentation */}
+                        {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().length > 0 && (
+                           <div>
+                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
+                              <ul className="space-y-3 p-0 list-none m-0">
+                                 {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().map((link, index) => (
+                                    <li key={index} className="p-0 m-0">
+                                       <a href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:shadow-sm transition-all text-slate-700 hover:text-slate-900 no-underline">
+                                          <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-400 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
+                                             <ExternalLink className="w-4 h-4" />
+                                          </div>
+                                          <div className="flex-1 min-w-0">
+                                             <span className="block font-medium mb-1 leading-snug no-underline text-[15px] truncate">{link.title || link.url}</span>
+                                             {link.description && <span className="block text-[13px] text-slate-500 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
+                                          </div>
+                                       </a>
+                                    </li>
+                                 ))}
+                              </ul>
+                           </div>
+                        )}
+                      </div>
+                   </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
