@@ -190,7 +190,8 @@ exports.saveGeneratedSkill = async (skillData, generationMetadata = {}) => {
       skillDependencies: normalizedSkillData.skillDependencies,
       careerPaths: normalizedSkillData.careerPaths,
 
-      roadmap: convertToLegacyRoadmap(normalizedLevels),
+      // Legacy roadmap no longer generated to prevent duplication
+      // roadmap: convertToLegacyRoadmap(normalizedLevels),
 
       intentVector,
       aliases,
@@ -286,7 +287,8 @@ exports.enrollUserInSkill = async (userId, skillId, enrollmentOptions = {}) => {
         skill.roadmap?.find((l) => l.name === 'beginner');
 
       if (beginnerLevel) {
-        const topics = beginnerLevel.topics || [];
+        const topics = (beginnerLevel.modules || []).flatMap(m => m.topics || []);
+        if (!topics.length) topics.push(...(beginnerLevel.topics || []));
         enrollment.progress.beginner = topics.map((topic) => ({
           topicId: topic.id,
           completed: false,
@@ -537,43 +539,14 @@ const normalizeLevelsForSkillModel = (levels) => {
           learningOutcomes: Array.isArray(topic.learningOutcomes) ? topic.learningOutcomes : [],
         })),
       }));
+      normalized.topics = [];
+    } else {
+      normalized.topics = flattenLevelTopics(normalized);
     }
-
-    normalized.topics = flattenLevelTopics(normalized);
     return normalized;
   });
 };
 
-const convertToLegacyRoadmap = (levels) => {
-  return (Array.isArray(levels) ? levels : []).map((level, levelIndex) => {
-    const levelName = String(
-      level.name || level.level || ['beginner', 'intermediate', 'advanced'][levelIndex] || 'beginner'
-    ).toLowerCase();
-
-    const topics = flattenLevelTopics({ ...level, name: levelName });
-    const modules = Array.isArray(level.modules) ? level.modules : [];
-
-    return {
-      name: levelName,
-      level: levelName,
-      title: level.title || `${levelName.charAt(0).toUpperCase()}${levelName.slice(1)} Level`,
-      description: level.description || 'Structured learning progression for this level.',
-      prerequisites: Array.isArray(level.prerequisites) ? level.prerequisites : [],
-      learningObjectives: Array.isArray(level.learningObjectives) ? level.learningObjectives : [],
-      estimatedTime: normalizeEstimatedTime(level.estimatedTime),
-      modules,
-      topics: topics.map((topic, topicIndex) => ({
-        ...topic,
-        id: topic.id || `${levelName}-topic-${topicIndex + 1}`,
-        title: topic.title || `Topic ${topicIndex + 1}`,
-        description: typeof topic.description === 'string' ? topic.description : '',
-        order: Number.isInteger(topic.order) && topic.order > 0 ? topic.order : topicIndex + 1,
-        quizId: topic.quizId || null,
-        estimatedTime: normalizeEstimatedTime(topic.estimatedTime),
-      })),
-    };
-  });
-};
 
 module.exports = {
   analyzeSkill: exports.analyzeSkill,
