@@ -160,27 +160,33 @@ const SkillLearning = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-neutral-50 flex flex-col lg:flex-row font-sans text-neutral-800 antialiased selection:bg-neutral-200">
       <DashboardNavbar mobileTitle="Skill Learning" />
 
-      <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="max-w-7xl mx-auto">
+      <main className="flex-1 px-4 lg:px-8 py-12 pt-24 lg:pt-16">
+        <div className="max-w-7xl mx-auto space-y-12">
           {/* Header */}
-          <div className="w-full mb-8 text-left">
-            <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Explore</p>
-            <h1 className="text-2xl lg:text-3xl font-semibold text-gray-900">
+          <div className="w-full text-left space-y-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-100/50 text-indigo-600 text-xs font-bold uppercase tracking-widest">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.6)]"></span>
+              Explore
+            </div>
+            <h1 className="text-4xl lg:text-5xl font-semibold text-neutral-900 tracking-tight leading-tight">
               Skill Learning
             </h1>
-            <p className="text-gray-600 text-sm mt-1">
-              Find and enroll in your next career-defining course or let AI generate one for you.
+            <p className="text-neutral-500 text-lg max-w-2xl leading-relaxed">
+              Find and enroll in your next career-defining course or let AI generate a personalized learning path tailored just for you.
             </p>
           </div>
 
           {/* Search Bar */}
-          <div className="mb-10 w-full">
-            <div className="bg-white border border-slate-200 rounded-[1.5rem] p-2 shadow-sm focus-within:ring-4 focus-within:ring-slate-100 focus-within:border-slate-300 transition-all">
-              <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-                <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <div className="w-full">
+            <div className="relative group">
+              <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 rounded-[2rem] blur-xl opacity-50 group-focus-within:opacity-100 transition-opacity duration-500"></div>
+              <form onSubmit={handleSearchSubmit} className="relative flex items-center bg-white border border-neutral-200/80 rounded-[2rem] p-2 shadow-lg shadow-neutral-200/20 focus-within:ring-4 focus-within:ring-indigo-500/10 focus-within:border-indigo-300/50 transition-all duration-500">
+                <div className="pl-5 flex items-center justify-center">
+                  <Search className="w-5 h-5 text-indigo-400" />
+                </div>
                 <input
                   type="text"
                   value={searchQuery}
@@ -193,12 +199,12 @@ const SkillLearning = () => {
                     }
                   }}
                   placeholder="What do you want to learn today?"
-                  className="w-full pl-14 pr-[150px] py-4 bg-transparent border-none text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-0 text-base lg:text-lg transition-all"
+                  className="w-full pl-4 pr-36 py-3.5 bg-transparent border-none text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-0 text-base lg:text-lg font-medium"
                 />
                 <button
                   type="submit"
                   disabled={aiLoading || !searchQuery.trim()}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-gray-900 transition-all font-medium text-sm tracking-wide flex items-center justify-center gap-2 min-w-[140px] shadow-sm"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-600 transition-all duration-300 font-semibold text-sm flex items-center justify-center gap-2 min-w-[140px] shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-indigo-600/30 hover:-translate-y-0.5"
                 >
                   {aiLoading ? (
                      <div className="flex items-center gap-2">
@@ -206,7 +212,7 @@ const SkillLearning = () => {
                        <span>{hasMatchingCourse ? 'Analyzing' : 'Generating'}</span>
                      </div>
                   ) : (
-                    <span>{hasMatchingCourse ? 'Find Course' : 'Generate Course'}</span>
+                    <span>{hasMatchingCourse ? 'Find Course' : 'Create Course'}</span>
                   )}
                 </button>
               </form>
@@ -215,36 +221,31 @@ const SkillLearning = () => {
 
           {/* AI Generation & Search Status Panel */}
           {(aiLoading || aiError || aiResult) && (
-            <div className="mb-10 w-full bg-white border border-slate-200 rounded-[1.5rem] shadow-sm relative overflow-hidden flex flex-col min-h-[300px] transition-all duration-500">
+            <div className="w-full bg-white border border-neutral-200/60 rounded-[2rem] shadow-xl shadow-neutral-200/30 relative overflow-hidden flex flex-col min-h-[350px] transition-all duration-500 group">
+              {/* Decorative top gradient line */}
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 opacity-80"></div>
               
               {/* === LOADING STATE === */}
               {aiLoading && (
-                <div className="p-8 md:p-12 flex flex-col items-center justify-center m-auto w-full animate-in fade-in zoom-in-95 duration-500">
-                  {/* Clean Status Badge */}
-                  <div className="inline-flex items-center gap-2 mb-6 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-600 text-xs font-bold uppercase tracking-wider">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></span>
-                    {hasMatchingCourse ? 'Searching Catalog' : 'AI Curriculum Engine'}
-                  </div>
-
-                  <div className="relative w-14 h-14 mb-5">
-                    <div className="absolute inset-0 border-[3px] border-slate-100 rounded-full"></div>
-                    <div className="absolute inset-0 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                <div className="p-10 md:p-16 flex flex-col items-center justify-center m-auto w-full animate-in zoom-in-[0.98] fade-in duration-700">
+                  <div className="relative w-20 h-20 mb-8 flex items-center justify-center">
+                    <div className="absolute inset-0 border-4 border-indigo-100 rounded-full"></div>
+                    <div className="absolute inset-0 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-8 h-8 bg-indigo-500 rounded-full animate-pulse blur-sm opacity-50"></div>
                   </div>
                   
-                  <h3 className="text-2xl font-bold text-slate-900 mb-2">
-                    {hasMatchingCourse ? `Analyzing '${searchQuery}'` : `Generating '${searchQuery}'`}
+                  <h3 className="text-3xl font-semibold text-neutral-900 mb-3 tracking-tight">
+                    {hasMatchingCourse ? 'Analyzing Knowledge Graph' : 'Architecting Curriculum'}
                   </h3>
-                  <p className="text-slate-500 max-w-md mx-auto text-sm text-center">
+                  <p className="text-neutral-500 max-w-lg mx-auto text-base text-center leading-relaxed">
                     {!hasMatchingCourse 
-                      ? "Our AI architects are building your personalized curriculum. This takes about 30-45 seconds." 
-                      : "Checking our catalog and validating course matches..."}
+                      ? `Designing a comprehensive learning path for "${searchQuery}". This usually takes 30-45 seconds.` 
+                      : `Scanning the catalog for the best matches for "${searchQuery}"...`}
                   </p>
                   
                   {!hasMatchingCourse && (
-                    <div className="w-full max-w-sm mt-8">
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full w-1/3 bg-blue-500 rounded-full animate-[slide-right_1.5s_ease-in-out_infinite_alternate]"></div>
-                      </div>
+                    <div className="w-full max-w-md mt-10 p-1 bg-neutral-100/80 rounded-full overflow-hidden shadow-inner">
+                      <div className="h-2 w-1/3 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full animate-[slide-right_2s_ease-in-out_infinite_alternate] shadow-[0_0_10px_rgba(99,102,241,0.5)]"></div>
                     </div>
                   )}
                 </div>
@@ -252,25 +253,25 @@ const SkillLearning = () => {
 
               {/* === ERROR STATE === */}
               {!aiLoading && aiError && (
-                <div className="p-8 md:p-12 flex flex-col items-center justify-center m-auto text-center animate-in fade-in duration-500">
-                  <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-5">
-                    <span className="text-red-500 text-2xl font-bold">!</span>
+                <div className="p-10 md:p-16 flex flex-col items-center justify-center m-auto text-center animate-in fade-in zoom-in-[0.98] duration-500">
+                  <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mb-6 border-8 border-red-50/50 shadow-inner">
+                    <span className="text-red-500 text-3xl font-bold">!</span>
                   </div>
-                  <h3 className="text-xl font-bold text-gray-900 mb-2">Analysis Failed</h3>
-                  <p className="text-gray-500 max-w-md mb-6">{aiError}</p>
-                  <div className="flex items-center justify-center gap-3">
+                  <h3 className="text-2xl font-bold text-neutral-900 mb-3">Analysis Failed</h3>
+                  <p className="text-neutral-500 max-w-md mb-8 text-base">{aiError}</p>
+                  <div className="flex items-center justify-center gap-4">
                     <button
                       onClick={() => {
                         setAiError('');
                         setSearchQuery('');
                       }}
-                      className="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-full font-medium hover:bg-gray-200 transition-colors"
+                      className="px-8 py-3.5 bg-neutral-100 text-neutral-700 rounded-xl font-medium hover:bg-neutral-200 transition-colors"
                     >
                       Clear Search
                     </button>
                     <button
                       onClick={(e) => handleSearchSubmit(e)}
-                      className="flex items-center gap-2 px-6 py-2.5 bg-gray-900 text-white rounded-full font-medium hover:bg-gray-800 transition-colors shadow-sm"
+                      className="flex items-center gap-2 px-8 py-3.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5"
                     >
                       <RefreshCw className="w-4 h-4" />
                       Try Again
@@ -281,30 +282,33 @@ const SkillLearning = () => {
 
               {/* === RESULT STATE === */}
               {!aiLoading && aiResult && (
-                <div className="p-6 md:p-8 animate-in fade-in duration-500 relative z-10 w-full h-full flex flex-col">
+                <div className="p-8 md:p-12 animate-in fade-in duration-700 relative z-10 w-full h-full flex flex-col">
                   {(aiResult.status === 'GENERATED' || aiResult.status === 'GENERATED_AND_SAVED') && aiResult.skill ? (
                     <>
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="px-2.5 py-1 rounded-md bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider border border-blue-100/50 flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></span>
-                          {aiResult.status === 'GENERATED_AND_SAVED' ? 'AI Roadmap Generated' : 'AI Analysis Complete'}
+                      <div className="flex items-center gap-2 mb-4">
+                        <span className="px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-sm">
+                          <span className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(99,102,241,0.8)]"></span>
+                          {aiResult.status === 'GENERATED_AND_SAVED' ? 'AI Roadmap Ready' : 'AI Analysis Complete'}
                         </span>
                       </div>
                       
-                      <h3 className="text-2xl font-bold text-slate-900 mb-6 tracking-tight">
+                      <h3 className="text-3xl lg:text-4xl font-bold text-neutral-900 mb-8 tracking-tight">
                         {aiResult.skill.name || 'New custom learning roadmap'}
                       </h3>
 
-                      <div className="grid gap-4 sm:grid-cols-3 mb-8">
+                      <div className="grid gap-5 sm:grid-cols-3 mb-10">
                         {getAiResultLevels(aiResult.skill).map((lvl, idx) => (
                           <div
                             key={`${lvl.label}-${idx}`}
-                            className="rounded-2xl border border-slate-100 bg-slate-50 p-5 shadow-sm"
+                            className="relative overflow-hidden rounded-2xl border border-neutral-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow duration-300 group/card"
                           >
-                            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-2">
-                              <span className="text-blue-500 font-black">0{idx + 1}</span> {lvl.label}
+                             <div className="absolute top-0 right-0 p-4 opacity-5 group-hover/card:opacity-10 transition-opacity duration-300">
+                               <BookOpen className="w-20 h-20 text-indigo-900 -mr-6 -mt-6 transform rotate-12" />
+                             </div>
+                            <p className="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-3 flex items-center gap-2 relative z-10">
+                              <span className="px-2 py-1 bg-indigo-50 text-indigo-600 rounded-md font-black">0{idx + 1}</span> {lvl.label}
                             </p>
-                            <p className="text-sm font-medium text-slate-700">
+                            <p className="text-base font-semibold text-neutral-800 relative z-10">
                               {lvl.topics} core topics mapped
                             </p>
                           </div>
@@ -325,7 +329,7 @@ const SkillLearning = () => {
                             type="button"
                             onClick={handleCreateGeneratedSkill}
                             disabled={creatingSkill}
-                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-gray-900 text-[13px] font-bold tracking-wide transition-all min-w-[200px]"
+                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-600 text-[13px] font-bold tracking-wide transition-all min-w-[200px] shadow-sm shadow-indigo-200"
                           >
                             <span>{creatingSkill ? 'Publishing Path...' : 'Create Roadmap'}</span>
                             <ArrowRight className="w-4 h-4 ml-1" />
@@ -334,7 +338,7 @@ const SkillLearning = () => {
                           <button
                             type="button"
                             onClick={() => aiResult?.skill?._id && navigate(`/skills/${aiResult.skill._id}`)}
-                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-gray-900 text-white rounded-full hover:bg-gray-800 text-[13px] font-bold tracking-wide transition-all min-w-[200px]"
+                            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-[13px] font-bold tracking-wide transition-all min-w-[200px] shadow-sm shadow-indigo-200"
                           >
                             <span>Explore Syllabus</span>
                             <ArrowRight className="w-4 h-4 ml-1" />
@@ -388,13 +392,13 @@ const SkillLearning = () => {
                       </div>
                       <h3 className="text-xl font-bold text-slate-900 mb-2">{aiResult.status}</h3>
                       <p className="text-sm text-slate-500">The AI is currently evaluating the requested course name.</p>
-                      <button
-                        onClick={() => {
-                          setAiResult(null);
-                          setSearchQuery('');
-                        }}
-                        className="mt-6 px-6 py-2 bg-gray-100 text-gray-700 rounded-full font-medium hover:bg-gray-200 transition-colors text-sm"
-                      >
+                        <button
+                          onClick={() => {
+                            setAiResult(null);
+                            setSearchQuery('');
+                          }}
+                          className="mt-6 px-6 py-2.5 bg-slate-100/80 text-slate-700 rounded-xl font-semibold hover:bg-slate-200/80 transition-colors text-sm"
+                        >
                         Reset Search
                       </button>
                     </div>
@@ -408,12 +412,12 @@ const SkillLearning = () => {
           {!(aiLoading || aiError || aiResult) && (
             <div className="mb-8 animate-in fade-in duration-500 slide-in-from-bottom-4">
               <div className="flex items-center justify-between bg-white rounded-t-2xl px-6 py-5 border-b border-slate-100">
-                <h2 className="text-xl font-bold text-gray-900">
+                <h2 className="text-xl font-bold text-slate-800">
                   {searchQuery.trim() ? "Search Results" : "Trending Courses"}
                 </h2>
                 <button 
                   onClick={() => navigate('/skills/catalog')}
-                  className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1 transition-colors"
+                  className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
                  >
                   Browse catalog <ArrowRight className="w-4 h-4" />
                 </button>
@@ -421,8 +425,8 @@ const SkillLearning = () => {
 
             {loading && (
               <div className="text-center py-12 bg-white rounded-b-2xl shadow-sm border border-t-0 border-slate-200">
-                <div className="inline-block w-8 h-8 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin"></div>
-                <p className="mt-4 text-gray-500 font-medium">Loading courses...</p>
+                <div className="inline-block w-8 h-8 border-4 border-slate-100 border-t-indigo-600 rounded-full animate-spin"></div>
+                <p className="mt-4 text-slate-500 font-medium">Loading courses...</p>
               </div>
             )}
 
@@ -445,11 +449,11 @@ const SkillLearning = () => {
                   {paginatedSkills.map((skill, idx) => {
                   const completed = isSkillCompleted(skill._id);
                   const gradients = [
-                    { bg: 'from-blue-500 to-indigo-600', text: 'text-blue-600', light: 'bg-blue-50', ring: 'ring-blue-100' },
-                    { bg: 'from-emerald-400 to-teal-500', text: 'text-emerald-600', light: 'bg-emerald-50', ring: 'ring-emerald-100' },
-                    { bg: 'from-purple-500 to-fuchsia-600', text: 'text-purple-600', light: 'bg-purple-50', ring: 'ring-purple-100' },
-                    { bg: 'from-rose-400 to-red-500', text: 'text-rose-600', light: 'bg-rose-50', ring: 'ring-rose-100' },
-                    { bg: 'from-cyan-500 to-blue-600', text: 'text-cyan-600', light: 'bg-cyan-50', ring: 'ring-cyan-100' },
+                    { bg: 'from-indigo-500 to-indigo-600', text: 'text-indigo-600', light: 'bg-indigo-50/50', ring: 'ring-indigo-100' },
+                    { bg: 'from-violet-500 to-indigo-500', text: 'text-violet-600', light: 'bg-violet-50/50', ring: 'ring-violet-100' },
+                    { bg: 'from-slate-600 to-indigo-600', text: 'text-slate-600', light: 'bg-slate-50', ring: 'ring-slate-200' },
+                    { bg: 'from-blue-500 to-indigo-500', text: 'text-blue-600', light: 'bg-blue-50/50', ring: 'ring-blue-100' },
+                    { bg: 'from-fuchsia-500 to-indigo-500', text: 'text-fuchsia-600', light: 'bg-fuchsia-50/50', ring: 'ring-fuchsia-100' },
                   ];
                   const colorTheme = gradients[(skill.name?.length || idx) % gradients.length];
                   
@@ -542,7 +546,7 @@ const SkillLearning = () => {
                             onClick={() => setCurrentPage(page)}
                             className={`w-10 h-10 rounded-xl text-sm font-semibold transition flex items-center justify-center shadow-sm ${
                               currentPage === page 
-                                ? 'bg-gray-900 border border-gray-900 text-white' 
+                                ? 'bg-indigo-600 border border-indigo-600 text-white' 
                                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                             }`}
                           >
