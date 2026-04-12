@@ -32,6 +32,24 @@ const RecentCertificates = () => {
     fetchCertificates();
   }, [dataLoaded]);
 
+  const getLevelBadgeStyles = (level) => {
+    switch(level?.toLowerCase()) {
+      case 'beginner': return 'text-green-600 bg-green-50';
+      case 'intermediate': return 'text-yellow-600 bg-yellow-50';
+      case 'advanced': return 'text-red-600 bg-red-50';
+      default: return 'text-emerald-600 bg-emerald-50';
+    }
+  };
+
+  const getLevelIconStyles = (level) => {
+    switch(level?.toLowerCase()) {
+      case 'beginner': return 'text-green-600 bg-green-100';
+      case 'intermediate': return 'text-yellow-600 bg-yellow-100';
+      case 'advanced': return 'text-red-600 bg-red-100';
+      default: return 'text-emerald-600 bg-emerald-100';
+    }
+  };
+
   if (loading) {
     return (
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 relative overflow-hidden h-56">
@@ -74,15 +92,15 @@ const RecentCertificates = () => {
             {certificates.map((cert) => (
               <div 
                 key={cert.id || cert.certificateId} 
-                className="group flex items-center justify-between p-4 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/50 transition-all cursor-pointer shadow-sm hover:shadow-md"
+                className="group flex items-center justify-between p-4 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50 transition-all cursor-pointer shadow-sm hover:shadow-md"
                 onClick={() => navigate('/certificates')}
               >
                 <div className="flex items-center gap-3 overflow-hidden">
-                  <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                    <Award className="w-5 h-5 text-emerald-600" />
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${getLevelIconStyles(cert.level)}`}>
+                    <Award className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h5 className="text-[15px] font-semibold text-slate-800 group-hover:text-emerald-700 transition-colors truncate">
+                    <h5 className="text-[15px] font-semibold text-slate-800 transition-colors truncate">
                       {cert.careerPath}
                     </h5>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -95,7 +113,7 @@ const RecentCertificates = () => {
                       {cert.level && (
                         <>
                           <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                          <span className="text-[11px] font-medium text-emerald-600 uppercase tracking-wide bg-emerald-50 px-1.5 py-0.5 rounded">
+                          <span className={`text-[11px] font-medium uppercase tracking-wide px-1.5 py-0.5 rounded ${getLevelBadgeStyles(cert.level)}`}>
                             {cert.level}
                           </span>
                         </>
@@ -104,7 +122,7 @@ const RecentCertificates = () => {
                   </div>
                 </div>
                 <div className="ml-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <span className="bg-white text-emerald-600 p-1.5 rounded-full shadow-sm flex items-center justify-center">
+                  <span className="bg-white text-slate-500 hover:text-slate-700 p-1.5 rounded-full shadow-sm flex items-center justify-center">
                     <ChevronRight className="w-3 h-3" />
                   </span>
                 </div>
