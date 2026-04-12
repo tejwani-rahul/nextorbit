@@ -106,7 +106,7 @@ const SkillLearning = () => {
 
       const createdSkill = response.data?.data;
       if (createdSkill?._id) {
-        dispatch(fetchSkills({ trending: true }));
+        dispatch(fetchSkills({ trending: true, forceRefresh: true }));
         navigate(`/skills/${createdSkill._id}`);
       }
     } catch (err) {
