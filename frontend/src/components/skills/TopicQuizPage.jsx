@@ -259,6 +259,66 @@ const TopicQuizPage = () => {
 
   const loading = skillLoading || enrollmentLoading;
 
+  const getTheme = () => {
+    if (level === 'beginner') {
+      return {
+        bg: 'bg-emerald-700',
+        text: 'text-emerald-700',
+        lightBg: 'bg-emerald-50',
+        border: 'border-emerald-200/50',
+        badgeBg: 'bg-emerald-100',
+        badgeText: 'text-emerald-900',
+        dot: 'bg-emerald-600',
+        ring: 'ring-emerald-300',
+        progressBg: 'bg-emerald-600',
+        cardBorder: 'border-emerald-100',
+        iconBg: 'bg-emerald-100/80',
+        iconText: 'text-emerald-800',
+        gradientStart: 'from-emerald-600/20',
+        gradientEnd: 'to-green-600/20',
+        moduleBorderHover: 'group-hover/module:border-emerald-500'
+      };
+    } else if (level === 'intermediate') {
+      return {
+        bg: 'bg-amber-600',
+        text: 'text-amber-700',
+        lightBg: 'bg-amber-50',
+        border: 'border-amber-200/50',
+        badgeBg: 'bg-amber-100',
+        badgeText: 'text-amber-900',
+        dot: 'bg-amber-600',
+        ring: 'ring-amber-300',
+        progressBg: 'bg-amber-500',
+        cardBorder: 'border-amber-100',
+        iconBg: 'bg-amber-100/80',
+        iconText: 'text-amber-800',
+        gradientStart: 'from-amber-600/20',
+        gradientEnd: 'to-orange-600/20',
+        moduleBorderHover: 'group-hover/module:border-amber-500'
+      };
+    } else {
+      return {
+        bg: 'bg-rose-700',
+        text: 'text-rose-700',
+        lightBg: 'bg-rose-50',
+        border: 'border-rose-200/50',
+        badgeBg: 'bg-rose-100',
+        badgeText: 'text-rose-900',
+        dot: 'bg-rose-600',
+        ring: 'ring-rose-300',
+        progressBg: 'bg-rose-600',
+        cardBorder: 'border-rose-100',
+        iconBg: 'bg-rose-100/80',
+        iconText: 'text-rose-800',
+        gradientStart: 'from-rose-600/20',
+        gradientEnd: 'to-pink-600/20',
+        moduleBorderHover: 'group-hover/module:border-rose-500'
+      };
+    }
+  };
+
+  const theme = getTheme();
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
@@ -329,10 +389,23 @@ const TopicQuizPage = () => {
           <span>Back to Level Learning</span>
         </button>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm mb-6">
-          <p className="text-xs uppercase tracking-wide font-semibold text-slate-500 mb-2">{level} level quiz</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">{topicEntry.topic.title}</h1>
-          <p className="text-slate-600">Score at least {QUIZ_PASS_SCORE}% to pass and unlock next topic.</p>
+        <div className={`mb-6 relative overflow-hidden bg-white border ${theme.cardBorder} rounded-3xl p-6 lg:p-10 shadow-lg flex flex-col items-start gap-4`}>
+          <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
+          <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
+          
+          <div className="relative z-10 w-full">
+            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${theme.badgeBg} border ${theme.border} text-xs font-bold ${theme.badgeText} uppercase tracking-widest shadow-sm mb-4`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`}></span>
+              {level} Level Quiz
+            </div>
+            
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight mb-2 capitalize drop-shadow-sm">
+              {topicEntry.topic.title}
+            </h1>
+            <p className={`text-lg font-medium ${theme.text} opacity-90`}>
+              Score at least {QUIZ_PASS_SCORE}% to pass and unlock next topic.
+            </p>
+          </div>
         </div>
 
         {cooldownActive && (
@@ -364,7 +437,7 @@ const TopicQuizPage = () => {
                 {questions.map((question, qIndex) => (
                   <div key={question.id || `q-${qIndex}`}>
                     <h3 className="font-semibold text-slate-900 mb-3">
-                      <span className="text-indigo-600 mr-2">{qIndex + 1}.</span>
+                      <span className={`${theme.text} mr-2`}>{qIndex + 1}.</span>
                       {question.question}
                     </h3>
 
@@ -381,8 +454,8 @@ const TopicQuizPage = () => {
                           else optionClass += 'bg-slate-50 border-slate-200 text-slate-500';
                         } else {
                           optionClass += isSelected
-                            ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
-                            : 'bg-white border-slate-200 hover:border-indigo-300';
+                            ? `bg-slate-100 border-slate-400 ring-2 ring-slate-300 text-slate-900 font-medium`
+                            : `bg-white border-slate-200 hover:border-slate-400 hover:shadow-sm`;
                         }
 
                         return (
@@ -437,7 +510,7 @@ const TopicQuizPage = () => {
                     <button
                       type="button"
                       onClick={submitQuiz}
-                      className="px-5 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-indigo-600 font-semibold text-sm"
+                      className={`px-5 py-2.5 ${theme.bg} text-white rounded-xl hover:opacity-90 transition-opacity font-semibold text-sm shadow-sm`}
                     >
                       Submit Quiz
                     </button>
@@ -479,7 +552,7 @@ const TopicQuizPage = () => {
                         <button
                           type="button"
                           onClick={() => navigate(`/skills/${id}/learn?level=${level}&topic=${nextTopicEntry.topicId}`)}
-                          className="px-5 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-indigo-600 font-semibold text-sm inline-flex items-center gap-2"
+                          className={`px-5 py-2.5 ${theme.bg} text-white rounded-xl hover:opacity-90 font-semibold text-sm inline-flex items-center gap-2 transition-opacity shadow-sm`}
                         >
                           <CheckCircle className="w-4 h-4" />
                           Continue to Next Topic
