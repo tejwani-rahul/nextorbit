@@ -481,9 +481,35 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     },
   ];
 
-  const ringRadius = activeDomainId ? 28 : 40;
+  const ringRadius = activeDomainId ? 32 : 40;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference - (progressPercent / 100) * ringCircumference;
+
+  // Find active domain data for dynamic theming
+  let activeDomainData = null;
+  let activeCategoryColors = categoryColors[0]; // default to indigo
+  let categoryName = "";
+  
+  if (activeDomainId) {
+    Object.entries(groupedRoadmap).forEach(([catName, domains], catIdx) => {
+      const found = domains.find(d => d.id === activeDomainId);
+      if (found) {
+        activeDomainData = found;
+        activeCategoryColors = categoryColors[catIdx % categoryColors.length];
+        categoryName = catName;
+      }
+    });
+  }
+
+  // Derive gradient styles from the active category
+  const themeGradients = {
+    'indigo': 'from-indigo-600/20 to-violet-600/20',
+    'violet': 'from-violet-600/20 to-fuchsia-600/20',
+    'emerald': 'from-emerald-600/20 to-teal-600/20',
+    'amber': 'from-amber-500/20 to-orange-500/20',
+    'rose': 'from-rose-500/20 to-pink-500/20'
+  };
+  const gradientClass = themeGradients[activeCategoryColors.name] || themeGradients['indigo'];
 
   return (
     <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
@@ -493,67 +519,87 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         <div className="max-w-5xl mx-auto px-4 py-8 lg:py-12 pb-24">
 
           {/* ═══════════════ HERO HEADER ═══════════════ */}
-          <div className={`relative bg-white border border-slate-200 overflow-hidden shadow-sm transition-all duration-500 ease-in-out ${activeDomainId ? 'p-5 md:p-6 mb-6 rounded-xl' : 'p-8 mb-10 rounded-2xl'}`}>
-            <div className={`relative z-10 flex flex-col md:flex-row md:items-center md:justify-between ${activeDomainId ? 'gap-4' : 'gap-8'}`}>
-              <div className="flex-1">
-                {!activeDomainId && <p className="text-xs uppercase tracking-[0.2em] text-indigo-600 font-semibold mb-3 animate-fadeIn">Career Roadmap</p>}
-                <h1 className={`font-bold text-slate-900 transition-all duration-300 ${activeDomainId ? 'text-xl lg:text-2xl mb-1' : 'text-3xl lg:text-4xl mb-2'}`}>{roadmap.career}</h1>
-                <p className={`text-slate-500 font-medium ${activeDomainId ? 'text-xs' : 'text-sm'}`}>
-                  {totalModules} modules · {totalUnits} lessons · ~{totalHours} hours
-                </p>
+          <div className={`relative bg-white border ${activeDomainId ? activeCategoryColors.borderActive : 'border-indigo-100'} overflow-hidden shadow-lg shadow-slate-200/50 transition-all duration-500 ease-in-out ${activeDomainId ? 'p-10 md:p-12 mb-12 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-6' : 'p-6 lg:p-10 mb-10 rounded-3xl flex flex-col lg:flex-row lg:items-end justify-between gap-10'}`}>
+            
+             {/* Decorative background blurs inside header */}
+             <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
+             <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
 
-                {/* Stat pills */}
-                {!activeDomainId && (
-                <div className="flex flex-wrap gap-3 mt-6 animate-fadeIn">
-                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span className="text-slate-700 text-sm font-medium">{completedUnits.size} completed</span>
-                  </div>
-                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
-                    <Activity className="w-4 h-4 text-emerald-500" />
-                    <span className="text-slate-700 text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
-                  </div>
-                  <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-3.5 py-1.5 border border-slate-200/60">
-                    <Clock className="w-4 h-4 text-blue-500" />
-                    <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
-                  </div>
+             {/* Reset Button (Top Right Absolute) */}
+             <button onClick={handleResetClick} className="absolute top-4 right-4 lg:top-6 lg:right-6 z-20 flex items-center justify-center gap-2 px-3 py-1.5 bg-white/50 hover:bg-white/80 backdrop-blur-md border border-slate-200/60 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all shadow-sm">
+               <RotateCcw className="w-3.5 h-3.5" />
+               <span className="hidden sm:inline">Reset</span>
+             </button>
+
+             <div className={`flex-1 relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6`}>
+                
+                <div className="flex-1 pr-12 lg:pr-24">
+                  {!activeDomainId ? (
+                    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${activeCategoryColors.bg} border ${activeCategoryColors.border} text-xs font-bold ${activeCategoryColors.text} uppercase tracking-widest shadow-sm mb-4`}>
+                      <span className={`w-1.5 h-1.5 rounded-full bg-current`}></span>
+                      Career Roadmap
+                    </div>
+                  ) : (
+                    <p className={`text-[10px] uppercase tracking-[0.2em] ${activeCategoryColors.textMedium} font-semibold mb-1.5 animate-fadeIn`}>Career Roadmap</p>
+                  )}
+                  
+                  <h1 className={`font-extrabold tracking-tight text-slate-900 transition-all duration-300 drop-shadow-sm ${activeDomainId ? 'text-2xl lg:text-4xl mb-1.5' : 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl leading-[1.1] mb-3 capitalize bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900'}`}>
+                    {roadmap.career}
+                  </h1>
+                  
+                  <p className={`font-semibold tracking-tight uppercase ${activeCategoryColors.text} opacity-90 ${activeDomainId ? 'text-xs md:text-sm' : 'text-sm md:text-md'}`}>
+                    {totalModules} modules · {totalUnits} lessons · ~{totalHours} hours
+                  </p>
+
+                  {/* Stat pills (only when not active domain) */}
+                  {!activeDomainId && (
+                    <div className="flex flex-wrap gap-3 mt-6 animate-fadeIn">
+                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                        <Sparkles className="w-4 h-4 text-amber-500" />
+                        <span className="text-slate-700 text-sm font-medium">{completedUnits.size} completed</span>
+                      </div>
+                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                        <Activity className="w-4 h-4 text-emerald-500" />
+                        <span className="text-slate-700 text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
+                      </div>
+                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                        <Clock className="w-4 h-4 text-blue-500" />
+                        <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                )}
-              </div>
 
-              {/* SVG Progress Ring */}
-              <div className={`flex items-center gap-5 transition-all duration-500 ${activeDomainId ? 'flex-row' : 'flex-col'}`}>
-                <div className="relative" style={{ width: activeDomainId ? '72px' : '112px', height: activeDomainId ? '72px' : '112px' }}>
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth={activeDomainId ? "5" : "6"} />
-                    <circle
-                      cx="50" cy="50" r={ringRadius} fill="none"
-                      stroke="#6366f1" strokeWidth={activeDomainId ? "5" : "6"}
-                      strokeLinecap="round"
-                      strokeDasharray={ringCircumference}
-                      strokeDashoffset={ringOffset}
-                      className="transition-all duration-700 ease-out"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <span className={`font-bold text-slate-800 ${activeDomainId ? 'text-lg' : 'text-2xl'}`}>{progressPercent}%</span>
+                {/* Inline SVG Progress Ring (Both Main & Domain) */}
+                <div className={`flex flex-col items-center justify-center transition-all duration-500 relative z-10 shrink-0 ${activeDomainId ? 'mt-0 pr-4' : 'mt-4 md:mt-0 md:pl-10 mr-4 lg:mr-8'}`}>
+                  <div className="relative" style={{ width: activeDomainId ? '76px' : '96px', height: activeDomainId ? '76px' : '96px' }}>
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth="6" />
+                      <circle
+                        cx="50" cy="50" r={ringRadius} fill="none"
+                        stroke="currentColor" strokeWidth="6" strokeLinecap="round"
+                        strokeDasharray={ringCircumference} strokeDashoffset={ringOffset}
+                        className={`${activeCategoryColors.textMedium} transition-all duration-1000 ease-out`}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className={`font-bold text-slate-800 ${activeDomainId ? 'text-sm' : 'text-xl md:text-2xl'}`}>{progressPercent}%</span>
+                    </div>
                   </div>
+                  {!activeDomainId && (
+                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">Completed</span>
+                  )}
                 </div>
-                <button onClick={handleResetClick} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1.5 transition-colors">
-                  <RotateCcw className="w-3.5 h-3.5" /> <span className={activeDomainId ? 'hidden sm:inline' : ''}>Reset</span>
-                </button>
-              </div>
-            </div>
+             </div>
 
-            {/* Bottom progress bar */}
-            <div className={`relative z-10 transition-all duration-500 ${activeDomainId ? 'mt-4' : 'mt-8'}`}>
-              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-indigo-500 rounded-full transition-all duration-700 ease-out"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-            </div>
+             {/* Bottom progress bar for active domain */}
+             {activeDomainId && (
+               <div className="absolute bottom-0 left-0 w-full z-10">
+                 <div className="h-1 bg-slate-100 w-full">
+                   <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out`} style={{ width: `${progressPercent}%` }} />
+                 </div>
+               </div>
+             )}
           </div>
 
           {/* ═══════════════ FLOATING JUMP-TO NAV ═══════════════ */}
@@ -678,20 +724,6 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
             ) : (
               // INSIDE DOMAIN VIEW: Show modules, topics, units for the active domain
               (() => {
-                // Find active domain data
-                let activeDomainData = null;
-                let activeCategoryColors = categoryColors[0];
-                let categoryName = "";
-                
-                Object.entries(groupedRoadmap).forEach(([catName, domains], catIdx) => {
-                  const found = domains.find(d => d.id === activeDomainId);
-                  if (found) {
-                    activeDomainData = found;
-                    activeCategoryColors = categoryColors[catIdx % categoryColors.length];
-                    categoryName = catName;
-                  }
-                });
-
                 if (!activeDomainData) return null;
                 const domainProg = getDomainProgress(activeDomainData);
 
@@ -766,67 +798,57 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                             <h3 className="text-lg md:text-xl font-bold text-slate-800">{module.title}</h3>
                           </div>
 
-                          {/* Topics Timeline */}
-                          <div className="relative border-l-2 border-slate-100 ml-3.5 md:ml-4 space-y-6">
+                          {/* Topics List for this Module */}
+                          <div className="flex flex-col gap-5">
                             {module.topics.map((topic, tIdx) => {
                               const isActive = activeTopic === topic.id;
                               const topicProg = getTopicProgress(topic);
                               const isCompleted = topicProg.percent === 100;
 
                               return (
-                                <div key={topic.id} className="relative pl-8 md:pl-10">
-                                  {/* Timeline Node */}
-                                  <div 
-                                    className={`absolute left-0 top-5 -translate-x-[50%] w-7 h-7 rounded-full border-[3px] flex items-center justify-center transition-colors
-                                      ${isCompleted 
-                                          ? 'bg-emerald-50 border-emerald-500 text-emerald-600' 
-                                          : isActive
-                                            ? `${activeCategoryColors.bg} ${activeCategoryColors.borderHeavy} ${activeCategoryColors.text}`
-                                            : 'bg-white border-slate-200 text-slate-400'
-                                      }
-                                    `}
-                                  >
-                                    {isCompleted ? <CheckCircle className="w-3.5 h-3.5" /> : <span className="text-[11px] font-bold">{tIdx + 1}</span>}
-                                  </div>
-
-                                  {/* Topic Interactive Card */}
-                                  <div 
+                                <div key={topic.id} className={`relative rounded-[1.5rem] transition-all duration-300 border ${isActive ? `bg-white border-slate-200/80 shadow-[0_8px_30px_-4px_rgba(0,0,0,0.06)]` : 'bg-white border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_30px_-4px_rgba(0,0,0,0.06)] hover:border-slate-300'}`}>
+                                  {/* Topic Interactive Card Header */}
+                                  <div
                                     onClick={() => handleTopicClick(topic.id)}
-                                    className={`
-                                      group border rounded-xl cursor-pointer transition-all duration-200 relative overflow-hidden
-                                      ${isActive 
-                                        ? `bg-white border-slate-300 shadow-md ring-1 ring-slate-100` 
-                                        : isCompleted
-                                          ? 'bg-emerald-50/30 border-emerald-100 hover:bg-emerald-50/60 hover:border-emerald-200'
-                                          : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
-                                      }
-                                    `}
+                                    className="p-6 lg:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 cursor-pointer select-none group/topic transition-all relative overflow-hidden"
                                   >
-                                    {/* Topic Header Info */}
-                                    <div className={`p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 transition-all`}>
-                                      <div className="flex-1">
-                                        <div className="flex items-center gap-2.5 mb-1.5">
-                                          <h5 className={`text-[15px] md:text-base font-semibold transition-colors ${isActive ? 'text-slate-900' : isCompleted ? 'text-emerald-900' : 'text-slate-800 group-hover:text-slate-900'}`}>
-                                            {topic.name}
-                                          </h5>
-                                          {isCompleted && <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-100 text-emerald-700">Done</span>}
+                                     <div className="flex items-start gap-6 lg:gap-8 flex-1 w-full">
+                                        <div className={`shrink-0 relative flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full transition-colors ${isCompleted ? `${activeCategoryColors.bg} text-emerald-600` : isActive ? `${activeCategoryColors.bg} ${activeCategoryColors.text}` : 'bg-slate-50 text-slate-400 border border-slate-200'}`}>
+                                           {isCompleted ? <CheckCircle className="w-5 h-5 md:w-6 md:h-6" /> : isActive ? <CheckCircle className="w-5 h-5 md:w-6 md:h-6" /> : <span className="font-bold text-sm">{tIdx + 1}</span>}
                                         </div>
-                                        <p className="text-sm text-slate-500 leading-relaxed">{topic.description}</p>
-                                      </div>
-
-                                      {/* Stats pills */}
-                                      <div className="flex flex-row md:flex-col items-center md:items-end gap-2.5 shrink-0">
-                                        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-200">
-                                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                          {topic.estimatedHours}h est.
-                                        </div>
-                                        {topicProg.total > 0 && !isCompleted && (
-                                          <div className={`text-xs font-semibold ${isActive ? 'text-slate-700' : 'text-slate-400'}`}>
-                                            {topicProg.done} / {topicProg.total} Lessons
+                                        <div className="flex-1">
+                                          <div className={`text-xs font-bold tracking-widest uppercase mb-1.5 flex flex-wrap items-center gap-3 ${activeCategoryColors.text} opacity-80`}>
+                                             <span>Topic {tIdx + 1}</span>
+                                             {isCompleted && (
+                                               <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                                 <CheckCircle className="w-3 h-3" /> Done
+                                               </span>
+                                             )}
+                                             <span className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full ${activeCategoryColors.bg} ${activeCategoryColors.textDark}`}>
+                                                {topic.units.length} units
+                                             </span>
                                           </div>
-                                        )}
-                                      </div>
-                                    </div>
+                                          <h3 className={`text-[17px] md:text-xl lg:text-2xl font-medium tracking-tight ${isActive ? 'text-black' : 'text-slate-900 group-hover/topic:text-black'}`}>
+                                            {topic.name}
+                                          </h3>
+                                          <p className="text-sm text-slate-500 leading-relaxed mt-2 hidden md:block max-w-2xl">{topic.description}</p>
+                                        </div>
+                                     </div>
+                                     <div className="flex flex-row md:flex-col w-full md:w-auto items-center md:items-end justify-between md:justify-center gap-3 shrink-0 mt-4 md:mt-0">
+                                       <div className="flex items-center gap-4">
+                                         <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200">
+                                           <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                           {topic.estimatedHours}h est.
+                                         </div>
+                                         {topicProg.total > 0 && !isCompleted && (
+                                           <div className={`text-xs font-semibold ${isActive ? activeCategoryColors.textDark : 'text-slate-400'}`}>
+                                             {topicProg.done} / {topicProg.total} Lessons
+                                           </div>
+                                         )}
+                                       </div>
+                                       <ChevronDown className={`hidden md:block w-5 h-5 transition-transform duration-300 ${activeCategoryColors.textMedium} ${isActive ? 'rotate-180' : ''}`} />
+                                     </div>
+                                  </div>
 
                                     {/* Floating Progress Bar on Closed Tag */}
                                     {!isActive && topicProg.percent > 0 && topicProg.percent < 100 && (
@@ -922,7 +944,6 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                                       </div>
                                     </div>
                                   </div>
-                                </div>
                               );
                             })}
                           </div>

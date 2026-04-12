@@ -681,6 +681,67 @@ const LevelLearning = () => {
   const topics = getLevelTopics();
   const progressPercentage = getProgressPercentage();
 
+  // Determine theme colors based on level (matching CourseOverview Gamification)
+  const getTheme = () => {
+    if (level === 'beginner') {
+      return {
+        bg: 'bg-emerald-700',
+        text: 'text-emerald-700',
+        lightBg: 'bg-emerald-50',
+        border: 'border-emerald-200/50',
+        badgeBg: 'bg-emerald-100',
+        badgeText: 'text-emerald-900',
+        dot: 'bg-emerald-600',
+        ring: 'ring-emerald-300',
+        progressBg: 'bg-emerald-600',
+        cardBorder: 'border-emerald-100',
+        iconBg: 'bg-emerald-100/80',
+        iconText: 'text-emerald-800',
+        gradientStart: 'from-emerald-600/20',
+        gradientEnd: 'to-green-600/20',
+        moduleBorderHover: 'group-hover/module:border-emerald-500'
+      };
+    } else if (level === 'intermediate') {
+      return {
+        bg: 'bg-amber-600',
+        text: 'text-amber-700',
+        lightBg: 'bg-amber-50',
+        border: 'border-amber-200/50',
+        badgeBg: 'bg-amber-100',
+        badgeText: 'text-amber-900',
+        dot: 'bg-amber-600',
+        ring: 'ring-amber-300',
+        progressBg: 'bg-amber-500',
+        cardBorder: 'border-amber-100',
+        iconBg: 'bg-amber-100/80',
+        iconText: 'text-amber-800',
+        gradientStart: 'from-amber-600/20',
+        gradientEnd: 'to-orange-600/20',
+        moduleBorderHover: 'group-hover/module:border-amber-500'
+      };
+    } else {
+      return {
+        bg: 'bg-rose-700',
+        text: 'text-rose-700',
+        lightBg: 'bg-rose-50',
+        border: 'border-rose-200/50',
+        badgeBg: 'bg-rose-100',
+        badgeText: 'text-rose-900',
+        dot: 'bg-rose-600',
+        ring: 'ring-rose-300',
+        progressBg: 'bg-rose-600',
+        cardBorder: 'border-rose-100',
+        iconBg: 'bg-rose-100/80',
+        iconText: 'text-rose-800',
+        gradientStart: 'from-rose-600/20',
+        gradientEnd: 'to-pink-600/20',
+        moduleBorderHover: 'group-hover/module:border-rose-500'
+      };
+    }
+  };
+
+  const theme = getTheme();
+
   return (
     <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle={`${level} Level`} />
@@ -715,30 +776,34 @@ const LevelLearning = () => {
             )}
 
 
-            <div className="mt-8 bg-slate-50 border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-md flex flex-col lg:flex-row lg:items-end justify-between gap-10">
-               <div className="flex-1 space-y-5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-300/80 text-xs font-bold text-slate-700 uppercase tracking-widest backdrop-blur-sm shadow-sm">
-                    <span className={`w-1.5 h-1.5 rounded-full ${level === 'beginner' ? 'bg-emerald-500' : level === 'intermediate' ? 'bg-indigo-500' : 'bg-purple-500'}`}></span>
+            <div className={`mt-8 bg-white border ${theme.cardBorder} rounded-3xl p-6 lg:p-10 shadow-lg shadow-slate-200/50 relative overflow-hidden flex flex-col lg:flex-row lg:items-end justify-between gap-10`}>
+               {/* Decorative background blurs inside header */}
+               <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
+               <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
+
+               <div className="flex-1 space-y-5 relative z-10">
+                  <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${theme.badgeBg} border ${theme.border} text-xs font-bold ${theme.badgeText} uppercase tracking-widest shadow-sm`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`}></span>
                     {level}
                   </div>
                   <div>
-                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 leading-[1.1] mb-3 capitalize drop-shadow-sm">
-                      {level} Level
+                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.1] mb-2 capitalize drop-shadow-sm">
+                      {skill.name}
                     </h1>
-                    <p className="text-lg text-slate-600 leading-relaxed font-semibold">
-                        {skill.name}
+                    <p className={`text-xl md:text-2xl font-semibold tracking-tight uppercase ${theme.text} opacity-90`}>
+                        {level} Level
                     </p>
                   </div>
                </div>
 
-               <div className="w-full lg:w-[380px] bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm shrink-0">
+               <div className={`w-full lg:w-[380px] bg-white/60 backdrop-blur-xl rounded-3xl p-6 md:p-8 border ${theme.cardBorder} shadow-sm shrink-0 relative z-10`}>
                   <div className="flex items-end justify-between mb-4">
-                    <span className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">Progress</span>
+                    <span className="text-xs font-extrabold text-slate-600 uppercase tracking-widest">Progress</span>
                     <span className="text-3xl font-medium tabular-nums tracking-tighter text-slate-900">{progressPercentage}%</span>
                   </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden flex mb-6 shadow-inner">
+                  <div className="w-full bg-slate-200/60 rounded-full h-2.5 overflow-hidden flex mb-6 shadow-inner ring-1 ring-slate-900/5">
                      <div
-                       className={`h-full rounded-full transition-all duration-1000 ease-out flex ${isLevelCompleted() ? 'bg-emerald-500' : 'bg-slate-900 shadow-md'}`}
+                       className={`h-full rounded-full transition-all duration-1000 ease-out flex ${theme.bg} shadow-md`}
                        style={{ width: `${progressPercentage}%` }}
                      />
                   </div>
@@ -747,7 +812,7 @@ const LevelLearning = () => {
                          <button
                            onClick={handleUnenroll}
                            disabled={loading}
-                           className="flex-1 py-3 px-4 bg-white border border-slate-200 text-slate-600 font-semibold text-sm rounded-xl hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                           className="flex-1 py-3 px-4 bg-white border border-slate-200 text-slate-600 font-semibold text-sm rounded-xl hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 transition-colors shadow-sm"
                          >
                            Unenroll
                          </button>
@@ -756,7 +821,7 @@ const LevelLearning = () => {
                          <button
                            onClick={handleCompleteLevel}
                            disabled={loading}
-                           className="flex-[2] py-3 px-4 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 shadow-md transition flex justify-center items-center gap-2"
+                           className={`flex-[2] py-3 px-4 ${theme.bg} text-white font-semibold text-sm rounded-xl hover:opacity-90 shadow-md shadow-[0_4px_14px_rgba(0,0,0,0.1)] transition-all flex justify-center items-center gap-2 hover:-translate-y-0.5`}
                          >
                            <Trophy className="w-4 h-4" />
                            Complete Level
@@ -786,13 +851,13 @@ const LevelLearning = () => {
             <div className="w-full max-w-5xl px-6 lg:px-12 py-16 lg:py-24 pb-32">
                 
                 <div className="flex items-center justify-between gap-4 mb-10 border-b border-slate-100 pb-6">
-                    <div className="flex items-center gap-4 text-sm font-medium text-slate-500 uppercase tracking-widest">
-                    <Layers className="w-4 h-4 text-slate-400" />
+                    <div className="flex items-center gap-4 text-sm font-medium text-slate-600 uppercase tracking-widest">
+                    <Layers className="w-4 h-4 text-slate-600" />
                     Curriculum Map
                     </div>
                     {moduleGroups.length > 0 && (
                         <div className="flex flex-wrap gap-2 justify-end">
-                        <span className="text-[10px] font-semibold bg-blue-50 text-blue-600 px-2 py-1 rounded-lg border border-blue-100">{moduleGroups.length} Modules</span>
+                        <span className={`text-[10px] font-semibold ${theme.lightBg} ${theme.text} px-2 py-1 rounded-lg border ${theme.border}`}>{moduleGroups.length} Modules</span>
                         <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-1 rounded-lg">{moduleGroups.reduce((sum, m) => sum + (m.topics?.length || 0), 0)} Topics</span>
                         </div>
                     )}
@@ -809,9 +874,9 @@ const LevelLearning = () => {
                         <div key={moduleKey} className="group/module relative">
                         
                         {/* Module Header */}
-                        <div className="mb-8 pl-4 border-l-2 border-slate-200/60 transition-colors group-hover/module:border-slate-400">
+                        <div className={`mb-8 pl-4 border-l-2 border-slate-200/60 transition-colors ${theme.moduleBorderHover}`}>
                             <div className="flex items-baseline gap-4 mb-3">
-                            <span className="text-sm font-bold tracking-widest text-slate-400 uppercase">Module {mIdx + 1}</span>
+                            <span className="text-sm font-bold tracking-widest text-slate-600 uppercase">Module {mIdx + 1}</span>
                             <h2 className="text-2xl lg:text-3xl font-medium tracking-tight text-slate-800">{module.title}</h2>
                             </div>
 
@@ -820,7 +885,7 @@ const LevelLearning = () => {
                             <div className="mt-4">
                                 <button
                                 onClick={() => handleObjectivesToggle(moduleKey)}
-                                className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors"
+                                className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors"
                                 >
                                     <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${objectivesExpanded ? 'rotate-180' : ''}`} />
                                     {objectivesExpanded ? 'Hide Objectives' : 'View Learning Objectives'}
@@ -829,7 +894,7 @@ const LevelLearning = () => {
                                 <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 pl-4 animate-in fade-in slide-in-from-top-4 duration-300">
                                     {module.learningObjectives.slice(0, 5).map((obj, oi) => (
                                     <li key={oi} className="flex items-start gap-2.5 text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-1.5 shrink-0" />
+                                        <span className={`w-1.5 h-1.5 rounded-full ${theme.dot} mt-1.5 shrink-0`} />
                                         <span className="leading-snug">{obj}</span>
                                     </li>
                                     ))}
@@ -842,7 +907,7 @@ const LevelLearning = () => {
                         {/* Topics List for this Module */}
                         <div className="flex flex-col gap-5">
                             {moduleTopics.length === 0 ? (
-                            <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-[2rem] text-slate-400">
+                            <div className="p-8 text-center bg-slate-50 border border-slate-100 rounded-[2rem] text-slate-600">
                                 No topics available for this module yet.
                             </div>
                             ) : (
@@ -859,11 +924,11 @@ const LevelLearning = () => {
                                 return (
                                 <div 
                                     key={topicId || `t-${mIdx}-${tIdx}`} 
-                                    className={`relative rounded-[1.5rem] transition-all duration-300 border ${isUnlocked || isActive ? 'bg-white border-slate-200/80 shadow-sm hover:border-slate-300' : 'bg-slate-50/50 border-slate-100 opacity-70 grayscale-[0.2]'}`}
+                                    className={`relative rounded-[1.5rem] transition-all duration-300 border ${isUnlocked || isActive ? `bg-white border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_30px_-4px_rgba(0,0,0,0.06)] hover:${theme.cardBorder}` : 'bg-slate-50/50 border-slate-100 opacity-70 grayscale-[0.3]'}`}
                                 >
                                     {/* Topic Header Row */}
                                     <div 
-                                    className="p-6 lg:p-8 flex items-center justify-between gap-6 cursor-pointer select-none"
+                                    className="p-6 lg:p-8 flex items-center justify-between gap-6 cursor-pointer select-none group/topic"
                                     onClick={() => isUnlocked && handleTopicClick(topicId)}
                                     >
                                     {/* Left Info */}
@@ -877,35 +942,35 @@ const LevelLearning = () => {
                                             disabled={!isUnlocked || progressLoading}
                                             className={`shrink-0 relative group p-1 transition-transform ${isUnlocked ? 'hover:scale-105' : 'cursor-not-allowed opacity-50'}`}
                                         >
-                                            <div className={`absolute inset-0 rounded-full transition-colors ${isCompleted ? 'bg-emerald-100 scale-100' : 'bg-slate-100 scale-0 group-hover:scale-100'}`} />
+                                            <div className={`absolute inset-0 rounded-full transition-colors ${isCompleted ? `${theme.badgeBg} scale-100` : 'bg-slate-100 scale-0 group-hover:scale-100'}`} />
                                             {isCompleted ? (
-                                            <CheckCircle className="w-8 h-8 text-emerald-500 relative z-10" />
+                                            <CheckCircle className={`w-8 h-8 ${theme.text} relative z-10`} />
                                             ) : isUnlocked ? (
-                                            <Circle className="w-8 h-8 text-slate-300 relative z-10" />
+                                            <Circle className="w-8 h-8 text-slate-400 relative z-10" />
                                             ) : (
-                                            <Lock className="w-7 h-7 text-slate-400 relative z-10 m-0.5" />
+                                            <Lock className="w-7 h-7 text-slate-600 relative z-10 m-0.5" />
                                             )}
                                         </button>
 
                                         {/* Titles */}
                                         <div className="flex-1">
-                                            <div className="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1.5 flex flex-wrap items-center gap-3">
+                                            <div className={`text-xs font-bold tracking-widest uppercase mb-1.5 flex flex-wrap items-center gap-3 ${theme.text} opacity-80`}>
                                             <span>Topic {topicIndex + 1}</span>
                                             {isQuizPassed && (
-                                                <span className="flex items-center gap-1 text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                                <span className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText}`}>
                                                     <Trophy className="w-3 h-3" /> Passed
                                                 </span>
                                             )}
                                             {!isUnlocked && (
-                                                <span className="flex items-center gap-1 text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                                                <span className="flex items-center gap-1 text-[10px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
                                                     Locked
                                                 </span>
                                             )}
-                                            <span className="flex items-center gap-1 text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">
+                                            <span className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText}`}>
                                                 {units.length} units
                                             </span>
                                             </div>
-                                            <h3 className={`text-xl lg:text-2xl font-medium tracking-tight ${isUnlocked ? 'text-slate-900 group-hover:text-black' : 'text-slate-500'}`}>
+                                            <h3 className={`text-xl lg:text-2xl font-medium tracking-tight ${isUnlocked ? 'text-slate-900 group-hover/topic:text-black' : 'text-slate-600'}`}>
                                                 {topic.title}
                                             </h3>
                                         </div>
@@ -914,12 +979,12 @@ const LevelLearning = () => {
                                     {/* Right Details/Toggle */}
                                     <div className="flex items-center gap-6 shrink-0">
                                         {topic.estimatedTime && (
-                                            <div className="hidden sm:flex items-center gap-1.5 text-sm font-medium text-slate-400">
+                                            <div className="hidden sm:flex items-center gap-1.5 text-sm font-medium text-slate-600">
                                             <Clock className="w-4 h-4" />
                                             {topic.estimatedTime?.hours || 1}h
                                             </div>
                                         )}
-                                        <div className={`p-2 rounded-full transition-colors ${isUnlocked ? 'bg-slate-50 text-slate-400 group-hover:bg-slate-100' : 'text-slate-300'}`}>
+                                        <div className={`p-2 rounded-full transition-colors ${isUnlocked ? 'bg-slate-50 text-slate-600 group-hover:bg-slate-100' : 'text-slate-400'}`}>
                                             <ChevronDown className={`w-5 h-5 transition-transform duration-300 ${isActive ? 'rotate-180 text-slate-800' : ''}`} />
                                         </div>
                                     </div>                             </div>
@@ -927,7 +992,7 @@ const LevelLearning = () => {
                                     {/* Expandable Topic Details Container */}
                                     {isActive && isUnlocked && (
                                     <div className="px-6 pb-8 lg:px-8 pt-2 animate-in fade-in slide-in-from-top-4 duration-300 border-t border-slate-100">
-                                        <div className="text-slate-500 leading-relaxed text-base max-w-3xl mb-8 mt-6">
+                                        <div className="text-slate-600 leading-relaxed text-base max-w-3xl mb-8 mt-6">
                                             {topic.description}
                                         </div>
 
@@ -936,7 +1001,7 @@ const LevelLearning = () => {
                                             {/* Left Details Column: Resources Map */}
                                             <div>
                                                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                                    <PlayCircle className="w-4 h-4 text-slate-400" /> Learning Units
+                                                    <PlayCircle className="w-4 h-4 text-slate-600" /> Learning Units
                                                 </h4>
                                                 
                                                 <div className="space-y-3">
@@ -953,7 +1018,7 @@ const LevelLearning = () => {
                                                             className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors border text-left ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
                                                         >
                                                             <div className="flex items-center gap-3 font-medium">
-                                                            {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-300" /> : <BookOpen className="w-4 h-4 text-slate-400" />}
+                                                            {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-400" /> : <BookOpen className="w-4 h-4 text-slate-600" />}
                                                             {unit.title || `Unit ${uIdx + 1}`}
                                                             </div>
                                                             <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
@@ -962,7 +1027,7 @@ const LevelLearning = () => {
                                                     })
                                                 ) : (
                                                     <div className="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-100 border-dashed">
-                                                        <Loader2 className={`w-5 h-5 mb-2 text-slate-400 ${topicUnitResources[topicId]?.loading ? 'animate-spin text-blue-500' : ''}`} />
+                                                        <Loader2 className={`w-5 h-5 mb-2 text-slate-600 ${topicUnitResources[topicId]?.loading ? `animate-spin ${theme.text}` : ''}`} />
                                                         <p className="text-sm font-medium text-slate-600 text-center">
                                                         {topicUnitResources[topicId]?.loading ? 'Generating AI instructional materials...' : 'No learning materials are ready for this topic yet.'}
                                                         </p>
@@ -974,18 +1039,18 @@ const LevelLearning = () => {
                                             {/* Right Details Column: Assessment */}
                                             <div>
                                                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                                    <Trophy className="w-4 h-4 text-slate-400" /> Assessment
+                                                    <Trophy className="w-4 h-4 text-slate-600" /> Assessment
                                                 </h4>
 
                                                 <div className="bg-slate-50 rounded-xl border border-slate-100 p-6 flex flex-col items-start gap-4">
                                                     
                                                     <div className="flex items-start gap-3 w-full">
-                                                        <div className={`p-2 rounded-lg mt-0.5 ${isQuizPassed ? 'bg-emerald-100 text-emerald-600' : 'bg-white border border-slate-200 text-slate-400'}`}>
+                                                        <div className={`p-2 rounded-lg mt-0.5 ${isQuizPassed ? `${theme.badgeBg} ${theme.text}` : 'bg-white border border-slate-200 text-slate-600'}`}>
                                                             {isQuizPassed ? <Trophy className="w-5 h-5" /> : <Terminal className="w-5 h-5" />}
                                                         </div>
                                                         <div className="flex-1">
                                                             <h5 className="text-base font-medium text-slate-900">Topic Challenge</h5>
-                                                            <p className="text-sm text-slate-500 mt-1 max-w-sm">Test your knowledge to mark this topic as complete.</p>
+                                                            <p className="text-sm text-slate-600 mt-1 max-w-sm">Test your knowledge to mark this topic as complete.</p>
                                                         </div>
                                                     </div>
 
@@ -997,7 +1062,7 @@ const LevelLearning = () => {
                                                         ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' 
                                                         : topicGate.quizUnlocked 
                                                         ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm' 
-                                                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex'
+                                                        : 'bg-slate-100 text-slate-600 border border-slate-200 cursor-not-allowed flex'
                                                     }`}
                                                     >
                                                         {isQuizPassed ? 'Retake Quiz' : 
@@ -1020,8 +1085,8 @@ const LevelLearning = () => {
                     );
                     }) : (
                     <div className="text-center p-12 bg-slate-50 rounded-2xl border border-slate-100 border-dashed">
-                        <Layers className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                        <p className="text-slate-500 font-medium">No modules mapped for this level yet.</p>
+                        <Layers className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+                        <p className="text-slate-600 font-medium">No modules mapped for this level yet.</p>
                     </div>
                     )}
                 </div>
@@ -1053,13 +1118,13 @@ const LevelLearning = () => {
             <div className="flex items-center gap-4 px-6 py-5 border-b border-slate-100 bg-[#FDFDFD]">
                <button
                  onClick={() => setIsSidebarOpen(false)}
-                 className="p-2 -ml-2 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                 className="p-2 -ml-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                  title="Close Sidebar"
                >
                   <ArrowRight className="w-5 h-5 mx-auto" />
                </button>
                <div className="flex-1 min-w-0">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate max-w-[80%] mb-1 flex items-center gap-2">
+                  <div className="text-[10px] font-bold text-slate-600 uppercase tracking-widest truncate max-w-[80%] mb-1 flex items-center gap-2">
                      <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span> {selectedUnitState.parentTopic || 'Learning Unit'}
                   </div>
                   <h3 className="font-semibold text-slate-900 text-base lg:text-lg truncate">
@@ -1082,7 +1147,7 @@ const LevelLearning = () => {
                       <ul className="space-y-3 p-0 list-none">
                          {selectedUnitState.unit.keyPoints.map((point, index) => (
                             <li key={index} className="flex items-start gap-3 p-0 m-0">
-                               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 shrink-0"></div>
+                               <div className={`w-1.5 h-1.5 rounded-full ${theme.dot} mt-2 shrink-0`}></div>
                                <span className="text-[15px] text-slate-700 leading-relaxed">{point}</span>
                             </li>
                          ))}
@@ -1096,9 +1161,9 @@ const LevelLearning = () => {
                       <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Practical Tasks</h4>
                       <ul className="space-y-3 p-0 list-none">
                          {selectedUnitState.unit.tasks.map((task, index) => (
-                            <li key={index} className="flex items-start gap-4 p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 p-0 m-0">
-                               <Terminal className="w-5 h-5 text-indigo-500 mt-0.5 shrink-0" />
-                               <span className="text-[14px] text-indigo-900 leading-relaxed font-medium">{task}</span>
+                            <li key={index} className={`flex items-start gap-4 p-4 rounded-xl ${theme.lightBg} border ${theme.border} p-0 m-0`}>
+                               <Terminal className={`w-5 h-5 ${theme.text} mt-0.5 shrink-0`} />
+                               <span className={`text-[14px] ${theme.badgeText} leading-relaxed font-medium`}>{task}</span>
                             </li>
                          ))}
                       </ul>
@@ -1114,7 +1179,7 @@ const LevelLearning = () => {
                         {/* Videos */}
                         {selectedUnitState.unit.resources.videos && selectedUnitState.unit.resources.videos.length > 0 && (
                            <div>
-                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Videos</h5>
+                              <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Videos</h5>
                               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-0 list-none m-0">
                                  {selectedUnitState.unit.resources.videos.map((vid, index) => (
                                     <li key={index} className="p-0 m-0">
@@ -1136,17 +1201,17 @@ const LevelLearning = () => {
                         {/* Read/Documentation */}
                         {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().length > 0 && (
                            <div>
-                              <h5 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
+                              <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
                               <ul className="space-y-3 p-0 list-none m-0">
                                  {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().map((link, index) => (
                                     <li key={index} className="p-0 m-0">
                                        <a href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:shadow-sm transition-all text-slate-700 hover:text-slate-900 no-underline">
-                                          <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-400 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
+                                          <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-600 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
                                              <ExternalLink className="w-4 h-4" />
                                           </div>
                                           <div className="flex-1 min-w-0">
                                              <span className="block font-medium mb-1 leading-snug no-underline text-[15px] truncate">{link.title || link.url}</span>
-                                             {link.description && <span className="block text-[13px] text-slate-500 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
+                                             {link.description && <span className="block text-[13px] text-slate-600 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
                                           </div>
                                        </a>
                                     </li>
