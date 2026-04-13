@@ -1,12 +1,11 @@
-import { useEffect, useState, useMemo, useRef } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useEffect, useState, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, TrendingUp, Award, Clock, ArrowRight, CheckCircle, ChevronDown, ChevronUp, PlayCircle, XCircle, Star } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import {
-  fetchEnrollments,
   selectEnrollments,
   selectSubCourses,
   selectSpecializations,
@@ -40,10 +39,9 @@ const CourseSkeleton = () => (
 );
 
 const SkillProgress = () => {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { clerkUser, dataLoaded } = useAuth();
+  useAuth();
   const allCourses = useSelector(selectEnrollments) || []; // All courses (sub-courses + specializations)
   const subCourses = useSelector(selectSubCourses) || []; // Sub-courses only
   const specializations = useSelector(selectSpecializations) || []; // Specializations only
@@ -55,17 +53,6 @@ const SkillProgress = () => {
   const [activeTab, setActiveTab] = useState('inProgress');
   const [expandedSpecializations, setExpandedSpecializations] = useState({});
   const [expandedTopics, setExpandedTopics] = useState({}); // Track expanded topics per sub-course
-
-  // Prevent repeated fetches - only fetch once
-  const fetchedOnce = useRef(false);
-
-  useEffect(() => {
-    if (dataLoaded && clerkUser?.id && !fetchedOnce.current) {
-      fetchedOnce.current = true;
-      console.log('[SkillProgress] Fetching enrollments for user:', clerkUser.id);
-      dispatch(fetchEnrollments(clerkUser.id));
-    }
-  }, [dataLoaded, clerkUser?.id, dispatch]);
 
   // Debug log when courses change
   useEffect(() => {
