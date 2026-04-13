@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchCommunityBySlug, followCommunity, unfollowCommunity } from '../../store/slices/communitySlice';
-import api from '../../api/axios';
+import {
+  fetchCommunityBySlug,
+  fetchCommunityPosts,
+  followCommunity,
+  resetCommunityPostsView,
+  unfollowCommunity,
+} from '../../store/slices/communitySlice';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
 import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
@@ -15,40 +20,62 @@ export default function CommunityPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { currentCommunity: community, loading } = useSelector((state) => state.community);
+  const {
+    currentCommunity: community,
+    currentCommunityLoading,
+    communityPosts: posts,
+    communityPostsPagination: pagination,
+    postsLoading,
+  } = useSelector((state) => state.community);
   const currentUser = useSelector((state) => state.auth.user);
 
-  const [posts, setPosts] = useState([]);
-  const [postsLoading, setPostsLoading] = useState(true);
+  const [hasRequestedCommunity, setHasRequestedCommunity] = useState(false);
   const [page, setPage] = useState(1);
   const [activeSort, setActiveSort] = useState('latest');
   const [timeframe, setTimeframe] = useState('all');
-  const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showUnjoinConfirm, setShowUnjoinConfirm] = useState(false);
 
   useEffect(() => {
-    if (slug) dispatch(fetchCommunityBySlug(slug));
+    if (!slug) return;
+
+    setHasRequestedCommunity(true);
+    setPage(1);
+    setTimeframe('all');
+    setShowCreatePost(false);
+    dispatch(resetCommunityPostsView());
+    dispatch(fetchCommunityBySlug(slug));
   }, [dispatch, slug]);
 
-  // Fetch posts once community is loaded (need _id for posts API)
   const communityId = community?.id || community?._id;
-  useEffect(() => {
-    if (communityId) fetchCommunityPosts();
-  }, [communityId, page, activeSort, timeframe]);
 
-  const fetchCommunityPosts = async () => {
-    setPostsLoading(true);
-    try {
-      const res = await api.get(`/posts/community/${communityId}?page=${page}&limit=10&sort=${activeSort}&timeframe=${timeframe}`);
-      setPosts(res.data.data);
-      setPagination(res.data.pagination);
-    } catch (err) {
-      console.error('Failed to fetch community posts:', err);
-    } finally {
-      setPostsLoading(false);
-    }
+  useEffect(() => {
+    if (!communityId) return;
+
+    dispatch(
+      fetchCommunityPosts({
+        communityId,
+        page,
+        limit: 10,
+        sort: activeSort,
+        timeframe,
+      })
+    );
+  }, [dispatch, communityId, page, activeSort, timeframe]);
+
+  const refreshCommunityPosts = () => {
+    if (!communityId) return;
+    dispatch(
+      fetchCommunityPosts({
+        communityId,
+        page,
+        limit: 10,
+        sort: activeSort,
+        timeframe,
+        forceRefresh: true,
+      })
+    );
   };
 
   const handleFollowToggle = () => {
@@ -81,7 +108,7 @@ return (
         <main className="flex-1 h-screen relative scroll-smooth w-full overflow-x-hidden pt-14 lg:pt-0">
           <GlobalHeader />
 
-          {loading && !community ? (
+          {(currentCommunityLoading || !hasRequestedCommunity) && !community ? (
             <div className="flex justify-center py-32">
               <Loader2 className="w-12 h-12 animate-spin text-indigo-500" />
             </div>
@@ -173,7 +200,7 @@ return (
                             lockedCommunityName={community.name}
                             onSuccess={() => {
                               setShowCreatePost(false);
-                              fetchCommunityPosts();
+                              refreshCommunityPosts();
                             }}
                             onCancel={() => setShowCreatePost(false)}
                           />
@@ -367,7 +394,7 @@ return (
           community={community}
           onUpdated={(newSlug) => {
             if (newSlug && newSlug !== slug) {
-              navigate(`/forum/n/${newSlug}`);
+              navigate(`/forum/community/${newSlug}`);
             } else {
               dispatch(fetchCommunityBySlug(slug));
             }
