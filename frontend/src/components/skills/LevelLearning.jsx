@@ -587,17 +587,7 @@ const LevelLearning = () => {
   }, [highlightedTopicFromQuery, orderedTopics]);
 
   if (skillLoading || loading || (skill && skill._id !== id && skill.id !== id)) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar mobileTitle="Skill Learning" />
-        <div className="flex-1 flex items-center justify-center pt-20 lg:pt-0">
-          <div className="text-center">
-            <div className="w-16 h-16 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-gray-600">Loading...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <LevelLearningSkeleton />;
   }
 
   if (!skill || (skill._id !== id && skill.id !== id)) {
@@ -1230,5 +1220,84 @@ const LevelLearning = () => {
     </div>
   );
 };
+
+export const LevelLearningSkeleton = () => (
+  <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-slate-50 flex relative overflow-hidden font-sans selection:bg-slate-200 antialiased">
+    {/* Sidebar Placeholder */}
+    <div className="hidden lg:flex w-64 shrink-0 bg-white border-r border-slate-200 z-50 flex-col"></div>
+    
+    <main className="flex-1 transition-all duration-300 h-full overflow-y-auto pt-20 lg:pt-0 pb-24 relative w-full">
+      <div className="max-w-4xl mx-auto px-4 py-6 lg:py-12 pb-24 animate-pulse">
+        
+        {/* Banner Skeleton */}
+        <div className="relative mb-10 overflow-hidden bg-white border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-sm">
+          <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0"></div>
+          <div className="relative z-10 w-full flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex-1 space-y-4">
+               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200">
+                  <span className="h-2 w-2 rounded-full bg-slate-300"></span>
+                  <span className="h-3 w-16 bg-slate-300 rounded"></span>
+               </div>
+               <div className="h-8 lg:h-12 w-3/4 bg-slate-200 rounded-lg"></div>
+               <div className="h-5 w-1/2 bg-slate-100 rounded-md"></div>
+            </div>
+            
+            {/* Progress Circle Skeleton */}
+            <div className="flex-shrink-0 relative w-24 h-24 lg:w-32 lg:h-32 bg-slate-100 rounded-full flex items-center justify-center border-8 border-slate-200">
+               <div className="h-6 w-10 bg-slate-200 rounded-md"></div>
+            </div>
+          </div>
+        </div>
+
+        {/* Modules Skeleton */}
+        <div className="space-y-12">
+          {[1,2,3].map((mod) => (
+            <div key={mod} className="relative z-10 w-full">
+              {/* Module Header */}
+              <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 border-dashed">
+                <div className="h-8 w-1/2 bg-slate-200 rounded-lg"></div>
+                <div className="h-6 w-24 bg-slate-100 rounded-md hidden sm:block"></div>
+              </div>
+              
+              {/* Module Topics */}
+              <div className="space-y-4">
+                {[1,2].map((topic) => (
+                  <div key={topic} className="relative bg-white border border-slate-200 rounded-[1.25rem] shadow-sm overflow-hidden min-h-[140px] flex p-6 transition-all">
+                     <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent"></div>
+                     <div className="w-10 flex flex-col items-center mr-4 relative z-10">
+                        <div className="w-10 h-10 rounded-full border-2 border-slate-200 bg-slate-100 flex items-center justify-center mb-3"></div>
+                        <div className="w-0.5 bg-slate-100 flex-1 rounded-full"></div>
+                     </div>
+                     <div className="flex-1 min-w-0 pt-1 pb-2 relative z-10">
+                        <div className="flex justify-between items-start mb-2 group">
+                           <div className="h-6 w-2/3 bg-slate-200 rounded-md"></div>
+                           <div className="h-6 w-16 bg-slate-100 rounded-full"></div>
+                        </div>
+                        <div className="h-4 w-5/6 bg-slate-100 rounded mt-2"></div>
+                        <div className="h-4 w-3/4 bg-slate-100 rounded mt-2 mb-6"></div>
+                        
+                        <div className="space-y-3 mt-4 pt-4 border-t border-slate-100">
+                           {[1,2,3].map((unit) => (
+                              <div key={unit} className="w-full flex items-center justify-between p-3 lg:p-4 rounded-xl bg-slate-50 border border-slate-100 min-h-[4rem]">
+                                 <div className="flex items-center gap-3">
+                                    <div className="w-6 h-6 rounded-full bg-slate-200 shrink-0"></div>
+                                    <div className="h-4 w-40 sm:w-64 bg-slate-200 rounded"></div>
+                                 </div>
+                                 <div className="h-4 w-12 bg-slate-200 rounded hidden sm:block"></div>
+                              </div>
+                           ))}
+                        </div>
+                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+      </div>
+    </main>
+  </div>
+);
 
 export default LevelLearning;

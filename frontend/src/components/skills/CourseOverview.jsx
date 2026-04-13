@@ -148,17 +148,7 @@ const CourseOverview = () => {
   ];
 
   if ((skillLoading || loading || (skill && skill._id !== id && skill.id !== id))) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar mobileTitle="Skill Learning" />
-        <div className="flex-1 flex items-center justify-center pt-20 lg:pt-0">
-          <div className="text-center">
-            <div className="w-16 h-16 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-gray-600">Loading course...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <CourseOverviewSkeleton />;
   }
 
   if (!skill || (skill._id !== id && skill.id !== id)) {
@@ -434,5 +424,63 @@ const CourseOverview = () => {
     </div>
   );
 };
+
+export const CourseOverviewSkeleton = () => (
+  <div className="min-h-screen bg-[#FDFDFD] font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
+    <div className="hidden lg:flex w-64 shrink-0 border-r border-slate-200 bg-white"></div>
+    <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-6xl mx-auto">
+      
+      {/* Header Skeleton */}
+      <div className="w-full relative overflow-hidden bg-white border border-slate-200 rounded-[2.5rem] p-6 lg:p-10 shadow-[0_8px_40px_rgb(0,0,0,0.04)] animate-pulse mb-8 md:mb-12">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0"></div>
+        <div className="flex justify-end mb-4">
+           <div className="h-6 w-24 bg-slate-200 rounded-full z-10 relative"></div>
+        </div>
+        <div className="space-y-4 max-w-2xl z-10 relative">
+          <div className="h-10 lg:h-14 w-3/4 bg-slate-200 rounded-xl"></div>
+          <div className="h-5 lg:h-6 w-full bg-slate-100 rounded-lg"></div>
+          <div className="h-5 lg:h-6 w-5/6 bg-slate-100 rounded-lg"></div>
+        </div>
+        <div className="flex flex-wrap gap-8 lg:gap-16 pt-8 mt-8 border-t border-slate-100 z-10 relative">
+          {[1,2,3].map((i) => (
+             <div key={i} className="flex flex-col gap-2">
+               <div className="h-10 lg:h-12 w-16 bg-slate-200 rounded-lg"></div>
+               <div className="h-4 w-20 bg-slate-100 rounded"></div>
+             </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Levels Skeleton */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-6 pb-32">
+        {[1,2,3].map((i) => (
+          <div key={i} className="relative flex flex-col p-8 rounded-[2rem] bg-white border border-slate-200 shadow-sm overflow-hidden min-h-[400px] animate-pulse">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent"></div>
+            <div className="flex justify-between items-start mb-8 relative z-10">
+              <div className="h-14 w-16 bg-slate-200 rounded-xl"></div>
+              <div className="w-12 h-12 bg-slate-100 rounded-2xl"></div>
+            </div>
+            <div className="space-y-4 flex-1 relative z-10">
+              <div className="h-8 w-3/4 bg-slate-200 rounded-lg"></div>
+              <div className="h-4 w-full bg-slate-100 rounded"></div>
+              <div className="h-4 w-5/6 bg-slate-100 rounded"></div>
+              <div className="flex gap-2 mt-4">
+                 <div className="h-6 w-16 bg-slate-100 rounded-md"></div>
+                 <div className="h-6 w-20 bg-slate-100 rounded-md"></div>
+              </div>
+            </div>
+            <div className="pt-8 mt-8 border-t border-slate-100 flex flex-col gap-6 relative z-10">
+              <div className="flex justify-between">
+                 <div className="h-4 w-20 bg-slate-100 rounded"></div>
+                 <div className="h-4 w-12 bg-slate-100 rounded"></div>
+              </div>
+              <div className="h-12 w-full bg-slate-200 rounded-xl"></div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </main>
+  </div>
+);
 
 export default CourseOverview;
