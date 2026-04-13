@@ -1,13 +1,14 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Lock, CheckCircle, ChevronRight, ChevronDown, Clock, BookOpen,
-  Play, Award, RotateCcw, Sparkles, TrendingUp,
+  Play, Award, RotateCcw, Sparkles, TrendingUp, Trash2,
   Activity, Layers, X, FileText, Code, Lightbulb, Loader2, GripVertical, Unlock,
-  ArrowRight, AlertTriangle, Navigation,PanelRightClose 
+  ArrowRight, AlertTriangle, Navigation,PanelRightClose, MoreVertical
 } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import axios from '../../api/axios';
 import { useDispatch } from 'react-redux';
-import { updateRoadmapProgressLocally } from '../../store/slices/careerRoadmapSlice';
+import { updateRoadmapProgressLocally, deleteCareerRoadmap } from '../../store/slices/careerRoadmapSlice';
 import RoadmapDomainList from './RoadmapDomainList';
 import RoadmapDomainDetail from './RoadmapDomainDetail';
 
@@ -24,10 +25,37 @@ const hasResourceLinks = (unitData) => {
 };
 
 const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
+  const navigate = useNavigate();
+  const { enrollmentId: routeEnrollmentId, domainId: routeDomainId } = useParams();
   const [activeTopic, setActiveTopic] = useState(null);
-  const [activeDomainId, setActiveDomainId] = useState(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetText, setResetText] = useState("");
+  const [resetInput, setResetInput] = useState("");
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef(null);
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(event.target)) {
+        setIsHeaderMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const resolvedEnrollmentId = blueprintId || routeEnrollmentId || null;
+  const activeDomainId = routeDomainId || null;
+
+  const buildBaseRoadmapPath = useCallback(() => {
+    if (!resolvedEnrollmentId) return '/career-roadmap';
+    return `/career-roadmap/${encodeURIComponent(resolvedEnrollmentId)}`;
+  }, [resolvedEnrollmentId]);
+
+  const buildDomainPath = useCallback((domainId) => {
+    return `${buildBaseRoadmapPath()}/${encodeURIComponent(domainId)}`;
+  }, [buildBaseRoadmapPath]);
 
   // Progress State
   const [completedUnits, setCompletedUnits] = useState(new Set()); // Stores IDs: "topicID-unit-0"
@@ -51,8 +79,8 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     const fetchProgress = async () => {
       try {
-        if (!blueprintId) return;
-        const response = await axios.get(`/roadmap/enrollment/${blueprintId}`, {
+        if (!resolvedEnrollmentId) return;
+        const response = await axios.get(`/roadmap/enrollment/${resolvedEnrollmentId}`, {
           signal: controller.signal
         });
 
@@ -73,7 +101,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return () => {
       controller.abort();
     };
-  }, [blueprintId]);
+  }, [resolvedEnrollmentId]);
 
   // --- GROUPING LOGIC ---
   const groupedRoadmap = useMemo(() => {
@@ -162,6 +190,27 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     return !completedUnits.has(prevUnitId);
   }, [allUnitsLinear, completedUnits]);
 
+  const findDomainById = useCallback((domainId) => {
+    if (!domainId || !roadmap?.domains) return null;
+    return roadmap.domains.find((domain) => domain.id === domainId) || null;
+  }, [roadmap]);
+
+  const handleDomainNavigation = useCallback((domainId, options = undefined) => {
+    if (!domainId) {
+      navigate(buildBaseRoadmapPath(), options);
+      return;
+    }
+    navigate(buildDomainPath(domainId), options);
+  }, [navigate, buildBaseRoadmapPath, buildDomainPath]);
+
+  const handleCloseSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+    setSelectedUnit(null);
+    if (activeDomainId) {
+      handleDomainNavigation(activeDomainId);
+    }
+  }, [activeDomainId, handleDomainNavigation]);
+
   // --- HANDLERS ---
 
   // Sidebar Resize Logic (Kept same)
@@ -194,118 +243,15 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isSidebarOpen) setIsSidebarOpen(false);
+      if (e.key === 'Escape' && isSidebarOpen) {
+        handleCloseSidebar();
+      }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isSidebarOpen]);
+  }, [isSidebarOpen, handleCloseSidebar]);
 
-
-  const handleTopicClick = useCallback((topicId) => {
-    setActiveTopic(prev => prev === topicId ? null : topicId);
-  }, []);
-
-  // --- HANDLER: Navigate to next unit ---
-  const handleGoToNextUnit = useCallback(() => {
-    if (!selectedUnit) return;
-    const currentIdx = allUnitsLinear.findIndex(u => u.id === selectedUnit.id);
-    if (currentIdx < 0 || currentIdx >= allUnitsLinear.length - 1) return;
-
-    const nextUnitMeta = allUnitsLinear[currentIdx + 1];
-    // Find the actual unit data from roadmap
-    for (const domain of roadmap.domains) {
-      for (const topic of domain.topics) {
-        for (let i = 0; i < topic.units.length; i++) {
-          if (getUnitId(topic.id, i) === nextUnitMeta.id) {
-            // Expand the parent topic
-            setActiveTopic(topic.id);
-            // Simulate clicking the unit (without event)
-            const unit = topic.units[i];
-            const unitId = getUnitId(topic.id, i);
-            const locked = isUnitLocked(unitId);
-            setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
-            setIsSidebarOpen(true);
-            // Fetch content if not cached
-            const cachedUnit = contentCache[unitId] || contentCache[unit.id] || contentCache[unit.title];
-            const unitData = cachedUnit || unit;
-            const hasDescription = Boolean(unitData.description && unitData.description.length > 0);
-            const hasResources = hasResourceLinks(unitData);
-
-            if (!(hasDescription && hasResources)) {
-              setLoadingContent(true);
-
-              if (contentAbortControllerRef.current) {
-                contentAbortControllerRef.current.abort();
-              }
-              contentAbortControllerRef.current = new AbortController();
-
-              axios.post('/roadmap/content', {
-                blueprintId: blueprintId,
-                domainId: domain.id,
-                topicId: topic.id,
-                unitId
-              }, {
-                signal: contentAbortControllerRef.current.signal
-              }).then(response => {
-                const result = response.data;
-                setContentCache(prev => {
-                  const newCache = { ...prev };
-                  result.data.units.forEach(u => {
-                    const cacheKey = u.id || u.title;
-                    newCache[cacheKey] = u;
-                  });
-                  return newCache;
-                });
-              }).catch(err => {
-                if (err.name !== 'CanceledError') {
-                  console.error('Content Load Error:', err);
-                }
-              }).finally(() => setLoadingContent(false));
-            }
-            return;
-          }
-        }
-      }
-    }
-  }, [allUnitsLinear, selectedUnit, roadmap.domains, getUnitId, isUnitLocked, contentCache, blueprintId]);
-
-  // --- HANDLER: Reset with confirmation ---
-  const handleResetClick = useCallback(() => {
-    setShowResetConfirm(true);
-  }, []);
-
-  const handleResetConfirm = useCallback(async () => {
-    setShowResetConfirm(false);
-
-    // Call backend to clear progress in database
-    try {
-      await axios.patch(`/roadmap/enrollment/${blueprintId}/progress`, {
-        resetAll: true
-      });
-      console.log('✅ Progress reset on server');
-    } catch (err) {
-      console.error('Failed to reset progress on server:', err);
-    }
-
-    // Clear local progress state
-    setCompletedUnits(new Set());
-    setActiveTopic(null);
-    setSelectedUnit(null);
-    setIsSidebarOpen(false);
-    setContentCache({});
-    if (onReset) onReset();
-  }, [blueprintId, onReset]);
-
-  const handleUnitClick = useCallback(async (unit, topic, domainId, unitIndex, e) => {
-    e.stopPropagation();
-
-    const unitId = getUnitId(topic.id, unitIndex);
-    const locked = isUnitLocked(unitId);
-
-    setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
-    setIsSidebarOpen(true);
-
-    // Check Cache
+  const ensureUnitContentLoaded = useCallback(async ({ unit, topic, domainId, unitId }) => {
     const cachedUnit = contentCache[unitId] || contentCache[unit.id] || contentCache[unit.title];
     const unitData = cachedUnit || unit;
     const hasDescription = Boolean(unitData.description && unitData.description.length > 0);
@@ -315,7 +261,8 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       return;
     }
 
-    // Fetch Content
+    if (!resolvedEnrollmentId) return;
+
     setLoadingContent(true);
 
     if (contentAbortControllerRef.current) {
@@ -325,7 +272,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     try {
       const response = await axios.post('/roadmap/content', {
-        blueprintId: blueprintId,
+        blueprintId: resolvedEnrollmentId,
         domainId,
         topicId: topic.id,
         unitId
@@ -345,16 +292,181 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     } catch (error) {
       if (error.name !== 'CanceledError') {
-        console.error("Content Load Error:", error);
+        console.error('Content Load Error:', error);
       }
     } finally {
       setLoadingContent(false);
     }
-  }, [getUnitId, isUnitLocked, contentCache, blueprintId]);
+  }, [contentCache, resolvedEnrollmentId]);
+
+  useEffect(() => {
+    if (!activeDomainId) {
+      return;
+    }
+
+    if (!roadmap?.domains?.length) {
+      return;
+    }
+
+    if (!findDomainById(activeDomainId)) {
+      handleDomainNavigation(null, { replace: true });
+    }
+  }, [activeDomainId, roadmap, findDomainById, handleDomainNavigation]);
+
+  useEffect(() => {
+    setSelectedUnit(null);
+    setIsSidebarOpen(false);
+  }, [activeDomainId]);
+
+  const handleSetActiveDomainId = useCallback((nextDomainId) => {
+    setActiveTopic(null);
+    setSelectedUnit(null);
+    setIsSidebarOpen(false);
+
+    if (!nextDomainId) {
+      handleDomainNavigation(null);
+      return;
+    }
+
+    handleDomainNavigation(nextDomainId);
+  }, [handleDomainNavigation]);
+
+  // --- HANDLER: Navigate to next unit ---
+  const handleGoToNextUnit = useCallback(() => {
+    if (!selectedUnit || !roadmap?.domains?.length) return;
+    const currentIdx = allUnitsLinear.findIndex(u => u.id === selectedUnit.id);
+    if (currentIdx < 0 || currentIdx >= allUnitsLinear.length - 1) return;
+
+    const nextUnitMeta = allUnitsLinear[currentIdx + 1];
+    // Find the actual unit data from roadmap
+    for (const domain of roadmap.domains) {
+      for (const topic of domain.topics) {
+        for (let i = 0; i < topic.units.length; i++) {
+          if (getUnitId(topic.id, i) === nextUnitMeta.id) {
+            // Expand the parent topic
+            setActiveTopic(topic.id);
+            // Simulate clicking the unit (without event)
+            const unit = topic.units[i];
+            const unitId = getUnitId(topic.id, i);
+            const locked = isUnitLocked(unitId);
+            setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
+            setIsSidebarOpen(true);
+            void ensureUnitContentLoaded({
+              unit,
+              topic,
+              domainId: domain.id,
+              unitId
+            });
+            return;
+          }
+        }
+      }
+    }
+  }, [allUnitsLinear, selectedUnit, roadmap, getUnitId, isUnitLocked, ensureUnitContentLoaded]);
+
+  // --- HANDLER: Unenroll from Roadmap ---
+  const handleUnenrollClick = useCallback(async () => {
+    if (!resolvedEnrollmentId) return;
+    if (window.confirm("Are you sure you want to unenroll from this roadmap? All progress will be lost permanently.")) {
+      try {
+        await dispatch(deleteCareerRoadmap(resolvedEnrollmentId)).unwrap();
+        navigate('/career/roadmaps', { replace: true });
+      } catch (err) {
+        alert(err || "Failed to unenroll.");
+      }
+    }
+  }, [resolvedEnrollmentId, dispatch, navigate]);
+
+  // --- HANDLER: Reset with confirmation ---
+  const handleResetClick = useCallback(() => {
+    if (activeDomainId) {
+      const domain = roadmap?.domains?.find(d => d.id === activeDomainId);
+      setResetText(`Reset progress for ${domain?.displayName || domain?.name || domain?.tool || 'this domain'}?`);
+    } else {
+      setResetText("Reset All Progress?");
+    }
+    setShowResetConfirm(true);
+  }, [activeDomainId, roadmap]);
+
+  const handleResetConfirm = useCallback(async () => {
+    setShowResetConfirm(false);
+
+    if (!resolvedEnrollmentId) {
+      return;
+    }
+
+    try {
+      if (activeDomainId) {
+        // Find units for this specific domain
+        const domain = roadmap?.domains?.find(d => d.id === activeDomainId);
+        const domainUnitIds = [];
+        if (domain?.topics) {
+          domain.topics.forEach(topic => {
+            topic.units?.forEach((_, idx) => {
+              domainUnitIds.push(getUnitId(topic.id, idx));
+            });
+          });
+        }
+
+        await axios.patch(`/roadmap/enrollment/${resolvedEnrollmentId}/progress`, {
+          removeUnitIds: domainUnitIds
+        });
+        console.log('✅ Domain progress reset on server');
+
+        setCompletedUnits(prev => {
+          const next = new Set(prev);
+          domainUnitIds.forEach(id => next.delete(id));
+          return next;
+        });
+        
+        // Navigate back to domains view after domain reset (optional, based on review)
+        handleDomainNavigation(null);
+      } else {
+        await axios.patch(`/roadmap/enrollment/${resolvedEnrollmentId}/progress`, {
+          resetAll: true
+        });
+        console.log('✅ Full progress reset on server');
+
+        // Clear local progress state
+        setCompletedUnits(new Set());
+        navigate('/career-roadmap');
+      }
+    } catch (err) {
+      console.error('Failed to reset progress on server:', err);
+    }
+
+    setActiveTopic(null);
+    setSelectedUnit(null);
+    setIsSidebarOpen(false);
+    setContentCache({});
+    setResetInput(""); // Guarantee reset input clearing
+    
+    if (!activeDomainId && onReset) {
+      onReset();
+    }
+  }, [resolvedEnrollmentId, activeDomainId, roadmap, getUnitId, onReset, navigate, handleDomainNavigation]);
+
+  const handleUnitClick = useCallback(async (unit, topic, domainId, unitIndex, e) => {
+    e.stopPropagation();
+
+    const unitId = getUnitId(topic.id, unitIndex);
+    const locked = isUnitLocked(unitId);
+
+    setSelectedUnit({ ...unit, parentTopic: topic.name, id: unitId, isLocked: locked });
+    setIsSidebarOpen(true);
+
+    await ensureUnitContentLoaded({
+      unit,
+      topic,
+      domainId,
+      unitId
+    });
+  }, [getUnitId, isUnitLocked, ensureUnitContentLoaded]);
 
   // --- 4. PROGRESS HANDLER ---
   const handleToggleComplete = useCallback(async () => {
     if (!selectedUnit || isUpdating) return;
+    if (!resolvedEnrollmentId) return;
 
     if (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id)) {
       alert("You must complete previous units first!");
@@ -376,14 +488,14 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
     try {
       // 2. API Call
-      await axios.patch(`/roadmap/enrollment/${blueprintId}/progress`, {
+      await axios.patch(`/roadmap/enrollment/${resolvedEnrollmentId}/progress`, {
         unitId: unitId,
         isCompleted: isNowComplete
       });
 
       // Update global cache so the list view is in sync
       dispatch(updateRoadmapProgressLocally({
-        enrollmentId: blueprintId,
+        enrollmentId: resolvedEnrollmentId,
         unitId,
         isCompleted: isNowComplete
       }));
@@ -401,7 +513,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     } finally {
       setIsUpdating(false);
     }
-  }, [selectedUnit, isUpdating, completedUnits, blueprintId, dispatch]);
+  }, [selectedUnit, isUpdating, completedUnits, resolvedEnrollmentId, dispatch]);
 
   // Helper to merge prop data with cache data
   const getUnitData = (unit) => {
@@ -482,10 +594,6 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     },
   ];
 
-  const ringRadius = activeDomainId ? 32 : 40;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference - (progressPercent / 100) * ringCircumference;
-
   // Find active domain data for dynamic theming
   let activeDomainData = null;
   let activeCategoryColors = categoryColors[0]; // default to indigo
@@ -502,6 +610,14 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     });
   }
 
+  const isDomainView = Boolean(activeDomainId && activeDomainData);
+  const domainProg = isDomainView ? getDomainProgress(activeDomainData) : null;
+  const currentProgressPercent = isDomainView ? domainProg.percent : progressPercent;
+  
+  const ringRadius = isDomainView ? 32 : 40;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference - (currentProgressPercent / 100) * ringCircumference;
+
   // Derive gradient styles from the active category
   const themeGradients = {
     'indigo': 'from-indigo-600/20 to-violet-600/20',
@@ -512,6 +628,14 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   };
   const gradientClass = themeGradients[activeCategoryColors.name] || themeGradients['indigo'];
 
+  const handleSidebarVisibilityChange = useCallback((nextOpen) => {
+    if (nextOpen) {
+      setIsSidebarOpen(true);
+      return;
+    }
+    handleCloseSidebar();
+  }, [handleCloseSidebar]);
+
   return (
     <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
 
@@ -520,40 +644,75 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         <div className="max-w-5xl mx-auto px-4 py-4 lg:py-12 pb-24">
 
           {/* ═══════════════ HERO HEADER ═══════════════ */}
-          <div className={`relative bg-white border ${activeDomainId ? activeCategoryColors.borderActive : 'border-indigo-100'} overflow-hidden shadow-lg shadow-slate-200/50 transition-all duration-500 ease-in-out ${activeDomainId ? 'p-10 md:p-12 mb-12 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-6' : 'p-6 lg:p-10 mb-10 rounded-3xl flex flex-col lg:flex-row lg:items-end justify-between gap-10'}`}>
+          <div className={`relative bg-white border ${isDomainView ? activeCategoryColors.borderActive : 'border-indigo-100'} overflow-hidden shadow-lg shadow-slate-200/50 transition-all duration-500 ease-in-out ${isDomainView ? 'p-10 md:p-12 mb-12 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-6' : 'p-6 lg:p-10 mb-10 rounded-3xl flex flex-col lg:flex-row lg:items-end justify-between gap-10'}`}>
             
              {/* Decorative background blurs inside header */}
              <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
              <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
 
-             {/* Reset Button (Top Right Absolute) */}
-             <button onClick={handleResetClick} className="absolute top-4 right-4 lg:top-6 lg:right-6 z-20 flex items-center justify-center gap-2 px-3 py-1.5 bg-white/50 hover:bg-white/80 backdrop-blur-md border border-slate-200/60 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all shadow-sm">
-               <RotateCcw className="w-3.5 h-3.5" />
-               <span className="hidden sm:inline">Reset</span>
-             </button>
+             {/* Action Buttons (Top Right Absolute) */}
+             <div className="absolute top-2 right-2 lg:top-4 lg:right-4 z-20" ref={headerMenuRef}>
+               <button 
+                 onClick={() => setIsHeaderMenuOpen(!isHeaderMenuOpen)} 
+                 className="flex items-center justify-center p-2 bg-transparent text-slate-400 hover:text-slate-900 transition-colors focus:outline-none"
+                 aria-label="More options"
+               >
+                 <MoreVertical className="w-6 h-6" />
+               </button>
+
+               {isHeaderMenuOpen && (
+                 <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden py-1 z-50 animate-fadeIn origin-top-right">
+                   <button 
+                     onClick={() => {
+                       setIsHeaderMenuOpen(false);
+                       handleResetClick();
+                     }} 
+                     className="w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600 transition-colors"
+                   >
+                     <RotateCcw className="w-4 h-4 opacity-70" />
+                     Reset Progress
+                   </button>
+                   
+                   {!isDomainView && (
+                     <button 
+                       onClick={() => {
+                         setIsHeaderMenuOpen(false);
+                         handleUnenrollClick();
+                       }} 
+                       className="w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+                     >
+                       <Trash2 className="w-4 h-4 opacity-70" />
+                       Unenroll
+                     </button>
+                   )}
+                 </div>
+               )}
+             </div>
 
              <div className={`flex-1 relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6`}>
                 
                 <div className="flex-1 pr-12 lg:pr-24">
-                  {!activeDomainId ? (
+                  {!isDomainView ? (
                     <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${activeCategoryColors.bg} border ${activeCategoryColors.border} text-xs font-bold ${activeCategoryColors.text} uppercase tracking-widest shadow-sm mb-4`}>
                       <span className={`w-1.5 h-1.5 rounded-full bg-current`}></span>
                       Career Roadmap
                     </div>
                   ) : (
-                    <p className={`text-[10px] uppercase tracking-[0.2em] ${activeCategoryColors.textMedium} font-semibold mb-1.5 animate-fadeIn`}>Career Roadmap</p>
+                    <p className={`text-[10px] uppercase tracking-[0.2em] ${activeCategoryColors.textMedium} font-semibold mb-1.5 animate-fadeIn`}>{roadmap.career}</p>
                   )}
                   
-                  <h1 className={`font-extrabold tracking-tight text-slate-900 transition-all duration-300 drop-shadow-sm ${activeDomainId ? 'text-2xl lg:text-4xl mb-1.5' : 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl leading-[1.1] mb-3 capitalize bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900'}`}>
-                    {roadmap.career}
+                  <h1 className={`font-extrabold tracking-tight text-slate-900 transition-all duration-300 drop-shadow-sm ${isDomainView ? 'text-2xl lg:text-4xl mb-1.5' : 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl leading-[1.1] mb-3 capitalize bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900'}`}>
+                    {isDomainView ? activeDomainData.displayName : roadmap.career}
                   </h1>
                   
-                  <p className={`font-semibold tracking-tight uppercase ${activeCategoryColors.text} opacity-90 ${activeDomainId ? 'text-xs md:text-sm' : 'text-sm md:text-md'}`}>
-                    {totalModules} modules · {totalUnits} lessons · ~{totalHours} hours
+                  <p className={`font-semibold tracking-tight uppercase ${activeCategoryColors.text} opacity-90 ${isDomainView ? 'text-xs md:text-sm' : 'text-sm md:text-md'}`}>
+                    {isDomainView 
+                      ? `${groupTopicsByModule(activeDomainData.topics).length} modules · ${activeDomainData.topics.length} topics · ${domainProg.done} of ${domainProg.total} lessons completed`
+                      : `${totalModules} modules · ${totalUnits} lessons · ~${totalHours} hours`}
                   </p>
 
                   {/* Stat pills (only when not active domain) */}
-                  {!activeDomainId && (
+                  {!isDomainView && (
                     <div className="flex flex-wrap gap-3 mt-6 animate-fadeIn">
                       <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
                         <Sparkles className="w-4 h-4 text-amber-500" />
@@ -571,33 +730,82 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                   )}
                 </div>
 
-                {/* Inline SVG Progress Ring (Both Main & Domain) */}
-                <div className={`flex flex-col items-center justify-center transition-all duration-500 relative z-10 shrink-0 ${activeDomainId ? 'mt-0 pr-4' : 'mt-4 md:mt-0 md:pl-10 mr-4 lg:mr-8'}`}>
-                  <div className="relative" style={{ width: activeDomainId ? '76px' : '96px', height: activeDomainId ? '76px' : '96px' }}>
-                    <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                      <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth="6" />
-                      <circle
-                        cx="50" cy="50" r={ringRadius} fill="none"
-                        stroke="currentColor" strokeWidth="6" strokeLinecap="round"
-                        strokeDasharray={ringCircumference} strokeDashoffset={ringOffset}
-                        className={`${activeCategoryColors.textMedium} transition-all duration-1000 ease-out`}
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className={`font-bold text-slate-800 ${activeDomainId ? 'text-sm' : 'text-xl md:text-2xl'}`}>{progressPercent}%</span>
+                {/* Inline SVG Progress / Line Progress (Both Main & Domain) */}
+                <div className={`flex flex-col items-center justify-center transition-all duration-500 relative z-10 shrink-0 w-full md:w-auto ${isDomainView ? 'mt-0 lg:pr-4' : 'mt-4 md:mt-0 md:pl-10 md:mr-4 lg:mr-8'}`}>
+                  {isDomainView ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center w-full sm:w-auto gap-4 bg-white/70 backdrop-blur-md px-5 py-4 sm:py-3 rounded-2xl border border-slate-200/60 shadow-sm animate-fadeIn">
+                      
+                      {/* Mobile Horizontal Progress Bar */}
+                      <div className="flex sm:hidden flex-col gap-2 w-full">
+                        <div className="flex justify-between items-end">
+                           <p className={`text-[10px] uppercase tracking-widest font-bold ${activeCategoryColors.textMedium} opacity-80`}>Progress</p>
+                           <p className={`text-sm font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
+                        </div>
+                        <div className="h-2 w-full bg-slate-200/50 rounded-full overflow-hidden border border-slate-200/50">
+                           <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out rounded-full`} style={{ width: `${currentProgressPercent}%` }} />
+                        </div>
+                      </div>
+
+                      {/* Desktop Circular Progress */}
+                      <div className="text-right hidden sm:block">
+                        <p className={`text-base font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
+                        <p className={`text-[10px] uppercase tracking-widest font-bold ${activeCategoryColors.textMedium} opacity-80`}>Progress</p>
+                      </div>
+                      <div className="relative w-14 h-14 flex-shrink-0 hidden sm:block">
+                        <svg className="w-14 h-14 -rotate-90 drop-shadow-sm" viewBox="0 0 40 40">
+                          <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="4" />
+                          <circle
+                            cx="20" cy="20" r="16" fill="none"
+                            className={currentProgressPercent === 100 ? 'stroke-emerald-500' : activeCategoryColors.stroke}
+                            strokeWidth="4" strokeLinecap="round"
+                            strokeDasharray={2 * Math.PI * 16}
+                            strokeDashoffset={2 * Math.PI * 16 - (currentProgressPercent / 100) * 2 * Math.PI * 16}
+                            style={{ transition: 'stroke-dashoffset 0.8s ease-out' }}
+                          />
+                        </svg>
+                      </div>
                     </div>
-                  </div>
-                  {!activeDomainId && (
-                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">Completed</span>
+                  ) : (
+                    <>
+                      {/* Mobile Horizontal Progress Bar (Main View) */}
+                      <div className="flex sm:hidden flex-col gap-2 w-full mt-2 bg-white/60 backdrop-blur-md p-4 rounded-xl border border-slate-200/50 shadow-sm animate-fadeIn">
+                        <div className="flex justify-between items-end">
+                           <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500 opacity-80">Overall Progress</p>
+                           <p className={`text-sm font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
+                        </div>
+                        <div className="h-2 w-full bg-slate-200/50 rounded-full overflow-hidden border border-slate-200/50">
+                           <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out rounded-full`} style={{ width: `${currentProgressPercent}%` }} />
+                        </div>
+                      </div>
+
+                      {/* Desktop Circular Progress (Main View) */}
+                      <div className="hidden sm:flex flex-col items-center justify-center">
+                        <div className="relative" style={{ width: '96px', height: '96px' }}>
+                          <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="#f1f5f9" strokeWidth="6" />
+                            <circle
+                              cx="50" cy="50" r={ringRadius} fill="none"
+                              stroke="currentColor" strokeWidth="6" strokeLinecap="round"
+                              strokeDasharray={ringCircumference} strokeDashoffset={ringOffset}
+                              className={`${activeCategoryColors.textMedium} transition-all duration-1000 ease-out`}
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center">
+                            <span className={`font-bold text-slate-800 text-xl md:text-2xl`}>{currentProgressPercent}%</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">Completed</span>
+                      </div>
+                    </>
                   )}
                 </div>
              </div>
 
              {/* Bottom progress bar for active domain */}
-             {activeDomainId && (
+             {isDomainView && (
                <div className="absolute bottom-0 left-0 w-full z-10">
                  <div className="h-1 bg-slate-100 w-full">
-                   <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out`} style={{ width: `${progressPercent}%` }} />
+                   <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out`} style={{ width: `${currentProgressPercent}%` }} />
                  </div>
                </div>
              )}
@@ -605,13 +813,13 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
           {/* ═══════════════ ROADMAP CONTENT ═══════════════ */}
           <div className="space-y-10">
-            {!activeDomainId ? (
+            {!isDomainView ? (
               <RoadmapDomainList
                 groupedRoadmap={groupedRoadmap}
                 categoryColors={categoryColors}
                 getDomainProgress={getDomainProgress}
                 groupTopicsByModule={groupTopicsByModule}
-                setActiveDomainId={setActiveDomainId}
+                setActiveDomainId={handleSetActiveDomainId}
                 completedUnits={completedUnits}
               />
             ) : (
@@ -637,12 +845,12 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                 getUnitData={getUnitData}
                 hasResourceLinks={hasResourceLinks}
                 isSidebarOpen={isSidebarOpen}
-                setIsSidebarOpen={setIsSidebarOpen}
+                setIsSidebarOpen={handleSidebarVisibilityChange}
                 sidebarWidth={sidebarWidth}
                 isResizing={isResizing}
                 handleMouseDown={handleMouseDown}
                 handleDoubleClick={handleDoubleClick}
-                setActiveDomainId={setActiveDomainId}
+                setActiveDomainId={handleSetActiveDomainId}
               />
             )}
           </div>
@@ -652,30 +860,49 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       {/* ═══════════════ RESET CONFIRMATION DIALOG ═══════════════ */}
       {showResetConfirm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowResetConfirm(false)} />
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => { setShowResetConfirm(false); setResetInput(""); }} />
           <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 animate-fadeIn">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-5 h-5 text-red-600" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-gray-900">Reset Progress?</h3>
+                <h3 className="text-lg font-semibold text-gray-900">{resetText || 'Reset Progress?'}</h3>
                 <p className="text-sm text-gray-500">This action cannot be undone.</p>
               </div>
             </div>
             <p className="text-sm text-gray-600 mb-6">
-              All your completed units and progress will be permanently removed. You'll start from the beginning.
+              All selected completed units and progress will be permanently removed. You'll start these from the beginning.
             </p>
+            {!activeDomainId && (
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Type <strong>RESET</strong> to confirm:
+                </label>
+                <input
+                  type="text"
+                  value={resetInput}
+                  onChange={(e) => setResetInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none"
+                  placeholder="RESET"
+                />
+              </div>
+            )}
             <div className="flex items-center gap-3">
               <button
-                onClick={() => setShowResetConfirm(false)}
+                onClick={() => { setShowResetConfirm(false); setResetInput(""); }}
                 className="flex-1 py-2.5 text-sm font-medium text-gray-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleResetConfirm}
-                className="flex-1 py-2.5 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors shadow-sm"
+                disabled={!activeDomainId && resetInput !== 'RESET'}
+                className={`flex-1 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors shadow-sm ${
+                  (!activeDomainId && resetInput !== 'RESET')
+                    ? 'bg-red-400 cursor-not-allowed'
+                    : 'bg-red-600 hover:bg-red-700'
+                }`}
               >
                 Yes, Reset
               </button>

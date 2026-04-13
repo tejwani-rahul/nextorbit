@@ -60,28 +60,8 @@ const RoadmapDomainDetail = ({
               <p className="text-sm text-slate-500 mt-0.5 flex items-center gap-2">
                 <span>{groupTopicsByModule(activeDomainData.topics).length} Modules</span>
                 <span className="text-slate-300">•</span>
-                <span>{domainProg.done} of {domainProg.total} lessons completed</span>
+                <span>{activeDomainData.topics.length} Topics</span>
               </p>
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-4">
-            <div className="text-right hidden md:block">
-              <p className="text-sm font-bold text-slate-900">{domainProg.percent}%</p>
-              <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Progress</p>
-            </div>
-            <div className="relative w-12 h-12 flex-shrink-0">
-              <svg className="w-12 h-12 -rotate-90" viewBox="0 0 40 40">
-                <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="4" />
-                <circle
-                  cx="20" cy="20" r="16" fill="none"
-                  className={domainProg.percent === 100 ? 'stroke-emerald-500' : activeCategoryColors.stroke}
-                  strokeWidth="4" strokeLinecap="round"
-                  strokeDasharray={2 * Math.PI * 16}
-                  strokeDashoffset={2 * Math.PI * 16 - (domainProg.percent / 100) * 2 * Math.PI * 16}
-                  style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                />
-              </svg>
             </div>
           </div>
         </div>
@@ -518,16 +498,15 @@ const RoadmapDomainDetail = ({
               </div>
 
               {/* ACTION FOOTER — sticky at bottom */}
-              {!loadingContent && getUnitData(selectedUnit).description && (
                 <div className="sticky bottom-0 left-0 w-full p-4 md:p-5 bg-white/90 backdrop-blur-md border-t border-slate-200 z-20 pl-7 mt-auto flex-shrink-0 shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.05)]">
                   {completedUnits.has(selectedUnit.id) ? (
                     <div className="flex flex-col sm:flex-row gap-3">
                       <button
                         onClick={handleToggleComplete}
-                        disabled={isUpdating}
+                        disabled={isUpdating || loadingContent}
                         className="flex-1 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-xl transition-all border border-emerald-200 shadow-sm flex items-center justify-center gap-2"
                       >
-                        {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                        {isUpdating || loadingContent ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                         Completed ✓
                       </button>
                       {/* Go to Next Unit */}
@@ -543,7 +522,7 @@ const RoadmapDomainDetail = ({
                   ) : (
                     <button
                       onClick={handleToggleComplete}
-                      disabled={isUpdating || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
+                      disabled={isUpdating || loadingContent || (selectedUnit.isLocked && !completedUnits.has(selectedUnit.id))}
                       className={`w-full py-3.5 font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm
                         ${selectedUnit.isLocked
                           ? 'bg-slate-50 text-slate-400 cursor-not-allowed border border-slate-200'
@@ -551,13 +530,12 @@ const RoadmapDomainDetail = ({
                         }
                       `}
                     >
-                      {isUpdating ? <Loader2 className="w-5 h-5 animate-spin" /> :
+                      {isUpdating || loadingContent ? <Loader2 className="w-5 h-5 animate-spin" /> :
                         selectedUnit.isLocked ? <Lock className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
                       {selectedUnit.isLocked ? "Unit Locked" : "Mark as Complete"}
                     </button>
                   )}
                 </div>
-              )}
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-3 px-6">

@@ -251,7 +251,7 @@ exports.updateProgress = async (req, res) => {
   try {
     const userId = req.clerkUser?.id;
     const { id } = req.params;
-    const { completedTopicIds, progress, unitId, isCompleted, resetAll } = req.body;
+    const { completedTopicIds, progress, unitId, isCompleted, resetAll, removeUnitIds } = req.body;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -286,6 +286,27 @@ exports.updateProgress = async (req, res) => {
           completedAt: null
         }
       });
+    }
+    
+    // Handle bulk unit removal (e.g. resetting a specific domain)
+    if (Array.isArray(removeUnitIds)) {
+        if (enrollment.completedUnits) {
+           enrollment.completedUnits = enrollment.completedUnits.filter(u => !removeUnitIds.includes(u));
+        }
+        
+        // Recalculate global percentage
+        const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+        if (blueprint?.roadmapData?.domains) {
+          let totalUnits = 0;
+          blueprint.roadmapData.domains.forEach(domain => {
+            domain.topics.forEach(topic => {
+              totalUnits += topic.units?.length || 0;
+            });
+          });
+          if (totalUnits > 0) {
+            enrollment.progress = Math.round((enrollment.completedUnits.length / totalUnits) * 100);
+          }
+        }
     }
 
     // Handle unit-level progress updates
