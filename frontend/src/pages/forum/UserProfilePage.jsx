@@ -6,7 +6,8 @@ import PostCard from '../../components/forum/PostCard';
 import DashboardNavbar from '../../components/dashboard/DashboardNavbar';
 import GlobalHeader from '../../components/forum/GlobalHeader';
 import ForumMobileActions, { ForumMobileSearchBar } from '../../components/forum/ForumMobileActions';
-import { Loader2, User as UserIcon, Users, X, CalendarDays, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft } from 'lucide-react';
+import CreatePostWidget from '../../components/forum/CreatePostWidget';
+import { Loader2, User as UserIcon, Users, X, CalendarDays, MessagesSquare, Award, ThumbsUp, Activity, ArrowRight, ChevronRight, ChevronLeft, Image as ImageIcon, Link as LinkIcon } from 'lucide-react';
 
 export default function UserProfilePage() {
   const { userId } = useParams(); // Should be clerkUserId
@@ -16,6 +17,7 @@ export default function UserProfilePage() {
   // Separate state for profile user data and posts
   const [profileUser, setProfileUser] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [showCreatePost, setShowCreatePost] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [postsLoading, setPostsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -479,6 +481,47 @@ export default function UserProfilePage() {
 
             {/* Right Main Feed */}
             <div className="lg:col-span-8 flex flex-col min-h-0">
+
+              {/* Create Post Input Bar for Own Profile */}
+              {isOwnProfile && (
+                !showCreatePost ? (
+                  <div className="bg-white rounded-2xl p-2 shadow-sm border border-slate-200 mb-6 flex items-center gap-2">
+                    <div className="w-10 h-10 rounded-full bg-slate-200 border-2 border-white shadow-sm flex items-center justify-center overflow-hidden shrink-0">
+                      {currentUser?.avatarUrl ? (
+                        <img src={currentUser.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                      ) : (
+                        <UserIcon className="w-5 h-5 text-slate-400" />
+                      )}
+                    </div>
+                    <input 
+                      type="text" 
+                      placeholder="Share your latest insights..." 
+                      onClick={() => setShowCreatePost(true)}
+                      readOnly
+                      className="bg-slate-50 border border-slate-200 flex-1 rounded-xl px-4 py-2.5 text-sm hover:bg-white hover:border-indigo-400 focus:outline-none focus:border-indigo-500 transition-colors cursor-text text-slate-700" 
+                    />
+                    <button 
+                      onClick={() => setShowCreatePost(true)}
+                      className="p-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors"
+                    >
+                      <ImageIcon className="w-5 h-5" />
+                    </button>
+                    <button 
+                      onClick={() => setShowCreatePost(true)}
+                      className="p-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors"
+                    >
+                      <LinkIcon className="w-5 h-5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mb-6 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <CreatePostWidget onSuccess={() => {
+                        setShowCreatePost(false);
+                        fetchUserPosts(1);
+                    }} onCancel={() => setShowCreatePost(false)} />
+                  </div>
+                )
+              )}
 
               {/* Tab Navigation & Filters */}
               <div className="bg-white rounded-2xl p-2 shadow-sm border border-slate-200 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">

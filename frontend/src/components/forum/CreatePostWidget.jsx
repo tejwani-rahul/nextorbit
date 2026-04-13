@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { createPost, uploadImage } from '../../store/slices/forumSlice';
-import { Image, Send, X, Loader2, ChevronDown } from 'lucide-react';
+import { Image, Send, X, Loader2, ChevronDown, Smile } from 'lucide-react';
+import EmojiPicker from 'emoji-picker-react';
 
 export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityId = null, lockedCommunityName = null }) {
   const dispatch = useDispatch();
@@ -13,6 +14,8 @@ export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityI
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [selectedCommunityId, setSelectedCommunityId] = useState(lockedCommunityId || '');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const emojiPickerRef = useRef(null);
   const isSubmittingRef = useRef(false);
 
   const MAX_CHARS = 2000;
@@ -20,6 +23,23 @@ export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityI
   const charsRemaining = MAX_CHARS - charCount;
   const isOverLimit = charCount > MAX_CHARS;
   const isNearLimit = charsRemaining <= 20 && !isOverLimit;
+
+  useEffect(() => {
+    // Close emoji picker when clicking outside
+    function handleClickOutside(event) {
+      if (emojiPickerRef.current && !emojiPickerRef.current.contains(event.target)) {
+        setShowEmojiPicker(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const onEmojiClick = (emojiObject) => {
+    setContent(prevInput => prevInput + emojiObject.emoji);
+  };
 
   // Only show communities the user follows
   const followedCommunities = communities.filter(c => c.isFollowing);
@@ -166,7 +186,7 @@ export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityI
         </div>
 
         <div className="flex items-center flex-wrap gap-2 justify-between mt-3 pt-3 border-t border-slate-100 pl-2 sm:pl-12">
-          <div>
+          <div className="flex items-center gap-1">
             <input
               type="file"
               id="post-image"
@@ -177,10 +197,26 @@ export default function CreatePostWidget({ onSuccess, onCancel, lockedCommunityI
             />
             <label
               htmlFor="post-image"
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full text-slate-500 hover:bg-slate-100 cursor-pointer transition-colors"
+              className="flex items-center gap-2 p-2 rounded-full text-slate-500 hover:bg-slate-100 cursor-pointer transition-colors"
             >
               <Image className="w-5 h-5" />
             </label>
+            
+            <div className="relative" ref={emojiPickerRef}>
+              <button
+                type="button"
+                className="flex items-center gap-2 p-2 rounded-full text-slate-500 hover:bg-slate-100 transition-colors"
+                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+              
+              {showEmojiPicker && (
+                <div className="absolute z-50 top-10 left-0 shadow-lg mt-2">
+                  <EmojiPicker onEmojiClick={onEmojiClick} />
+                </div>
+              )}
+            </div>
           </div>
           
           <div className="flex items-center gap-4">

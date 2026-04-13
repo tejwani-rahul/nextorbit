@@ -64,9 +64,13 @@ export const likePost = createAsyncThunk('forum/likePost', async (payload, { rej
   }
 });
 
-export const repostPost = createAsyncThunk('forum/repostPost', async ({ postId, repostCaption }, { rejectWithValue }) => {
+export const repostPost = createAsyncThunk('forum/repostPost', async ({ postId, repostCaption, communityId }, { rejectWithValue }) => {
   try {
-    const response = await api.post(`/posts/${postId}/repost`, { repostCaption });
+    const payload = { repostCaption };
+    if (communityId) {
+      payload.communityId = communityId;
+    }
+    const response = await api.post(`/posts/${postId}/repost`, payload);
     return response.data.data;
   } catch (error) {
     return rejectWithValue(error.response?.data?.message || 'Failed to repost');
