@@ -16,6 +16,17 @@ import {
 import { fetchEnrollments } from "../store/slices/learningSlice";
 import { setClerkTokenGetter } from "../api/axios";
 
+const authBootstrapInFlightByClerkId = new Map();
+
+const shouldSyncMongoUser = (error) => {
+  const message = String(error || '').toLowerCase();
+  return (
+    message.includes('not synced')
+    || message.includes('user not found')
+    || message.includes('account not synced')
+  );
+};
+
 /**
  * useAuth - STABILIZED VERSION
  *
@@ -32,7 +43,9 @@ import { setClerkTokenGetter } from "../api/axios";
  *  4. All effects depend ONLY on stable values
  */
 
-export default function useAuth() {
+export default function useAuth(options = {}) {
+  const { initialize = false } = options;
+
   const dispatch = useDispatch();
   const { user: clerkUser, isLoaded, isSignedIn } = useUser();
   const { getToken } = useClerkAuth();
@@ -43,9 +56,11 @@ export default function useAuth() {
   const dataLoaded = useSelector(selectDataLoaded);
 
   // ---- INTERNAL SAFETY FLAGS ----
-  const hasSyncedMongo = useRef(false);
-  const hasLoadedBackend = useRef(false);
   const hasFetchedEnrollments = useRef(false);
+
+  useEffect(() => {
+    hasFetchedEnrollments.current = false;
+  }, [clerkUser?.id]);
 
   /**
    * 0️⃣ Set up Clerk token getter for axios
@@ -64,17 +79,24 @@ export default function useAuth() {
   }, [isLoaded, isSignedIn, dispatch]);
 
   /**
-   * 2️⃣ Sync Clerk user → MongoDB (FIRST TIME ONLY)
+   * 2️⃣ Bootstrap Mongo user + learning progress ONCE
+   *
+   * Order:
+   * 1. Try /auth/me first (fast path for already-synced users)
+   * 2. Only call /auth/sync-user when backend reports missing sync
+   * 3. Fetch learning progress once
    */
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || !clerkUser) return;
-    if (mongoUser) return;                  // already synced
-    if (syncing) return;                    // already syncing
-    if (hasSyncedMongo.current) return;     // prevent second run
-
-    hasSyncedMongo.current = true;
+    if (!initialize) return;
+    if (!isLoaded || !isSignedIn) return;
+    if (!clerkUser?.id) return;
+    if (dataLoaded) return;                 // already loaded
+    if (syncing) return;                    // auth slice is already syncing
 
     dispatch(setClerkUser(clerkUser));
+
+    const existingBootstrap = authBootstrapInFlightByClerkId.get(clerkUser.id);
+    if (existingBootstrap) return;
 
     const fullName =
       clerkUser.fullName ||
@@ -90,50 +112,47 @@ export default function useAuth() {
     );
 
     // For email/password signups, check if user has password enabled or if they have email without OAuth
-    const hasPassword = clerkUser.passwordEnabled || 
-                       (clerkUser.primaryEmailAddress && !hasGoogle);
+    const hasPassword = clerkUser.passwordEnabled ||
+      (clerkUser.primaryEmailAddress && !hasGoogle);
 
-    dispatch(
-      syncUserToMongoDB({
-        fullName,
-        email,
-        profilePhoto,
-        signInMethod: hasGoogle ? "google" : "email_password",
-      })
-    );
-  }, [
-    isLoaded,
-    isSignedIn,
-    clerkUser?.id, // ← stable
-    mongoUser,
-    syncing,
-    dispatch,
-  ]);
+    const bootstrapPromise = (async () => {
+      try {
+        await dispatch(loadUserFromBackend(clerkUser.id)).unwrap();
+      } catch (loadError) {
+        if (!shouldSyncMongoUser(loadError)) {
+          throw loadError;
+        }
 
-  /**
-   * 3️⃣ Load full backend user + enrollments ONCE
-   */
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn) return;
-    if (!clerkUser?.id) return;
-    if (!mongoUser) return;                 // wait for sync to finish
-    if (dataLoaded) return;                 // already loaded
-    if (syncing) return;                    // still syncing
-    if (hasLoadedBackend.current) return;   // stop duplicate loads
+        await dispatch(
+          syncUserToMongoDB({
+            fullName,
+            email,
+            profilePhoto,
+            signInMethod: hasGoogle ? "google" : "email_password",
+          })
+        ).unwrap();
 
-    hasLoadedBackend.current = true;
+        await dispatch(loadUserFromBackend(clerkUser.id)).unwrap();
+      }
 
-    dispatch(loadUserFromBackend(clerkUser.id)).then(() => {
       if (!hasFetchedEnrollments.current) {
         hasFetchedEnrollments.current = true;
         dispatch(fetchEnrollments(clerkUser.id));
       }
-    });
+    })()
+      .catch((error) => {
+        console.error('[AUTH] Bootstrap failed:', error);
+      })
+      .finally(() => {
+        authBootstrapInFlightByClerkId.delete(clerkUser.id);
+      });
+
+    authBootstrapInFlightByClerkId.set(clerkUser.id, bootstrapPromise);
   }, [
+    initialize,
     isLoaded,
     isSignedIn,
     clerkUser?.id,
-    mongoUser,
     dataLoaded,
     syncing,
     dispatch,

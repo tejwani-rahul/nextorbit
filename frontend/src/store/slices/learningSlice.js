@@ -24,6 +24,28 @@ const parseFetchEnrollmentsArg = (arg) => {
   };
 };
 
+const inFlightLearningProgressRequests = new Map();
+
+const fetchLearningProgressFromApi = async (clerkUserId) => {
+  const normalizedUserId = String(clerkUserId || '');
+  if (!normalizedUserId) return [];
+
+  const existingRequest = inFlightLearningProgressRequests.get(normalizedUserId);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const requestPromise = apiClient
+    .get(`/user/learning-progress/${normalizedUserId}`)
+    .then(({ data }) => data?.data || [])
+    .finally(() => {
+      inFlightLearningProgressRequests.delete(normalizedUserId);
+    });
+
+  inFlightLearningProgressRequests.set(normalizedUserId, requestPromise);
+  return requestPromise;
+};
+
 /**
  * Learning Slice - Centralized Enrollment & Progress Management
  * 
@@ -69,9 +91,9 @@ export const fetchEnrollments = createAsyncThunk(
     }
 
     try {
-      const { data } = await apiClient.get(`/user/learning-progress/${clerkUserId}`);
+      const enrollments = await fetchLearningProgressFromApi(clerkUserId);
       return {
-        enrollments: data.data || [],
+        enrollments,
         fetchedAt: nowTs(),
         clerkUserId,
         fromCache: false,
@@ -89,9 +111,13 @@ export const fetchEnrollments = createAsyncThunk(
 export const syncLearningProgress = createAsyncThunk(
   'learning/syncProgress',
   async (clerkUserId, { rejectWithValue }) => {
+    const normalizedUserId = String(clerkUserId || '');
+    if (!normalizedUserId) {
+      return [];
+    }
+
     try {
-      const { data } = await apiClient.get(`/user/learning-progress/${clerkUserId}`);
-      return data.data || [];
+      return await fetchLearningProgressFromApi(normalizedUserId);
     } catch (error) {
       console.error('[LEARNING] Failed to sync progress:', error);
       return rejectWithValue(error.response?.data?.message || 'Failed to sync progress');

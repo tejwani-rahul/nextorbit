@@ -440,62 +440,72 @@ exports.getUserLearningProgress = async (req, res) => {
     if (authClerkUserId !== clerkUserId) {
       return res.status(403).json({ success: false, message: 'Unauthorized access' });
     }
-    
-    const SkillEnrollment = require('../models/SkillEnrollment');
-    
-    // Find MongoDB user
-    const user = await User.findOne({ clerkUserId });
-    if (!user) {
+
+    // authMiddleware already resolves and attaches Mongo user
+    const userId = req.user?._id;
+    if (!userId) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
-    
-    // Fetch all SkillEnrollments with skill details
-    const enrollments = await SkillEnrollment.find({ userId: user._id })
-      .populate('skillId')
-      .sort({ lastAccessedAt: -1 });
-    
+
+    // Keep query payload lean: only fields required by this response shape.
+    const enrollments = await SkillEnrollment.find({ userId })
+      .select('skillId levels progress lastAccessedAt createdAt')
+      .populate({
+        path: 'skillId',
+        select: 'name slug image icon category',
+        options: { lean: true }
+      })
+      .lean();
+
     // FLATTEN: Each enrolled level becomes a separate "sub-course" item
     const subCourses = [];
     const specializations = [];
-    
-    enrollments.forEach(enrollment => {
+
+    for (const enrollment of enrollments) {
       const skill = enrollment.skillId;
-      if (!skill || !enrollment.levels || !enrollment.progress) return;
-      
+      if (!skill || !enrollment.levels || !enrollment.progress) continue;
+
       // Track enrollment status for specialization calculation
-      const enrolledLevels = [];
-      const completedLevels = [];
-      
+      let enrolledLevelCount = 0;
+      let completedLevelCount = 0;
+
       // Process each level (beginner, intermediate, advanced)
-      ['beginner', 'intermediate', 'advanced'].forEach(levelName => {
+      ['beginner', 'intermediate', 'advanced'].forEach((levelName) => {
         const levelData = enrollment.levels[levelName];
-        
+
         // Only include enrolled levels
-        if (!levelData.enrolled) return;
-        
-        enrolledLevels.push(levelName);
-        
+        if (!levelData?.enrolled) return;
+
+        enrolledLevelCount += 1;
+
         // Calculate progress for this level
-        const topics = enrollment.progress[levelName] || [];
-        const completed = topics.filter(t => t.completed).length;
-        const progressPercentage = topics.length > 0 
+        const topics = Array.isArray(enrollment.progress[levelName])
+          ? enrollment.progress[levelName]
+          : [];
+
+        let completed = 0;
+        for (const topic of topics) {
+          if (topic?.completed) completed += 1;
+        }
+
+        const progressPercentage = topics.length > 0
           ? Math.round((completed / topics.length) * 100) 
           : 0;
-        
+
         // Determine status for this level
         // IMPORTANT: If enrolled, it's always at least "in-progress" (even if 0% complete)
         let status = 'not-started';
         if (levelData.completed || progressPercentage === 100) {
           status = 'completed';
-          completedLevels.push(levelName);
+          completedLevelCount += 1;
         } else if (levelData.enrolled) {
           // If enrolled but not completed, it's in-progress (even at 0%)
           status = 'in-progress';
         }
-        
+
         // Create sub-course name (e.g., "Python - Beginner")
         const subCourseName = `${skill.name} - ${levelName.charAt(0).toUpperCase() + levelName.slice(1)}`;
-        
+
         // Create sub-course item (treated as separate course)
         subCourses.push({
           _id: `${enrollment._id}_${levelName}`, // Unique ID for sub-course
@@ -528,28 +538,32 @@ exports.getUserLearningProgress = async (req, res) => {
           specializationId: skill._id, // Link to potential specialization
         });
       });
-      
+
       // Check if all three levels are completed - create specialization
-      if (enrolledLevels.length === 3 && completedLevels.length === 3) {
+      if (enrolledLevelCount === 3 && completedLevelCount === 3) {
         // All sub-courses completed - create specialization entry
         const allTopics = [
-          ...(enrollment.progress.beginner || []),
-          ...(enrollment.progress.intermediate || []),
-          ...(enrollment.progress.advanced || [])
+          ...(Array.isArray(enrollment.progress.beginner) ? enrollment.progress.beginner : []),
+          ...(Array.isArray(enrollment.progress.intermediate) ? enrollment.progress.intermediate : []),
+          ...(Array.isArray(enrollment.progress.advanced) ? enrollment.progress.advanced : []),
         ];
-        const allCompletedTopics = allTopics.filter(t => t.completed).length;
-        
+
+        let allCompletedTopics = 0;
+        for (const topic of allTopics) {
+          if (topic?.completed) allCompletedTopics += 1;
+        }
+
         // Find the last completed date among all levels
         const completedDates = [
-          enrollment.levels.beginner.completedAt,
-          enrollment.levels.intermediate.completedAt,
-          enrollment.levels.advanced.completedAt
+          enrollment.levels.beginner?.completedAt,
+          enrollment.levels.intermediate?.completedAt,
+          enrollment.levels.advanced?.completedAt,
         ].filter(Boolean);
-        
-        const specializationCompletedAt = completedDates.length > 0 
-          ? new Date(Math.max(...completedDates.map(d => new Date(d))))
+
+        const specializationCompletedAt = completedDates.length > 0
+          ? new Date(Math.max(...completedDates.map((date) => new Date(date).getTime())))
           : null;
-        
+
         specializations.push({
           _id: `${enrollment._id}_specialization`,
           enrollmentId: enrollment._id,
@@ -577,25 +591,25 @@ exports.getUserLearningProgress = async (req, res) => {
           isSpecialization: true, // Flag to identify specializations
         });
       }
-    });
-    
+    }
+
     // Combine sub-courses and specializations
     const allCourses = [...subCourses, ...specializations];
-    
+
     // Sort by last accessed/completed (most recent first)
     allCourses.sort((a, b) => {
-      const dateA = new Date(a.completedAt || a.lastAccessedAt || a.createdAt);
-      const dateB = new Date(b.completedAt || b.lastAccessedAt || b.createdAt);
+      const dateA = new Date(a.completedAt || a.lastAccessedAt || a.createdAt || 0).getTime();
+      const dateB = new Date(b.completedAt || b.lastAccessedAt || b.createdAt || 0).getTime();
       return dateB - dateA;
     });
-    
-    res.status(200).json({ 
+
+    res.status(200).json({
       success: true, 
       data: allCourses, // Array of sub-courses and specializations
       summary: {
         totalSubCourses: subCourses.length,
-        completedSubCourses: subCourses.filter(c => c.completed).length,
-        inProgressSubCourses: subCourses.filter(c => c.status === 'in-progress').length,
+        completedSubCourses: subCourses.filter((course) => course.completed).length,
+        inProgressSubCourses: subCourses.filter((course) => course.status === 'in-progress').length,
         specializations: specializations.length,
       }
     });

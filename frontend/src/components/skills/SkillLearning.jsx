@@ -12,7 +12,6 @@ import {
   selectSkillsError,
 } from '../../store/slices/skillsSlice';
 import {
-  fetchEnrollments,
   selectEnrollments,
 } from '../../store/slices/learningSlice';
 import useAuth from '../../hooks/useAuth';
@@ -28,7 +27,7 @@ const SkillLearning = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
 
-  const { clerkUser, dataLoaded } = useAuth();
+  useAuth();
   const skills = useSelector(selectSkills);
   const loading = useSelector(selectSkillsLoading);
   const error = useSelector(selectSkillsError);
@@ -37,12 +36,6 @@ const SkillLearning = () => {
   useEffect(() => {
     dispatch(fetchSkills({ trending: true }));
   }, [dispatch]);
-
-  useEffect(() => {
-    if (dataLoaded && clerkUser?.id) {
-      dispatch(fetchEnrollments(clerkUser.id));
-    }
-  }, [dataLoaded, clerkUser?.id, dispatch]);
 
   // Helper function to check if a skill is completed
   const isSkillCompleted = (skillId) => {
