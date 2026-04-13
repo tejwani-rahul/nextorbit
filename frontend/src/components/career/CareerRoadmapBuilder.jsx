@@ -30,6 +30,7 @@ import StepProgressIndicator from './builder/StepProgressIndicator';
  * URL Routing:
  * - /career-roadmap/create - New roadmap creation
  * - /career-roadmap/:enrollmentId - View existing roadmap
+ * - /career-roadmap/:enrollmentId/:domainId - View a specific domain
  */
 
 const CareerRoadmapBuilder = () => {
