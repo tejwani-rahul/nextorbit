@@ -216,7 +216,7 @@ return (
                             className="w-10 h-10 rounded-full object-cover border border-slate-100 bg-slate-50"
                           />
                           <div className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-4 py-2.5 text-[15px] text-slate-500 font-medium transition-colors">
-                            Create Post
+                            Create Post in n/{community.name}
                           </div>
                         </div>
                       )}
