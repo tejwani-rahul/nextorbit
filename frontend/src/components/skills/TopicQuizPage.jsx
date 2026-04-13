@@ -245,6 +245,7 @@ const TopicQuizPage = () => {
 
   useEffect(() => {
     if (!topicEntry || !enrollment || !isTopicUnlocked || !isTopicCompleted) return;
+    if (skillLoading || enrollmentLoading) return;
     if (submitted) return;
     if (cooldownActive) return;
     if (questions.length) {
@@ -253,7 +254,7 @@ const TopicQuizPage = () => {
     }
     fetchQuiz();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted, questions.length]);
+  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted, questions.length, skillLoading, enrollmentLoading]);
 
   const submitQuiz = async () => {
     if (!questions.length || submitted) return;
@@ -462,7 +463,7 @@ const TopicQuizPage = () => {
           </div>
         </div>
 
-        {cooldownActive && (
+        {cooldownActive && !submitted && (
           <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 flex items-center gap-2">
             <Clock className="w-4 h-4" />
             <span className="text-sm font-medium">Retry available in {cooldownText}</span>
@@ -475,7 +476,15 @@ const TopicQuizPage = () => {
           </div>
         )}
 
-        {loadingQuiz ? (
+        {cooldownActive && !submitted ? (
+          <div className="bg-white border border-amber-200 rounded-2xl p-8 text-center">
+            <Clock className="w-10 h-10 text-amber-600 mx-auto mb-3" />
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">Quiz Temporarily Locked</h3>
+            <p className="text-slate-600">
+              You can attempt this quiz again in <span className="font-semibold text-amber-700">{cooldownText}</span>.
+            </p>
+          </div>
+        ) : loadingQuiz ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
             <div className="w-12 h-12 border-4 border-slate-200 border-t-slate-700 rounded-full animate-spin mx-auto mb-3" />
             <p className="text-slate-600">Preparing your quiz...</p>
