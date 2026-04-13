@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw } from 'lucide-react';
@@ -44,6 +44,7 @@ const TopicQuizPage = () => {
   const [moduleId, setModuleId] = useState(null);
   const [retryAtMs, setRetryAtMs] = useState(null);
   const [cooldownNow, setCooldownNow] = useState(Date.now());
+  const inFlightQuizKeyRef = useRef(null);
 
   useEffect(() => {
     if (!id) return;
@@ -160,8 +161,39 @@ const TopicQuizPage = () => {
     return `${mins}:${String(secs).padStart(2, '0')}`;
   }, [cooldownActive, cooldownRemainingMs]);
 
-  const fetchQuiz = async () => {
+  const quizSessionKey = useMemo(() => {
+    if (!id || !topicId) return '';
+    return `topic-quiz:${id}:${topicId}:${level}`;
+  }, [id, topicId, level]);
+
+  const fetchQuiz = async ({ force = false } = {}) => {
     if (!topicId || !id) return;
+
+    if (!force && quizSessionKey) {
+      try {
+        const cachedQuizRaw = sessionStorage.getItem(quizSessionKey);
+        if (cachedQuizRaw) {
+          const cachedQuiz = JSON.parse(cachedQuizRaw);
+          if (Array.isArray(cachedQuiz?.questions) && cachedQuiz.questions.length > 0) {
+            setQuestions(cachedQuiz.questions);
+            setModuleId(cachedQuiz.moduleId || topicEntry?.moduleId || topicId);
+            setAnswers({});
+            setSubmitted(false);
+            setScore(0);
+            setPassed(false);
+            setCorrectCount(0);
+            setQuizError('');
+            setLoadingQuiz(false);
+            return;
+          }
+        }
+      } catch {
+        // Ignore session cache parse errors and request a fresh quiz.
+      }
+    }
+
+    if (inFlightQuizKeyRef.current === quizSessionKey) return;
+    inFlightQuizKeyRef.current = quizSessionKey;
 
     setLoadingQuiz(true);
     setQuizError('');
@@ -178,6 +210,15 @@ const TopicQuizPage = () => {
       setPassed(false);
       setCorrectCount(0);
       setLoadingQuiz(false);
+      if (quizSessionKey) {
+        sessionStorage.setItem(
+          quizSessionKey,
+          JSON.stringify({
+            questions: data.questions || [],
+            moduleId: data.moduleId || topicEntry?.moduleId || topicId,
+          })
+        );
+      }
     } catch (err) {
       const retryAfterSeconds = Number(err.response?.data?.retryAfterSeconds || 0);
       if (retryAfterSeconds > 0) {
@@ -186,16 +227,33 @@ const TopicQuizPage = () => {
 
       setQuizError(err.response?.data?.message || err.message || 'Failed to load quiz');
       setLoadingQuiz(false);
+    } finally {
+      inFlightQuizKeyRef.current = null;
     }
   };
+
+  useEffect(() => {
+    setQuestions([]);
+    setAnswers({});
+    setSubmitted(false);
+    setScore(0);
+    setPassed(false);
+    setCorrectCount(0);
+    setQuizError('');
+    setLoadingQuiz(true);
+  }, [quizSessionKey]);
 
   useEffect(() => {
     if (!topicEntry || !enrollment || !isTopicUnlocked || !isTopicCompleted) return;
     if (submitted) return;
     if (cooldownActive) return;
+    if (questions.length) {
+      setLoadingQuiz(false);
+      return;
+    }
     fetchQuiz();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted]);
+  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted, questions.length]);
 
   const submitQuiz = async () => {
     if (!questions.length || submitted) return;
@@ -254,7 +312,10 @@ const TopicQuizPage = () => {
 
   const handleRetryQuiz = async () => {
     if (cooldownActive) return;
-    await fetchQuiz();
+    if (quizSessionKey) {
+      sessionStorage.removeItem(quizSessionKey);
+    }
+    await fetchQuiz({ force: true });
   };
 
   const loading = skillLoading || enrollmentLoading;
@@ -574,7 +635,7 @@ const TopicQuizPage = () => {
 
 export const TopicQuizPageSkeleton = () => (
   <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans antialiased selection:bg-slate-200">
-    <div className="hidden lg:block w-64 shrink-0 border-r border-slate-200 bg-white"></div>
+    <DashboardNavbar mobileTitle="Topic Quiz" />
     <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10 w-full animate-pulse relative">
       <div className="hidden lg:flex text-slate-300 mb-6 items-center gap-2">
         <div className="w-4 h-4 rounded-full bg-slate-200"></div>

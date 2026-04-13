@@ -427,7 +427,7 @@ const CourseOverview = () => {
 
 export const CourseOverviewSkeleton = () => (
   <div className="min-h-screen bg-[#FDFDFD] font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
-    <div className="hidden lg:flex w-64 shrink-0 border-r border-slate-200 bg-white"></div>
+    <DashboardNavbar mobileTitle="Course Overview" />
     <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-6xl mx-auto">
       
       {/* Header Skeleton */}

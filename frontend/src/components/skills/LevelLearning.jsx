@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useUser } from '@clerk/clerk-react';
@@ -1222,9 +1222,8 @@ const LevelLearning = () => {
 };
 
 export const LevelLearningSkeleton = () => (
-  <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-slate-50 flex relative overflow-hidden font-sans selection:bg-slate-200 antialiased">
-    {/* Sidebar Placeholder */}
-    <div className="hidden lg:flex w-64 shrink-0 bg-white border-r border-slate-200 z-50 flex-col"></div>
+  <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-slate-50 flex flex-col lg:flex-row relative overflow-hidden font-sans selection:bg-slate-200 antialiased">
+    <DashboardNavbar mobileTitle="Skill Learning" />
     
     <main className="flex-1 transition-all duration-300 h-full overflow-y-auto pt-20 lg:pt-0 pb-24 relative w-full">
       <div className="max-w-4xl mx-auto px-4 py-6 lg:py-12 pb-24 animate-pulse">
