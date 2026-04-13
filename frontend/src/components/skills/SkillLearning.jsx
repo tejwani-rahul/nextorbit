@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award, RefreshCw } from 'lucide-react';
+import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award, RefreshCw, Clock, Layers, Code2, Database, Shield, Palette, BarChart3, Globe, Briefcase, Cpu } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
@@ -143,13 +143,17 @@ const SkillLearning = () => {
     });
   };
 
-  const getMonogram = (name) => {
-    if (!name) return 'CS';
-    const words = name.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').filter(w => w.length > 0);
-    if (words.length >= 2) {
-      return (words[0][0] + words[1][0]).toUpperCase();
-    }
-    return name.charAt(0).toUpperCase();
+  const getSkillIcon = (skill) => {
+    const text = `${skill?.name || ''} ${skill?.category || ''}`.toLowerCase();
+
+    if (text.includes('web') || text.includes('frontend') || text.includes('react') || text.includes('ui')) return Globe;
+    if (text.includes('data') || text.includes('sql') || text.includes('database')) return Database;
+    if (text.includes('security') || text.includes('cyber')) return Shield;
+    if (text.includes('design') || text.includes('ux') || text.includes('figma')) return Palette;
+    if (text.includes('ai') || text.includes('ml') || text.includes('machine learning')) return Cpu;
+    if (text.includes('analytics') || text.includes('analysis')) return BarChart3;
+    if (text.includes('business') || text.includes('management') || text.includes('product')) return Briefcase;
+    return Code2;
   };
 
   return (
@@ -456,66 +460,87 @@ const SkillLearning = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {paginatedSkills.map((skill, idx) => {
                   const completed = isSkillCompleted(skill._id);
-                  const gradients = [
-                    { bg: 'from-indigo-500 to-indigo-600', text: 'text-indigo-600', light: 'bg-indigo-50/50', ring: 'ring-indigo-100' },
-                    { bg: 'from-violet-500 to-indigo-500', text: 'text-violet-600', light: 'bg-violet-50/50', ring: 'ring-violet-100' },
-                    { bg: 'from-slate-600 to-indigo-600', text: 'text-slate-600', light: 'bg-slate-50', ring: 'ring-slate-200' },
-                    { bg: 'from-blue-500 to-indigo-500', text: 'text-blue-600', light: 'bg-blue-50/50', ring: 'ring-blue-100' },
-                    { bg: 'from-fuchsia-500 to-indigo-500', text: 'text-fuchsia-600', light: 'bg-fuchsia-50/50', ring: 'ring-fuchsia-100' },
+                  const SkillIcon = getSkillIcon(skill);
+                  const levels = Array.isArray(skill.levels) ? skill.levels : [];
+                  const levelCount = levels.length || 3;
+                  const totalTopics = levels.reduce((sum, lvl) => {
+                    const directTopics = Array.isArray(lvl?.topics) ? lvl.topics.length : 0;
+                    const moduleTopics = Array.isArray(lvl?.modules)
+                      ? lvl.modules.reduce((moduleSum, module) => moduleSum + (Array.isArray(module?.topics) ? module.topics.length : 0), 0)
+                      : 0;
+                    return sum + directTopics + moduleTopics;
+                  }, 0);
+                  const totalEstimatedHours = levels.reduce((sum, lvl) => {
+                    const hours = Number(lvl?.estimatedTime?.hours || 0);
+                    const minutes = Number(lvl?.estimatedTime?.minutes || 0);
+                    return sum + hours + Math.round(minutes / 60);
+                  }, 0);
+                  const tones = [
+                    { accent: 'bg-indigo-600', text: 'text-indigo-700', soft: 'bg-indigo-50', border: 'border-indigo-100' },
+                    { accent: 'bg-blue-600', text: 'text-blue-700', soft: 'bg-blue-50', border: 'border-blue-100' },
+                    { accent: 'bg-violet-600', text: 'text-violet-700', soft: 'bg-violet-50', border: 'border-violet-100' },
                   ];
-                  const colorTheme = gradients[(skill.name?.length || idx) % gradients.length];
+                  const colorTheme = tones[(skill.name?.length || idx) % tones.length];
                   
                   return (
                     <div
                       key={skill._id}
                       onClick={() => handleCourseClick(skill._id)}
-                      className="group relative bg-white border border-slate-200 rounded-2xl p-6 hover:border-slate-300 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full overflow-hidden"
+                      className="group bg-white border border-slate-200 rounded-2xl hover:border-slate-300 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col h-full"
                     >
-                      {/* Decorative Abstract Background Elements */}
-                      <div className={`absolute -top-24 -right-24 w-48 h-48 bg-gradient-to-br ${colorTheme.bg} rounded-full blur-3xl opacity-[0.05] group-hover:opacity-[0.1] transition-opacity duration-500`}></div>
-                      <div className={`absolute -bottom-24 -left-24 w-40 h-40 bg-gradient-to-br ${colorTheme.bg} rounded-full blur-3xl opacity-[0.04] group-hover:opacity-[0.08] transition-opacity duration-500`}></div>
-
-                      {/* Massive Typographic Watermark */}
-                      <div className="absolute -bottom-4 right-0 text-[5.5rem] font-black text-slate-900/[0.03] select-none pointer-events-none tracking-tighter leading-none z-0 group-hover:text-slate-900/[0.05] group-hover:-translate-y-1 transition-all duration-500 ease-out text-right">
-                        {skill.name.split(' ')[0].toUpperCase()}
+                      <div className="p-6 border-b border-slate-100">
+                        <div className="flex items-center justify-between gap-3 mb-3">
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${colorTheme.accent}`}>
+                            <SkillIcon className="w-5 h-5 text-white" />
+                          </div>
+                          {completed ? (
+                            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
+                              <Award className="w-3.5 h-3.5" /> Completed
+                            </div>
+                          ) : (
+                            <div className="text-xs font-medium px-2.5 py-1 rounded-full flex items-center gap-1 border border-slate-200 text-slate-600 bg-slate-50">
+                              <Users className="w-3.5 h-3.5" />
+                              {skill.enrollmentCount ? `${skill.enrollmentCount} enrolled` : 'Trending'}
+                            </div>
+                          )}
+                        </div>
+                        <h3 className="text-xl font-semibold text-slate-900 leading-tight tracking-tight line-clamp-2">{skill.name}</h3>
+                        <p className="text-slate-600 text-sm mt-2 line-clamp-2 leading-relaxed">
+                          {skill.description || 'Structured roadmap with guided modules and practical milestones.'}
+                        </p>
                       </div>
 
-                      {/* Header Region */}
-                      <div className="flex justify-between items-start mb-5 relative z-10">
-                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ring-1 shadow-sm bg-gradient-to-br ${colorTheme.bg} ring-white/60`}>
-                          <span className={`font-bold text-lg text-white drop-shadow-sm`}>
-                            {getMonogram(skill.name)}
+                      <div className="p-6 flex flex-col flex-1">
+                        <div className="grid grid-cols-3 gap-3 mb-5">
+                          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Levels</p>
+                            <p className="text-sm font-semibold text-slate-800 mt-0.5">{levelCount}</p>
+                          </div>
+                          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Topics</p>
+                            <p className="text-sm font-semibold text-slate-800 mt-0.5">{totalTopics || '--'}</p>
+                          </div>
+                          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Duration</p>
+                            <p className="text-sm font-semibold text-slate-800 mt-0.5">{totalEstimatedHours ? `${totalEstimatedHours}h` : '--'}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs text-slate-600 mb-5">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${colorTheme.soft} ${colorTheme.border} ${colorTheme.text} font-semibold uppercase tracking-wide`}>
+                            <Layers className="w-3.5 h-3.5" />
+                            {skill.category || 'Development'}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Clock className="w-3.5 h-3.5" />
+                            Self-paced
                           </span>
                         </div>
 
-                        {completed ? (
-                          <div className="bg-emerald-50 border border-emerald-100 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1">
-                            <Award className="w-3.5 h-3.5" /> Completed
-                          </div>
-                        ) : (
-                          <div className={`text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 ring-1 ring-inset ${colorTheme.light} ${colorTheme.ring} ${colorTheme.text}`}>
-                            {skill.enrollmentCount ? `${skill.enrollmentCount} enrolled` : 'Hot'}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Content */}
-                      <div className="flex flex-col flex-1 relative z-10">
-                        <h3 className="text-lg font-bold text-gray-900 mb-2 group-hover:text-slate-800 transition-colors leading-tight">
-                          {skill.name}
-                        </h3>
-                        <p className="text-gray-500 text-sm mb-5 line-clamp-2 leading-relaxed">
-                          {skill.description}
-                        </p>
-
-                        {/* Footer section of card */}
-                        <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
-                          <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md ${colorTheme.light} ${colorTheme.text} border border-white/50 backdrop-blur-sm`}>
-                             {skill.category || 'Development'}
-                          </span>
-                          
+                        <div className="mt-auto pt-4 border-t border-slate-100">
                           {completed ? (
-                            <div onClick={(e) => e.stopPropagation()}>
+                            <div onClick={(e) => e.stopPropagation()} className="w-full flex justify-between items-center gap-3">
+                              <span className="text-sm font-semibold text-emerald-700">Certificate ready</span>
                               <DownloadCertificate 
                                 skillId={skill._id}
                                 skillName={skill.name}
@@ -524,9 +549,10 @@ const SkillLearning = () => {
                               />
                             </div>
                           ) : (
-                            <span className={`text-sm font-bold flex items-center gap-1.5 group-hover:translate-x-1 transition-transform ${colorTheme.text}`}>
-                              Explore <ArrowRight className="w-4 h-4" />
-                            </span>
+                            <div className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl border border-slate-300 text-slate-800 font-semibold text-sm bg-white group-hover:bg-slate-50 transition-colors">
+                              <span>Start Learning</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </div>
                           )}
                         </div>
                       </div>
