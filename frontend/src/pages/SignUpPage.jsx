@@ -1,9 +1,26 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useSignUp, useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { AuthInput, AuthButton, GoogleButton, Divider, ErrorAlert, InfoAlert, LoadingSpinner, AuthCard } from '../components/auth/CustomAuthComponents';
 import VerificationCodeInput from '../components/auth/VerificationCodeInput';
+
+function getSignUpErrorMessage(error, fallback = 'Sign up failed') {
+  const clerkError = error?.errors?.[0];
+  const message = clerkError?.message || error?.message || fallback;
+  const code = String(clerkError?.code || '').toLowerCase();
+  const normalized = `${code} ${message}`.toLowerCase();
+
+  if (normalized.includes('captcha') || normalized.includes('turnstile') || normalized.includes('bot')) {
+    return 'Security verification failed. Please disable ad blockers or VPN, refresh the page, and try again.';
+  }
+
+  if (normalized.includes('exists') || code === 'form_identifier_exists') {
+    return 'This email is already registered. Please sign in.';
+  }
+
+  return message;
+}
 
 
 export default function SignUpPage() {
@@ -33,17 +50,23 @@ export default function SignUpPage() {
 
   const handleEmailSignUp = async (e) => {
     e.preventDefault();
-    if (!fullName || !email || !password) return setError('Please fill all fields');
+    const trimmedFullName = fullName.trim();
+    if (!trimmedFullName || !email || !password) return setError('Please fill all fields');
     if (password.length < 8) return setError('Password must be at least 8 characters');
 
     setError(''); setLoading(true);
     try {
-      await signUp.create({ emailAddress: email, password, firstName: fullName.split(' ')[0], lastName: fullName.split(' ').slice(1).join('') });
+      const nameParts = trimmedFullName.split(/\s+/);
+      await signUp.create({
+        emailAddress: email,
+        password,
+        firstName: nameParts[0] || '',
+        lastName: nameParts.slice(1).join(' '),
+      });
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       setPendingVerification(true);
     } catch (err) {
-      const msg = err?.errors?.[0]?.message || 'Sign up failed';
-      setError(msg.includes('exists') ? 'This email is already registered. Please sign in.' : msg);
+      setError(getSignUpErrorMessage(err));
     } finally { setLoading(false); }
   };
 
@@ -68,7 +91,10 @@ export default function SignUpPage() {
     setError(''); setGoogleLoading(true);
     try {
       await signUp.authenticateWithRedirect({ strategy: 'oauth_google', redirectUrl: '/sso-callback', redirectUrlComplete: '/dashboard' });
-    } catch { setError('Failed to sign up with Google'); setGoogleLoading(false); }
+    } catch (err) {
+      setError(getSignUpErrorMessage(err, 'Failed to sign up with Google'));
+      setGoogleLoading(false);
+    }
   };
 
   if (!isLoaded) return <div className="min-h-screen flex items-center justify-center auth-background"><LoadingSpinner text="Loading..." /></div>;
@@ -97,6 +123,9 @@ export default function SignUpPage() {
                 <AuthInput id="password" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required disabled={loading || googleLoading} />
                 <div className="text-xs text-slate-500 space-y-1">
                   <p className="flex items-center gap-2"><CheckCircle className={`w-4 h-4 ${password.length >= 8 ? 'text-green-500' : 'text-slate-300'}`} />At least 8 characters</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" data-cl-language="auto" />
                 </div>
                 <AuthButton type="submit" loading={loading} disabled={loading || googleLoading || !fullName || !email || !password}>Sign Up</AuthButton>
               </form>
