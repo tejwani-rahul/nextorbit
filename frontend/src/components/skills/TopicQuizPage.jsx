@@ -320,14 +320,7 @@ const TopicQuizPage = () => {
   const theme = getTheme();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar mobileTitle="Topic Quiz" />
-        <div className="flex-1 flex items-center justify-center pt-20 lg:pt-0">
-          <div className="w-14 h-14 border-4 border-slate-200 border-t-slate-700 rounded-full animate-spin" />
-        </div>
-      </div>
-    );
+    return <TopicQuizPageSkeleton />;
   }
 
   if (!skill || !topicEntry) {
@@ -578,5 +571,61 @@ const TopicQuizPage = () => {
     </div>
   );
 };
+
+export const TopicQuizPageSkeleton = () => (
+  <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans antialiased selection:bg-slate-200">
+    <div className="hidden lg:block w-64 shrink-0 border-r border-slate-200 bg-white"></div>
+    <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10 w-full animate-pulse relative">
+      <div className="hidden lg:flex text-slate-300 mb-6 items-center gap-2">
+        <div className="w-4 h-4 rounded-full bg-slate-200"></div>
+        <div className="h-4 w-32 bg-slate-200 rounded"></div>
+      </div>
+      
+      {/* Header Skeleton */}
+      <div className="mb-6 relative overflow-hidden bg-white border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-lg flex flex-col items-start gap-4">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0"></div>
+        
+        <div className="relative z-10 w-full">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 mb-4 shadow-sm">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+            <span className="h-3 w-16 bg-slate-300 rounded"></span>
+          </div>
+          
+          <div className="h-8 lg:h-12 w-3/4 bg-slate-200 rounded-lg mb-2"></div>
+          <div className="h-5 w-1/2 bg-slate-100 rounded-md"></div>
+        </div>
+      </div>
+
+      {/* Quiz Body Skeleton */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm">
+         <div className="space-y-7 relative">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0 pointer-events-none"></div>
+
+            {[1,2,3,4].map((q) => (
+               <div key={q} className="relative z-10 space-y-4 pb-6">
+                  <div className="flex gap-2 items-start mb-3">
+                     <span className="h-6 w-6 bg-slate-200 rounded-full shrink-0"></span>
+                     <div className="h-6 w-full flex-1 bg-slate-200 rounded-md"></div>
+                  </div>
+                  
+                  <div className="space-y-2 pl-8">
+                     {[1,2,3,4].map((opt) => (
+                        <div key={opt} className="relative flex items-center p-3 sm:p-4 rounded-xl bg-white border-2 border-slate-100 shadow-sm group">
+                           <div className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 md:w-5 md:h-5 rounded-full border-2 border-slate-200 bg-white"></div>
+                           <div className="ml-8 md:ml-10 h-4 w-3/4 bg-slate-100 rounded flex-1"></div>
+                        </div>
+                     ))}
+                  </div>
+               </div>
+            ))}
+            
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3 relative z-10">
+               <div className="h-10 w-32 bg-slate-200 rounded-xl px-5 py-2.5"></div>
+            </div>
+         </div>
+      </div>
+    </main>
+  </div>
+);
 
 export default TopicQuizPage;

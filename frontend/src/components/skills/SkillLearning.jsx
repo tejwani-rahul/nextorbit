@@ -417,12 +417,27 @@ const SkillLearning = () => {
               </div>
 
             {loading && (
-              <div className="text-center py-12 bg-white rounded-b-2xl shadow-sm border border-t-0 border-slate-200">
-                <div className="inline-block w-8 h-8 border-4 border-slate-100 border-t-indigo-600 rounded-full animate-spin"></div>
-                <p className="mt-4 text-slate-500 font-medium">Loading courses...</p>
+              <div className="bg-white border border-t-0 border-slate-200 rounded-b-2xl p-6 shadow-sm">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div key={i} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 h-[260px] flex flex-col animate-pulse">
+                      <div className="flex justify-between items-start mb-5 relative z-10">
+                        <div className="w-12 h-12 rounded-xl bg-slate-200"></div>
+                      </div>
+                      <div>
+                        <div className="h-6 w-3/4 bg-slate-300 rounded mb-2"></div>
+                        <div className="h-4 w-full bg-slate-200 rounded mb-2"></div>
+                        <div className="h-4 w-4/5 bg-slate-200 rounded"></div>
+                      </div>
+                      <div className="mt-auto pt-5 border-t border-slate-100 flex items-center justify-between">
+                        <div className="h-4 w-24 bg-slate-200 rounded"></div>
+                        <div className="h-4 w-16 bg-slate-200 rounded"></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-
             {error && (
               <div className="bg-white border border-t-0 border-red-200 rounded-b-2xl p-6 text-center shadow-sm">
                 <p className="text-red-500 font-medium">{error}</p>
@@ -561,6 +576,56 @@ const SkillLearning = () => {
               </div>
             )}
           </div>          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export const SkillLearningSkeleton = () => {
+  return (
+    <div className="min-h-screen bg-neutral-50 flex flex-col lg:flex-row font-sans text-neutral-800 antialiased selection:bg-neutral-200">
+      <DashboardNavbar mobileTitle="Skill Learning" />
+      
+      <main className="flex-1 px-4 lg:px-8 py-12 pt-24 lg:pt-16">
+        <div className="max-w-7xl mx-auto space-y-12">
+          {/* Header Skeleton */}
+          <div className="w-full text-left space-y-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-200 border border-slate-300 w-24 h-6 animate-pulse"></div>
+            <div className="h-12 w-3/4 max-w-lg bg-slate-200 rounded animate-pulse"></div>
+            <div className="h-6 w-full max-w-2xl bg-slate-200 rounded animate-pulse"></div>
+            <div className="h-6 w-5/6 max-w-xl bg-slate-200 rounded animate-pulse"></div>
+          </div>
+
+          {/* Search Bar Skeleton */}
+          <div className="relative max-w-2xl group animate-pulse">
+            <div className="absolute inset-0 bg-slate-200 blur-xl opacity-20 rounded-3xl" />
+            <div className="relative flex items-center w-full h-16 bg-white border border-slate-200 rounded-2xl shadow-sm px-5">
+              <div className="w-6 h-6 bg-slate-200 rounded-full"></div>
+              <div className="ml-4 h-4 w-1/3 bg-slate-200 rounded"></div>
+              <div className="ml-auto w-24 h-10 bg-slate-200 rounded-xl"></div>
+            </div>
+          </div>
+
+          {/* Cards Grid Skeleton */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="bg-white border border-slate-200 rounded-2xl p-6 h-[260px] flex flex-col animate-pulse">
+                <div className="flex justify-between items-start mb-5 relative z-10">
+                  <div className="w-12 h-12 rounded-xl bg-slate-200"></div>
+                </div>
+                <div>
+                  <div className="h-6 w-3/4 bg-slate-300 rounded mb-2"></div>
+                  <div className="h-4 w-full bg-slate-200 rounded mb-2"></div>
+                  <div className="h-4 w-4/5 bg-slate-200 rounded"></div>
+                </div>
+                <div className="mt-auto pt-5 border-t border-slate-100 flex items-center justify-between">
+                  <div className="h-4 w-24 bg-slate-200 rounded"></div>
+                  <div className="h-4 w-16 bg-slate-200 rounded"></div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </main>
     </div>
