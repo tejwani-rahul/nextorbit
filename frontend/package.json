@@ -12,6 +12,7 @@
   "dependencies": {
     "@clerk/clerk-react": "^5.13.0",
     "@clerk/express": "^1.7.52",
+    "@clerk/ui": "^1.5.0",
     "@reduxjs/toolkit": "^2.10.1",
     "@tailwindcss/vite": "^4.1.17",
     "axios": "^1.7.9",

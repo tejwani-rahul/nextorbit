@@ -1,4 +1,5 @@
 import { ClerkProvider } from '@clerk/clerk-react';
+import { ui } from '@clerk/ui';
 
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
@@ -16,6 +17,7 @@ export function ClerkProviderWrapper({ children }) {
   return (
     <ClerkProvider
       publishableKey={clerkPublishableKey}
+      ui={ui}
       appearance={{
         variables: {
           colorPrimary: '#1e40af', // Blue-700
