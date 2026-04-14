@@ -4,6 +4,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 const {
   getCommunities,
   getCommunityBySlug,
+  getMyCommunityActivity,
   createCommunity,
   updateCommunity,
   deleteCommunity,
@@ -13,6 +14,7 @@ const {
 
 // Authenticated routes (authMiddleware required — controller checks req.user for follow state)
 router.get('/', authMiddleware, getCommunities);
+router.get('/me/activity', authMiddleware, getMyCommunityActivity);
 router.get('/:slug', authMiddleware, getCommunityBySlug);
 
 // Protected routes

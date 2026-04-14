@@ -57,7 +57,7 @@ const Dashboard = () => {
             <div className="relative z-10 w-full lg:w-48 h-12 bg-slate-100 rounded-md mt-4 lg:mt-0" />
           </div>
 
-          <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+          <div className="mt-8 grid lg:grid-cols-[minmax(480px,2.15fr)_minmax(380px,1fr)] gap-8">
             <div className="space-y-6">
               <DashboardSkeleton height="h-64" />
               <DashboardSkeleton height="h-80" />
@@ -132,7 +132,7 @@ const Dashboard = () => {
           </div>
         </div>
 
-        <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+        <div className="mt-8 grid lg:grid-cols-[minmax(480px,2.15fr)_minmax(380px,1fr)] gap-8">
           <div className="space-y-6">
             <Suspense fallback={<DashboardSkeleton height="h-64" />}>
               <ProgressCard statistics={statistics} />
