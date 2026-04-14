@@ -12,6 +12,10 @@ const topicProgressSchema = new mongoose.Schema({
   completedAt: {
     type: Date
   },
+  completedUnitIds: {
+    type: [String],
+    default: []
+  },
   quizPassed: {
     type: Boolean,
     default: false

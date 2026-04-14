@@ -1,12 +1,11 @@
-import { useEffect, useState, useMemo, useRef } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useEffect, useState, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, TrendingUp, Award, Clock, ArrowRight, CheckCircle, ChevronDown, ChevronUp, PlayCircle, XCircle, Star } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import {
-  fetchEnrollments,
   selectEnrollments,
   selectSubCourses,
   selectSpecializations,
@@ -40,10 +39,9 @@ const CourseSkeleton = () => (
 );
 
 const SkillProgress = () => {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { clerkUser, dataLoaded } = useAuth();
+  useAuth();
   const allCourses = useSelector(selectEnrollments) || []; // All courses (sub-courses + specializations)
   const subCourses = useSelector(selectSubCourses) || []; // Sub-courses only
   const specializations = useSelector(selectSpecializations) || []; // Specializations only
@@ -55,17 +53,6 @@ const SkillProgress = () => {
   const [activeTab, setActiveTab] = useState('inProgress');
   const [expandedSpecializations, setExpandedSpecializations] = useState({});
   const [expandedTopics, setExpandedTopics] = useState({}); // Track expanded topics per sub-course
-
-  // Prevent repeated fetches - only fetch once
-  const fetchedOnce = useRef(false);
-
-  useEffect(() => {
-    if (dataLoaded && clerkUser?.id && !fetchedOnce.current) {
-      fetchedOnce.current = true;
-      console.log('[SkillProgress] Fetching enrollments for user:', clerkUser.id);
-      dispatch(fetchEnrollments(clerkUser.id));
-    }
-  }, [dataLoaded, clerkUser?.id, dispatch]);
 
   // Debug log when courses change
   useEffect(() => {
@@ -104,15 +91,25 @@ const SkillProgress = () => {
   };
 
   const getLevelBadgeColor = (level) => {
-    switch (level) {
+    switch (level?.toLowerCase()) {
       case 'beginner':
-        return 'bg-green-100 text-green-700';
+        return 'bg-green-50 text-green-700 border-green-200';
       case 'intermediate':
-        return 'bg-blue-100 text-blue-700';
+        return 'bg-yellow-50 text-yellow-700 border-yellow-200';
       case 'advanced':
-        return 'bg-purple-100 text-purple-700';
+        return 'bg-red-50 text-red-700 border-red-200';
       default:
-        return 'bg-gray-100 text-gray-700';
+        return 'bg-slate-50 text-slate-700 border-slate-200';
+    }
+  };
+
+  const getProgressColor = (level, completed) => {
+    if (completed) return 'bg-emerald-500';
+    switch (level?.toLowerCase()) {
+      case 'beginner': return 'bg-green-500';
+      case 'intermediate': return 'bg-yellow-500';
+      case 'advanced': return 'bg-red-500';
+      default: return 'bg-indigo-500';
     }
   };
 
@@ -405,7 +402,7 @@ const SkillProgress = () => {
                             {enrollment.courseName}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-[10px] sm:text-xs font-bold uppercase tracking-wider shrink-0">
+                            <span className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-md border text-[10px] sm:text-xs font-bold uppercase tracking-wider shrink-0 ${getLevelBadgeColor(enrollment.level)}`}>
                               <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                               {enrollment.level ? enrollment.level : 'N/A'}
                             </span>
@@ -450,7 +447,7 @@ const SkillProgress = () => {
                         </div>
                         <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-700 ease-out ${enrollment.completed ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                            className={`h-full rounded-full transition-all duration-700 ease-out ${getProgressColor(enrollment.level, enrollment.completed)}`}
                             style={{ width: `${enrollment.progressPercentage || 0}%` }}
                           />
                         </div>

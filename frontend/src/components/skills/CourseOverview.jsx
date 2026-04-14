@@ -148,17 +148,7 @@ const CourseOverview = () => {
   ];
 
   if ((skillLoading || loading || (skill && skill._id !== id && skill.id !== id))) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar mobileTitle="Skill Learning" />
-        <div className="flex-1 flex items-center justify-center pt-20 lg:pt-0">
-          <div className="text-center">
-            <div className="w-16 h-16 border-4 border-gray-200 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-gray-600">Loading course...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <CourseOverviewSkeleton />;
   }
 
   if (!skill || (skill._id !== id && skill.id !== id)) {
@@ -180,18 +170,58 @@ const CourseOverview = () => {
     );
   }
 
+  const getHeaderTheme = () => {
+    // If mastered, show special ultimate theme
+    if (enrollment?.levels?.beginner?.completed && 
+        enrollment?.levels?.intermediate?.completed && 
+        enrollment?.levels?.advanced?.completed) {
+      return {
+        blob1: 'bg-emerald-600/30', blob2: 'bg-teal-600/30',
+        badgeBg: 'bg-emerald-100', badgeBorder: 'border-emerald-300/80', badgeText: 'text-emerald-900 font-black', badgeDot: 'bg-emerald-600'
+      };
+    }
+    
+    if (enrollment?.levels?.advanced?.enrolled) {
+      return {
+        blob1: 'bg-rose-600/30', blob2: 'bg-pink-600/30',
+        badgeBg: 'bg-rose-100', badgeBorder: 'border-rose-300/80', badgeText: 'text-rose-900 font-black', badgeDot: 'bg-rose-600'
+      };
+    } else if (enrollment?.levels?.intermediate?.enrolled) {
+      return {
+        blob1: 'bg-amber-600/30', blob2: 'bg-orange-600/30',
+        badgeBg: 'bg-amber-100', badgeBorder: 'border-amber-300/80', badgeText: 'text-amber-900 font-black', badgeDot: 'bg-amber-600'
+      };
+    } else if (enrollment?.levels?.beginner?.enrolled) {
+      return {
+        blob1: 'bg-emerald-600/30', blob2: 'bg-green-600/30',
+        badgeBg: 'bg-emerald-100', badgeBorder: 'border-emerald-300/80', badgeText: 'text-emerald-900 font-black', badgeDot: 'bg-emerald-600'
+      };
+    } else {
+      // Not enrolled
+      return {
+        blob1: 'bg-indigo-600/30', blob2: 'bg-violet-600/30',
+        badgeBg: 'bg-indigo-100', badgeBorder: 'border-indigo-300/80', badgeText: 'text-indigo-900 font-black', badgeDot: 'bg-indigo-600'
+      };
+    }
+  };
+
+  const headerTheme = getHeaderTheme();
+
   return (
     <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Course Overview" />
       
-      <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-5xl mx-auto">
+      <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-6xl mx-auto">
         
         {/* Top Header Info */}
-        <div className="w-full h-fit space-y-8 z-10 bg-white border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-sm">
-          
+        <div className="w-full relative overflow-hidden bg-white border border-slate-200 rounded-[2.5rem] p-6 lg:p-10 shadow-[0_8px_40px_rgb(0,0,0,0.04)]">
+          {/* Background Elements */}
+          <div className={`absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 ${headerTheme.blob1} rounded-full blur-3xl pointer-events-none transition-colors duration-1000`}></div>
+          <div className={`absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 ${headerTheme.blob2} rounded-full blur-3xl pointer-events-none transition-colors duration-1000`}></div>
+
           {/* Messages */}
           {successMessage && (
-            <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+            <div className="relative z-10 mb-6 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800 flex items-center justify-between backdrop-blur-sm animate-in fade-in slide-in-from-top-4 duration-500">
               <div className="flex items-center gap-3">
                 <CheckCircle className="w-5 h-5 text-emerald-600" />
                 <span className="font-medium text-sm">{successMessage}</span>
@@ -201,7 +231,7 @@ const CourseOverview = () => {
           )}
 
           {error && (
-            <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-800 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+            <div className="relative z-10 mb-6 p-4 bg-red-50 border border-red-100 rounded-2xl text-red-800 flex items-center justify-between backdrop-blur-sm animate-in fade-in slide-in-from-top-4 duration-500">
               <div className="flex items-center gap-3">
                 <AlertCircle className="w-5 h-5 text-red-600" />
                 <span className="font-medium text-sm">{error}</span>
@@ -210,95 +240,139 @@ const CourseOverview = () => {
             </div>
           )}
 
-          <div className="space-y-6">
-            <button 
-              onClick={() => navigate('/skills')} 
-              className="group flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-slate-900 transition-colors"
-            >
-              <ArrowRight className="w-4 h-4 rotate-180 group-hover:-translate-x-1 transition-transform" />
-              Back to Courses
-            </button>
-            
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100/80 border border-slate-200/60 text-xs font-semibold text-slate-600 uppercase tracking-widest backdrop-blur-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-              {skill.category}
+          <div className="relative z-10 space-y-4">
+            <div className="flex items-center justify-end">
+              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${headerTheme.badgeBg} border ${headerTheme.badgeBorder} text-xs font-semibold ${headerTheme.badgeText} uppercase tracking-widest backdrop-blur-sm transition-colors duration-500`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${headerTheme.badgeDot}`}></span>
+                {skill.category}
+              </div>
             </div>
             
-            <h1 className="text-5xl lg:text-7xl font-medium tracking-tight text-slate-900 leading-[1.05]">
+            <h1 className="text-4xl lg:text-6xl font-semibold tracking-tight text-slate-900 leading-[1.1]">
               {skill.name}
             </h1>
             
+            <p className="text-base lg:text-lg text-slate-500 leading-relaxed max-w-2xl">
+              {skill.description}
+            </p>
+
             {enrollment?.levels?.beginner?.completed && 
              enrollment?.levels?.intermediate?.completed && 
              enrollment?.levels?.advanced?.completed && (
-              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-bold tracking-wide">
-                <CheckCircle className="w-4 h-4" />
-                Mastered
-              </span>
-            )}
-            
-            <p className="text-lg text-slate-500 leading-relaxed max-w-md pt-2">
-              {skill.description}
-            </p>
-          </div>
-          
-          <div className="flex flex-wrap gap-8 pt-8 border-t border-slate-100">
-            {levels.reduce((sum, l) => sum + l.modules, 0) > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.modules, 0)}</span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Modules</span>
+              <div className="pt-2">
+                <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-bold tracking-wide">
+                  <CheckCircle className="w-4 h-4" />
+                  Mastered
+                </span>
               </div>
             )}
-            <div className="w-px h-12 bg-slate-100 self-center"></div>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.topics, 0)}</span>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Topics</span>
+          </div>
+          
+          <div className="relative z-10 flex flex-wrap gap-8 lg:gap-16 pt-8 mt-8 border-t border-slate-100">
+            {levels.reduce((sum, l) => sum + l.modules, 0) > 0 && (
+              <div className="flex flex-col gap-2">
+                <span className="text-4xl lg:text-5xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.modules, 0)}</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><BookOpen className="w-3.5 h-3.5" /> Modules</span>
+              </div>
+            )}
+            {levels.reduce((sum, l) => sum + l.modules, 0) > 0 && <div className="w-px h-16 bg-slate-100 self-center hidden sm:block"></div>}
+            
+            <div className="flex flex-col gap-2">
+              <span className="text-4xl lg:text-5xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.topics, 0)}</span>
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" /> Topics</span>
             </div>
-            <div className="w-px h-12 bg-slate-100 self-center"></div>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-4xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.estimatedHours, 0)}<span className="text-2xl text-slate-400">h</span></span>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Duration</span>
+            <div className="w-px h-16 bg-slate-100 self-center hidden sm:block"></div>
+            
+            <div className="flex flex-col gap-2">
+              <span className="text-4xl lg:text-5xl font-light text-slate-800 tracking-tighter">{levels.reduce((sum, l) => sum + l.estimatedHours, 0)}<span className="text-2xl lg:text-3xl text-slate-400 ml-1">h</span></span>
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Duration</span>
             </div>
           </div>
         </div>
 
         {/* Bottom Body - The Path */}
-        <div className="w-full flex flex-col gap-6 lg:gap-8 pb-32 mt-4">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-6 pb-32">
           {levels.map((level, index) => {
             const status = getLevelStatus(level.name);
             const progress = getLevelProgress(level.name);
             const isLocked = !status.isUnlocked;
             
+            // Determine theme colors based on level
+            const getLevelTheme = (levelName) => {
+              if (levelName === 'beginner') {
+                return {
+                  textClass: isLocked ? 'text-emerald-300' : 'text-emerald-700 group-hover:text-emerald-800',
+                  bgEnrolled: 'bg-emerald-700',
+                  hoverBgEnrolled: 'hover:bg-emerald-800',
+                  shadowEnrolled: 'shadow-emerald-900/20',
+                  hoverShadowEnrolled: 'hover:shadow-emerald-900/30',
+                  textProgress: 'text-emerald-800 font-bold',
+                  bgProgress: 'bg-emerald-600',
+                  hoverBorder: 'hover:border-emerald-400',
+                  iconBgLocked: 'bg-emerald-100/80',
+                  iconTextLocked: 'text-emerald-800'
+                };
+              } else if (levelName === 'intermediate') {
+                return {
+                  textClass: isLocked ? 'text-amber-400' : 'text-amber-700 group-hover:text-amber-800',
+                  bgEnrolled: 'bg-amber-600',
+                  hoverBgEnrolled: 'hover:bg-amber-700',
+                  shadowEnrolled: 'shadow-amber-900/20',
+                  hoverShadowEnrolled: 'hover:shadow-amber-900/30',
+                  textProgress: 'text-amber-800 font-bold',
+                  bgProgress: 'bg-amber-500',
+                  hoverBorder: 'hover:border-amber-400',
+                  iconBgLocked: 'bg-amber-100/80',
+                  iconTextLocked: 'text-amber-800'
+                };
+              } else {
+                return {
+                  textClass: isLocked ? 'text-rose-300' : 'text-rose-700 group-hover:text-rose-800',
+                  bgEnrolled: 'bg-rose-700',
+                  hoverBgEnrolled: 'hover:bg-rose-800',
+                  shadowEnrolled: 'shadow-rose-900/20',
+                  hoverShadowEnrolled: 'hover:shadow-rose-900/30',
+                  textProgress: 'text-rose-800 font-bold',
+                  bgProgress: 'bg-rose-600',
+                  hoverBorder: 'hover:border-rose-400',
+                  iconBgLocked: 'bg-rose-100/80',
+                  iconTextLocked: 'text-rose-800'
+                };
+              }
+            };
+            
+            const theme = getLevelTheme(level.name);
+            
             return (
               <div 
                 key={level.name} 
-                className={`group relative p-8 lg:p-10 rounded-[2rem] bg-white border border-slate-200/60 transition-all duration-500 ${isLocked ? 'opacity-60 grayscale-[0.3]' : 'hover:shadow-[0_8px_40px_rgb(0,0,0,0.04)] hover:border-slate-300'}`}
+                className={`group relative flex flex-col p-8 rounded-[2rem] bg-white border transition-all duration-500 ${isLocked ? 'border-slate-100/50 bg-slate-50/30' : `border-slate-200/80 hover:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] ${theme.hoverBorder} hover:-translate-y-1`}`}
               >
                 
                 {/* Top row: Number and Status Icon */}
-                <div className="flex justify-between items-start mb-10">
-                  <span className={`text-6xl lg:text-7xl font-light tracking-tighter tabular-nums transition-colors duration-500 ${isLocked ? 'text-slate-100' : 'text-slate-200 group-hover:text-slate-300'}`}>
+                <div className="flex justify-between items-start mb-8">
+                  <span className={`text-6xl font-semibold tracking-tighter tabular-nums transition-colors duration-500 ${theme.textClass}`}>
                     0{index + 1}
                   </span>
-                  <div className={`p-3 rounded-2xl transition-colors duration-300 ${status.isCompleted ? 'bg-emerald-50 text-emerald-600' : status.isEnrolled ? 'bg-slate-900 text-white shadow-md' : isLocked ? 'bg-slate-50 text-slate-300' : 'bg-slate-50 text-slate-500 border border-slate-200/60'}`}>
+                  <div className={`p-3 rounded-2xl transition-all duration-300 ${status.isCompleted ? 'bg-emerald-50 text-emerald-600' : status.isEnrolled ? `${theme.bgEnrolled} text-white shadow-xl ${theme.shadowEnrolled}` : isLocked ? `${theme.iconBgLocked} ${theme.iconTextLocked}` : 'bg-slate-50 text-slate-600 border border-slate-200'}`}>
                     {status.isCompleted ? <CheckCircle className="w-6 h-6" /> : status.isEnrolled ? <Activity className="w-6 h-6" /> : isLocked ? <Lock className="w-6 h-6" /> : <Unlock className="w-6 h-6" />}
                   </div>
                 </div>
                 
                 {/* Content */}
-                <div className="space-y-4 mb-10">
-                  <h3 className={`text-3xl lg:text-4xl font-medium tracking-tight ${isLocked ? 'text-slate-400' : 'text-slate-900'}`}>
+                <div className="space-y-4 flex-1">
+                  <h3 className={`text-2xl font-semibold tracking-tight ${isLocked ? 'text-slate-800' : 'text-slate-900'}`}>
                     {level.title}
                   </h3>
-                  <p className="text-slate-500 leading-relaxed max-w-xl text-lg">
+                  <p className="text-slate-500 leading-relaxed text-sm">
                     {level.description || 'Master the essential concepts and build a strong foundation for your journey.'}
                   </p>
 
-                  {/* Learning Objectives (subtle) */}
+                  {/* Learning Objectives */}
                   {!isLocked && level.learningObjectives?.length > 0 && (
                      <div className="pt-4 flex flex-wrap gap-2">
                         {level.learningObjectives.slice(0, 3).map((obj, objIdx) => (
-                           <span key={objIdx} className="inline-flex px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-xs font-medium text-slate-600">
+                           <span key={objIdx} className="inline-flex px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-100 text-xs font-medium text-slate-600">
                              {obj}
                            </span>
                         ))}
@@ -307,37 +381,37 @@ const CourseOverview = () => {
                 </div>
                 
                 {/* Footer / Action */}
-                <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+                <div className="pt-8 mt-8 border-t border-slate-100 flex flex-col gap-6">
                   {/* Meta / Progress */}
-                  <div className="flex-1 w-full sm:max-w-xs">
+                  <div className="w-full">
                     {status.isEnrolled && !status.isCompleted ? (
-                      <div>
-                        <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                           <span>Progress</span>
-                          <span className="text-slate-900">{progress.percentage}%</span>
+                          <span className={theme.textProgress}>{progress.percentage}%</span>
                         </div>
-                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-slate-900 rounded-full transition-all duration-1000 ease-out" style={{ width: `${progress.percentage}%` }} />
+                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div className={`h-full ${theme.bgProgress} rounded-full transition-all duration-1000 ease-out`} style={{ width: `${progress.percentage}%` }} />
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-6 text-sm font-medium text-slate-400">
-                         <span className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> {level.modules > 0 ? `${level.modules} Modules` : `${level.topics} Topics`}</span>
-                         {level.estimatedHours > 0 && <span className="flex items-center gap-2"><Clock className="w-4 h-4" /> ~{level.estimatedHours}h</span>}
+                      <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                         <span className="flex items-center gap-1.5"><BookOpen className="w-4 h-4" /> {level.modules > 0 ? `${level.modules} Modules` : `${level.topics} Topics`}</span>
+                         {level.estimatedHours > 0 && <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> ~{level.estimatedHours}h</span>}
                       </div>
                     )}
                   </div>
                   
                   {/* Action Button */}
-                  <div className="mt-4 sm:mt-0 w-full sm:w-auto">
+                  <div className="w-full">
                     {isLocked ? (
-                       <button disabled className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-50 text-slate-400 text-sm font-semibold border border-slate-200 cursor-not-allowed">Locked</button>
+                       <button disabled className="w-full px-6 py-3.5 rounded-xl bg-slate-50 text-slate-400 text-sm font-semibold border border-slate-200 cursor-not-allowed">Locked</button>
                     ) : status.isCompleted ? (
-                       <button onClick={() => handleContinueLevel(level.name)} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-white text-slate-900 text-sm font-semibold border border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all">Review Material</button>
+                       <button onClick={() => handleContinueLevel(level.name)} className="w-full px-6 py-3.5 rounded-xl bg-white text-slate-800 text-sm font-semibold border border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all">Review Material</button>
                     ) : status.isEnrolled ? (
-                       <button onClick={() => handleContinueLevel(level.name)} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 hover:shadow-lg transition-all flex items-center justify-center gap-2">Continue <ArrowRight className="w-4 h-4" /></button>
+                       <button onClick={() => handleContinueLevel(level.name)} className={`w-full px-6 py-3.5 rounded-xl ${theme.bgEnrolled} text-white text-sm font-semibold ${theme.hoverBgEnrolled} hover:shadow-lg ${theme.hoverShadowEnrolled} transition-all flex items-center justify-center gap-2`}>Continue <ArrowRight className="w-4 h-4" /></button>
                     ) : (
-                       <button onClick={() => handleEnrollInLevel(level.name)} disabled={loading} className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 hover:shadow-lg transition-all disabled:opacity-50">{loading ? 'Starting...' : 'Start Level'}</button>
+                       <button onClick={() => handleEnrollInLevel(level.name)} disabled={loading} className="w-full px-6 py-3.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 hover:shadow-lg transition-all disabled:opacity-50 flex items-center justify-center gap-2">{loading ? 'Starting...' : 'Start Level'} <Lock className="w-4 h-4 opacity-50 hidden" /></button>
                     )}
                   </div>
                 </div>
@@ -350,5 +424,63 @@ const CourseOverview = () => {
     </div>
   );
 };
+
+export const CourseOverviewSkeleton = () => (
+  <div className="min-h-screen bg-[#FDFDFD] font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
+    <DashboardNavbar mobileTitle="Course Overview" />
+    <main className="flex-1 w-full px-6 lg:px-12 py-16 lg:py-24 pt-24 lg:pt-16 flex flex-col gap-12 xl:gap-16 relative max-w-6xl mx-auto">
+      
+      {/* Header Skeleton */}
+      <div className="w-full relative overflow-hidden bg-white border border-slate-200 rounded-[2.5rem] p-6 lg:p-10 shadow-[0_8px_40px_rgb(0,0,0,0.04)] animate-pulse mb-8 md:mb-12">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0"></div>
+        <div className="flex justify-end mb-4">
+           <div className="h-6 w-24 bg-slate-200 rounded-full z-10 relative"></div>
+        </div>
+        <div className="space-y-4 max-w-2xl z-10 relative">
+          <div className="h-10 lg:h-14 w-3/4 bg-slate-200 rounded-xl"></div>
+          <div className="h-5 lg:h-6 w-full bg-slate-100 rounded-lg"></div>
+          <div className="h-5 lg:h-6 w-5/6 bg-slate-100 rounded-lg"></div>
+        </div>
+        <div className="flex flex-wrap gap-8 lg:gap-16 pt-8 mt-8 border-t border-slate-100 z-10 relative">
+          {[1,2,3].map((i) => (
+             <div key={i} className="flex flex-col gap-2">
+               <div className="h-10 lg:h-12 w-16 bg-slate-200 rounded-lg"></div>
+               <div className="h-4 w-20 bg-slate-100 rounded"></div>
+             </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Levels Skeleton */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-6 pb-32">
+        {[1,2,3].map((i) => (
+          <div key={i} className="relative flex flex-col p-8 rounded-[2rem] bg-white border border-slate-200 shadow-sm overflow-hidden min-h-[400px] animate-pulse">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent"></div>
+            <div className="flex justify-between items-start mb-8 relative z-10">
+              <div className="h-14 w-16 bg-slate-200 rounded-xl"></div>
+              <div className="w-12 h-12 bg-slate-100 rounded-2xl"></div>
+            </div>
+            <div className="space-y-4 flex-1 relative z-10">
+              <div className="h-8 w-3/4 bg-slate-200 rounded-lg"></div>
+              <div className="h-4 w-full bg-slate-100 rounded"></div>
+              <div className="h-4 w-5/6 bg-slate-100 rounded"></div>
+              <div className="flex gap-2 mt-4">
+                 <div className="h-6 w-16 bg-slate-100 rounded-md"></div>
+                 <div className="h-6 w-20 bg-slate-100 rounded-md"></div>
+              </div>
+            </div>
+            <div className="pt-8 mt-8 border-t border-slate-100 flex flex-col gap-6 relative z-10">
+              <div className="flex justify-between">
+                 <div className="h-4 w-20 bg-slate-100 rounded"></div>
+                 <div className="h-4 w-12 bg-slate-100 rounded"></div>
+              </div>
+              <div className="h-12 w-full bg-slate-200 rounded-xl"></div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </main>
+  </div>
+);
 
 export default CourseOverview;

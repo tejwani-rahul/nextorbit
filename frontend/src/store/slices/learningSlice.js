@@ -1,5 +1,50 @@
-import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk, createSelector } from '@reduxjs/toolkit';
 import apiClient from '../../api/axios';
+
+const ENROLLMENTS_CACHE_TTL_MS = 2 * 60 * 1000;
+
+const nowTs = () => Date.now();
+
+const isFresh = (timestamp, ttlMs) => {
+  if (!Number.isFinite(Number(timestamp))) return false;
+  return nowTs() - Number(timestamp) < ttlMs;
+};
+
+const parseFetchEnrollmentsArg = (arg) => {
+  if (typeof arg === 'object' && arg !== null) {
+    return {
+      clerkUserId: String(arg.clerkUserId || arg.userId || ''),
+      forceRefresh: Boolean(arg.forceRefresh),
+    };
+  }
+
+  return {
+    clerkUserId: String(arg || ''),
+    forceRefresh: false,
+  };
+};
+
+const inFlightLearningProgressRequests = new Map();
+
+const fetchLearningProgressFromApi = async (clerkUserId) => {
+  const normalizedUserId = String(clerkUserId || '');
+  if (!normalizedUserId) return [];
+
+  const existingRequest = inFlightLearningProgressRequests.get(normalizedUserId);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const requestPromise = apiClient
+    .get(`/user/learning-progress/${normalizedUserId}`)
+    .then(({ data }) => data?.data || [])
+    .finally(() => {
+      inFlightLearningProgressRequests.delete(normalizedUserId);
+    });
+
+  inFlightLearningProgressRequests.set(normalizedUserId, requestPromise);
+  return requestPromise;
+};
 
 /**
  * Learning Slice - Centralized Enrollment & Progress Management
@@ -18,10 +63,41 @@ import apiClient from '../../api/axios';
  */
 export const fetchEnrollments = createAsyncThunk(
   'learning/fetchEnrollments',
-  async (clerkUserId, { rejectWithValue }) => {
+  async (arg, { rejectWithValue, getState }) => {
+    const { clerkUserId, forceRefresh } = parseFetchEnrollmentsArg(arg);
+
+    if (!clerkUserId) {
+      return {
+        enrollments: [],
+        fetchedAt: nowTs(),
+        clerkUserId: '',
+        fromCache: true,
+      };
+    }
+
+    const state = getState().learning;
+    const canUseCache = !forceRefresh
+      && state.lastFetchedUserId === clerkUserId
+      && isFresh(state.lastFetchedAt, ENROLLMENTS_CACHE_TTL_MS)
+      && Array.isArray(state.enrollments);
+
+    if (canUseCache) {
+      return {
+        enrollments: state.enrollments,
+        fetchedAt: state.lastFetchedAt,
+        clerkUserId,
+        fromCache: true,
+      };
+    }
+
     try {
-      const { data } = await apiClient.get(`/user/learning-progress/${clerkUserId}`);
-      return data.data || [];
+      const enrollments = await fetchLearningProgressFromApi(clerkUserId);
+      return {
+        enrollments,
+        fetchedAt: nowTs(),
+        clerkUserId,
+        fromCache: false,
+      };
     } catch (error) {
       console.error('[LEARNING] Failed to fetch enrollments:', error);
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch enrollments');
@@ -35,9 +111,13 @@ export const fetchEnrollments = createAsyncThunk(
 export const syncLearningProgress = createAsyncThunk(
   'learning/syncProgress',
   async (clerkUserId, { rejectWithValue }) => {
+    const normalizedUserId = String(clerkUserId || '');
+    if (!normalizedUserId) {
+      return [];
+    }
+
     try {
-      const { data } = await apiClient.get(`/user/learning-progress/${clerkUserId}`);
-      return data.data || [];
+      return await fetchLearningProgressFromApi(normalizedUserId);
     } catch (error) {
       console.error('[LEARNING] Failed to sync progress:', error);
       return rejectWithValue(error.response?.data?.message || 'Failed to sync progress');
@@ -147,14 +227,22 @@ export const unenrollFromCourse = createAsyncThunk(
 
 const initialState = {
   enrollments: [],
+  lastFetchedAt: 0,
+  lastFetchedUserId: null,
   statistics: {
     totalEnrolled: 0,
     completedCourses: 0,
     inProgressCourses: 0,
+    specializations: 0,
     beginnerCompleted: 0,
     intermediateInProgress: 0,
     sectionsCompleted: 0,
     overallProgress: 0,
+    subCourses: {
+      total: 0,
+      completed: 0,
+      inProgress: 0,
+    },
   },
   loading: false,
   syncing: false,
@@ -175,13 +263,21 @@ const learningSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ==================== fetchEnrollments ====================
-      .addCase(fetchEnrollments.pending, (state) => {
-        state.loading = true;
+      .addCase(fetchEnrollments.pending, (state, action) => {
+        const { clerkUserId, forceRefresh } = parseFetchEnrollmentsArg(action.meta.arg);
+        const canUseCache = !forceRefresh
+          && state.lastFetchedUserId === clerkUserId
+          && isFresh(state.lastFetchedAt, ENROLLMENTS_CACHE_TTL_MS)
+          && Array.isArray(state.enrollments);
+
+        state.loading = !canUseCache;
         state.error = null;
       })
       .addCase(fetchEnrollments.fulfilled, (state, action) => {
-        state.enrollments = action.payload;
-        state.statistics = calculateStatistics(action.payload);
+        state.enrollments = action.payload.enrollments;
+        state.statistics = calculateStatistics(action.payload.enrollments);
+        state.lastFetchedAt = action.payload.fetchedAt;
+        state.lastFetchedUserId = action.payload.clerkUserId || state.lastFetchedUserId;
         state.loading = false;
       })
       .addCase(fetchEnrollments.rejected, (state, action) => {
@@ -196,6 +292,8 @@ const learningSlice = createSlice({
       .addCase(syncLearningProgress.fulfilled, (state, action) => {
         state.enrollments = action.payload;
         state.statistics = calculateStatistics(action.payload);
+        state.lastFetchedAt = nowTs();
+        state.lastFetchedUserId = action.meta.arg || state.lastFetchedUserId;
         state.syncing = false;
       })
       .addCase(syncLearningProgress.rejected, (state, action) => {
@@ -234,7 +332,7 @@ const learningSlice = createSlice({
         state.syncing = true;
         // OPTIMISTIC UPDATE: Immediately update UI
         const { skillId, level, topicId, completed } = action.meta.arg;
-        const enrollment = state.enrollments.find(e => e.skill._id === skillId && e.level === level);
+        const enrollment = state.enrollments.find((entry) => entry?.skill?._id === skillId && entry.level === level);
         if (enrollment && enrollment.progress && enrollment.progress[level]) {
           const topic = enrollment.progress[level].find(t => t.topicId === topicId);
           if (topic) {
@@ -361,31 +459,66 @@ export const { clearLearningData, clearLearningError } = learningSlice.actions;
 
 // ==================== SELECTORS ====================
 
-export const selectEnrollments = (state) => state.learning.enrollments;
-export const selectLearningStatistics = (state) => state.learning.statistics;
-export const selectLearningLoading = (state) => state.learning.loading;
-export const selectLearningSyncing = (state) => state.learning.syncing;
-export const selectLearningError = (state) => state.learning.error;
+const selectLearningState = (state) => state.learning;
+
+export const selectEnrollments = createSelector(
+  [selectLearningState],
+  (learningState) => learningState.enrollments
+);
+
+export const selectLearningStatistics = createSelector(
+  [selectLearningState],
+  (learningState) => learningState.statistics
+);
+
+export const selectLearningLoading = createSelector(
+  [selectLearningState],
+  (learningState) => learningState.loading
+);
+
+export const selectLearningSyncing = createSelector(
+  [selectLearningState],
+  (learningState) => learningState.syncing
+);
+
+export const selectLearningError = createSelector(
+  [selectLearningState],
+  (learningState) => learningState.error
+);
 
 // Get only sub-courses (not specializations)
-export const selectSubCourses = (state) => 
-  state.learning.enrollments.filter(e => e.isSubCourse);
+export const selectSubCourses = createSelector(
+  [selectEnrollments],
+  (enrollments) => enrollments.filter((entry) => entry.isSubCourse)
+);
 
 // Get only specializations
-export const selectSpecializations = (state) => 
-  state.learning.enrollments.filter(e => e.isSpecialization);
+export const selectSpecializations = createSelector(
+  [selectEnrollments],
+  (enrollments) => enrollments.filter((entry) => entry.isSpecialization)
+);
 
 // Get in-progress sub-courses
-export const selectInProgressSubCourses = (state) =>
-  state.learning.enrollments.filter(e => e.isSubCourse && e.status === 'in-progress');
+export const selectInProgressSubCourses = createSelector(
+  [selectSubCourses],
+  (subCourses) => subCourses.filter((entry) => entry.status === 'in-progress')
+);
 
 // Get completed sub-courses
-export const selectCompletedSubCourses = (state) =>
-  state.learning.enrollments.filter(e => e.isSubCourse && e.completed === true);
+export const selectCompletedSubCourses = createSelector(
+  [selectSubCourses],
+  (subCourses) => subCourses.filter((entry) => entry.completed === true)
+);
 
 // Get specific enrollment by skill ID
-export const selectEnrollmentBySkill = (skillId) => (state) =>
-  state.learning.enrollments.find(e => e.skill?._id === skillId);
+export const selectEnrollmentBySkill = (skillId) => createSelector(
+  [selectEnrollments],
+  (enrollments) => {
+    const normalizedSkillId = String(skillId || '');
+    if (!normalizedSkillId) return null;
+    return enrollments.find((entry) => String(entry?.skill?._id || '') === normalizedSkillId) || null;
+  }
+);
 
 // ==================== REDUCER ====================
 

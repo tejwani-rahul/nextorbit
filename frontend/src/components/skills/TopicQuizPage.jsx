@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw, Circle } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import apiClient from '../../api/axios';
 import { fetchSkillById, selectCurrentSkill, selectSkillsLoading } from '../../store/slices/skillsSlice';
@@ -44,6 +44,7 @@ const TopicQuizPage = () => {
   const [moduleId, setModuleId] = useState(null);
   const [retryAtMs, setRetryAtMs] = useState(null);
   const [cooldownNow, setCooldownNow] = useState(Date.now());
+  const inFlightQuizKeyRef = useRef(null);
 
   useEffect(() => {
     if (!id) return;
@@ -160,8 +161,39 @@ const TopicQuizPage = () => {
     return `${mins}:${String(secs).padStart(2, '0')}`;
   }, [cooldownActive, cooldownRemainingMs]);
 
-  const fetchQuiz = async () => {
+  const quizSessionKey = useMemo(() => {
+    if (!id || !topicId) return '';
+    return `topic-quiz:${id}:${topicId}:${level}`;
+  }, [id, topicId, level]);
+
+  const fetchQuiz = async ({ force = false } = {}) => {
     if (!topicId || !id) return;
+
+    if (!force && quizSessionKey) {
+      try {
+        const cachedQuizRaw = sessionStorage.getItem(quizSessionKey);
+        if (cachedQuizRaw) {
+          const cachedQuiz = JSON.parse(cachedQuizRaw);
+          if (Array.isArray(cachedQuiz?.questions) && cachedQuiz.questions.length > 0) {
+            setQuestions(cachedQuiz.questions);
+            setModuleId(cachedQuiz.moduleId || topicEntry?.moduleId || topicId);
+            setAnswers({});
+            setSubmitted(false);
+            setScore(0);
+            setPassed(false);
+            setCorrectCount(0);
+            setQuizError('');
+            setLoadingQuiz(false);
+            return;
+          }
+        }
+      } catch {
+        // Ignore session cache parse errors and request a fresh quiz.
+      }
+    }
+
+    if (inFlightQuizKeyRef.current === quizSessionKey) return;
+    inFlightQuizKeyRef.current = quizSessionKey;
 
     setLoadingQuiz(true);
     setQuizError('');
@@ -178,6 +210,15 @@ const TopicQuizPage = () => {
       setPassed(false);
       setCorrectCount(0);
       setLoadingQuiz(false);
+      if (quizSessionKey) {
+        sessionStorage.setItem(
+          quizSessionKey,
+          JSON.stringify({
+            questions: data.questions || [],
+            moduleId: data.moduleId || topicEntry?.moduleId || topicId,
+          })
+        );
+      }
     } catch (err) {
       const retryAfterSeconds = Number(err.response?.data?.retryAfterSeconds || 0);
       if (retryAfterSeconds > 0) {
@@ -186,16 +227,34 @@ const TopicQuizPage = () => {
 
       setQuizError(err.response?.data?.message || err.message || 'Failed to load quiz');
       setLoadingQuiz(false);
+    } finally {
+      inFlightQuizKeyRef.current = null;
     }
   };
 
   useEffect(() => {
+    setQuestions([]);
+    setAnswers({});
+    setSubmitted(false);
+    setScore(0);
+    setPassed(false);
+    setCorrectCount(0);
+    setQuizError('');
+    setLoadingQuiz(true);
+  }, [quizSessionKey]);
+
+  useEffect(() => {
     if (!topicEntry || !enrollment || !isTopicUnlocked || !isTopicCompleted) return;
+    if (skillLoading || enrollmentLoading) return;
     if (submitted) return;
     if (cooldownActive) return;
+    if (questions.length) {
+      setLoadingQuiz(false);
+      return;
+    }
     fetchQuiz();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted]);
+  }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted, questions.length, skillLoading, enrollmentLoading]);
 
   const submitQuiz = async () => {
     if (!questions.length || submitted) return;
@@ -254,20 +313,76 @@ const TopicQuizPage = () => {
 
   const handleRetryQuiz = async () => {
     if (cooldownActive) return;
-    await fetchQuiz();
+    if (quizSessionKey) {
+      sessionStorage.removeItem(quizSessionKey);
+    }
+    await fetchQuiz({ force: true });
   };
 
   const loading = skillLoading || enrollmentLoading;
 
+  const getTheme = () => {
+    if (level === 'beginner') {
+      return {
+        bg: 'bg-emerald-700',
+        text: 'text-emerald-700',
+        lightBg: 'bg-emerald-50',
+        border: 'border-emerald-200/50',
+        badgeBg: 'bg-emerald-100',
+        badgeText: 'text-emerald-900',
+        dot: 'bg-emerald-600',
+        ring: 'ring-emerald-300',
+        progressBg: 'bg-emerald-600',
+        cardBorder: 'border-emerald-100',
+        iconBg: 'bg-emerald-100/80',
+        iconText: 'text-emerald-800',
+        gradientStart: 'from-emerald-600/20',
+        gradientEnd: 'to-green-600/20',
+        moduleBorderHover: 'group-hover/module:border-emerald-500'
+      };
+    } else if (level === 'intermediate') {
+      return {
+        bg: 'bg-amber-600',
+        text: 'text-amber-700',
+        lightBg: 'bg-amber-50',
+        border: 'border-amber-200/50',
+        badgeBg: 'bg-amber-100',
+        badgeText: 'text-amber-900',
+        dot: 'bg-amber-600',
+        ring: 'ring-amber-300',
+        progressBg: 'bg-amber-500',
+        cardBorder: 'border-amber-100',
+        iconBg: 'bg-amber-100/80',
+        iconText: 'text-amber-800',
+        gradientStart: 'from-amber-600/20',
+        gradientEnd: 'to-orange-600/20',
+        moduleBorderHover: 'group-hover/module:border-amber-500'
+      };
+    } else {
+      return {
+        bg: 'bg-rose-700',
+        text: 'text-rose-700',
+        lightBg: 'bg-rose-50',
+        border: 'border-rose-200/50',
+        badgeBg: 'bg-rose-100',
+        badgeText: 'text-rose-900',
+        dot: 'bg-rose-600',
+        ring: 'ring-rose-300',
+        progressBg: 'bg-rose-600',
+        cardBorder: 'border-rose-100',
+        iconBg: 'bg-rose-100/80',
+        iconText: 'text-rose-800',
+        gradientStart: 'from-rose-600/20',
+        gradientEnd: 'to-pink-600/20',
+        moduleBorderHover: 'group-hover/module:border-rose-500'
+      };
+    }
+  };
+
+  const theme = getTheme();
+
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-        <DashboardNavbar mobileTitle="Topic Quiz" />
-        <div className="flex-1 flex items-center justify-center pt-20 lg:pt-0">
-          <div className="w-14 h-14 border-4 border-slate-200 border-t-slate-700 rounded-full animate-spin" />
-        </div>
-      </div>
-    );
+    return <TopicQuizPageSkeleton />;
   }
 
   if (!skill || !topicEntry) {
@@ -329,13 +444,26 @@ const TopicQuizPage = () => {
           <span>Back to Level Learning</span>
         </button>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm mb-6">
-          <p className="text-xs uppercase tracking-wide font-semibold text-slate-500 mb-2">{level} level quiz</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">{topicEntry.topic.title}</h1>
-          <p className="text-slate-600">Score at least {QUIZ_PASS_SCORE}% to pass and unlock next topic.</p>
+        <div className={`mb-6 relative overflow-hidden bg-white border ${theme.cardBorder} rounded-3xl p-6 lg:p-10 shadow-lg flex flex-col items-start gap-4`}>
+          <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
+          <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${theme.gradientStart} ${theme.gradientEnd} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
+          
+          <div className="relative z-10 w-full">
+            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${theme.badgeBg} border ${theme.border} text-xs font-bold ${theme.badgeText} uppercase tracking-widest shadow-sm mb-4`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`}></span>
+              {level} Level Quiz
+            </div>
+            
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight mb-2 capitalize drop-shadow-sm">
+              {topicEntry.topic.title}
+            </h1>
+            <p className={`text-lg font-medium ${theme.text} opacity-90`}>
+              Score at least {QUIZ_PASS_SCORE}% to pass and unlock next topic.
+            </p>
+          </div>
         </div>
 
-        {cooldownActive && (
+        {cooldownActive && !submitted && (
           <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 flex items-center gap-2">
             <Clock className="w-4 h-4" />
             <span className="text-sm font-medium">Retry available in {cooldownText}</span>
@@ -348,7 +476,15 @@ const TopicQuizPage = () => {
           </div>
         )}
 
-        {loadingQuiz ? (
+        {cooldownActive && !submitted ? (
+          <div className="bg-white border border-amber-200 rounded-2xl p-8 text-center">
+            <Clock className="w-10 h-10 text-amber-600 mx-auto mb-3" />
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">Quiz Temporarily Locked</h3>
+            <p className="text-slate-600">
+              You can attempt this quiz again in <span className="font-semibold text-amber-700">{cooldownText}</span>.
+            </p>
+          </div>
+        ) : loadingQuiz ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
             <div className="w-12 h-12 border-4 border-slate-200 border-t-slate-700 rounded-full animate-spin mx-auto mb-3" />
             <p className="text-slate-600">Preparing your quiz...</p>
@@ -364,7 +500,7 @@ const TopicQuizPage = () => {
                 {questions.map((question, qIndex) => (
                   <div key={question.id || `q-${qIndex}`}>
                     <h3 className="font-semibold text-slate-900 mb-3">
-                      <span className="text-indigo-600 mr-2">{qIndex + 1}.</span>
+                      <span className={`${theme.text} mr-2`}>{qIndex + 1}.</span>
                       {question.question}
                     </h3>
 
@@ -374,15 +510,15 @@ const TopicQuizPage = () => {
                         const showResult = submitted;
                         const isCorrect = question.correctIndex === optionIndex;
 
-                        let optionClass = 'w-full text-left p-3 rounded-xl border transition text-sm ';
+                        let optionClass = 'w-full text-left p-3.5 rounded-xl border transition-all duration-200 text-sm ';
                         if (showResult) {
-                          if (isCorrect) optionClass += 'bg-emerald-50 border-emerald-300 text-emerald-800';
-                          else if (isSelected) optionClass += 'bg-red-50 border-red-300 text-red-800';
+                          if (isCorrect) optionClass += 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-[0_0_0_1px_rgba(16,185,129,0.15)]';
+                          else if (isSelected) optionClass += 'bg-red-50 border-red-300 text-red-800 shadow-[0_0_0_1px_rgba(239,68,68,0.12)]';
                           else optionClass += 'bg-slate-50 border-slate-200 text-slate-500';
                         } else {
                           optionClass += isSelected
-                            ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
-                            : 'bg-white border-slate-200 hover:border-indigo-300';
+                            ? `bg-slate-100 border-slate-400 ring-2 ring-slate-300 text-slate-900 font-medium shadow-sm`
+                            : `bg-white border-slate-200 hover:border-slate-400 hover:shadow-sm hover:-translate-y-[1px]`;
                         }
 
                         return (
@@ -397,12 +533,29 @@ const TopicQuizPage = () => {
                             className={optionClass}
                           >
                             <div className="flex items-center justify-between gap-3">
-                              <span>{option}</span>
+                              <div className="flex items-start gap-3">
+                                <span className="mt-0.5">
+                                  {submitted ? (
+                                    isCorrect ? (
+                                      <CheckCircle className="w-4 h-4 text-emerald-600" />
+                                    ) : isSelected ? (
+                                      <XCircle className="w-4 h-4 text-red-500" />
+                                    ) : (
+                                      <Circle className="w-4 h-4 text-slate-300" />
+                                    )
+                                  ) : isSelected ? (
+                                    <CheckCircle className="w-4 h-4 text-slate-700" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-300" />
+                                  )}
+                                </span>
+                                <span className="leading-relaxed">{option}</span>
+                              </div>
                               {submitted && isCorrect && (
-                                <span className="text-xs font-semibold text-emerald-700">Correct</span>
+                                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md">Correct</span>
                               )}
                               {submitted && isSelected && !isCorrect && (
-                                <span className="text-xs font-semibold text-red-700">Your choice</span>
+                                <span className="text-[11px] font-semibold text-red-700 bg-red-100/80 px-2 py-0.5 rounded-md">Your choice</span>
                               )}
                             </div>
                           </button>
@@ -437,7 +590,7 @@ const TopicQuizPage = () => {
                     <button
                       type="button"
                       onClick={submitQuiz}
-                      className="px-5 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-indigo-600 font-semibold text-sm"
+                      className={`px-5 py-2.5 ${theme.bg} text-white rounded-xl hover:opacity-90 transition-opacity font-semibold text-sm shadow-sm`}
                     >
                       Submit Quiz
                     </button>
@@ -479,7 +632,7 @@ const TopicQuizPage = () => {
                         <button
                           type="button"
                           onClick={() => navigate(`/skills/${id}/learn?level=${level}&topic=${nextTopicEntry.topicId}`)}
-                          className="px-5 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-indigo-600 font-semibold text-sm inline-flex items-center gap-2"
+                          className={`px-5 py-2.5 ${theme.bg} text-white rounded-xl hover:opacity-90 font-semibold text-sm inline-flex items-center gap-2 transition-opacity shadow-sm`}
                         >
                           <CheckCircle className="w-4 h-4" />
                           Continue to Next Topic
@@ -505,5 +658,61 @@ const TopicQuizPage = () => {
     </div>
   );
 };
+
+export const TopicQuizPageSkeleton = () => (
+  <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans antialiased selection:bg-slate-200">
+    <DashboardNavbar mobileTitle="Topic Quiz" />
+    <main className="flex-1 max-w-4xl mx-auto px-4 lg:px-6 py-10 pt-20 lg:pt-10 w-full animate-pulse relative">
+      <div className="hidden lg:flex text-slate-300 mb-6 items-center gap-2">
+        <div className="w-4 h-4 rounded-full bg-slate-200"></div>
+        <div className="h-4 w-32 bg-slate-200 rounded"></div>
+      </div>
+      
+      {/* Header Skeleton */}
+      <div className="mb-6 relative overflow-hidden bg-white border border-slate-200 rounded-3xl p-6 lg:p-10 shadow-lg flex flex-col items-start gap-4">
+        <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0"></div>
+        
+        <div className="relative z-10 w-full">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 mb-4 shadow-sm">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+            <span className="h-3 w-16 bg-slate-300 rounded"></span>
+          </div>
+          
+          <div className="h-8 lg:h-12 w-3/4 bg-slate-200 rounded-lg mb-2"></div>
+          <div className="h-5 w-1/2 bg-slate-100 rounded-md"></div>
+        </div>
+      </div>
+
+      {/* Quiz Body Skeleton */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm">
+         <div className="space-y-7 relative">
+            <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-50/50 to-transparent z-0 pointer-events-none"></div>
+
+            {[1,2,3,4].map((q) => (
+               <div key={q} className="relative z-10 space-y-4 pb-6">
+                  <div className="flex gap-2 items-start mb-3">
+                     <span className="h-6 w-6 bg-slate-200 rounded-full shrink-0"></span>
+                     <div className="h-6 w-full flex-1 bg-slate-200 rounded-md"></div>
+                  </div>
+                  
+                  <div className="space-y-2 pl-8">
+                     {[1,2,3,4].map((opt) => (
+                        <div key={opt} className="relative flex items-center p-3 sm:p-4 rounded-xl bg-white border-2 border-slate-100 shadow-sm group">
+                           <div className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 md:w-5 md:h-5 rounded-full border-2 border-slate-200 bg-white"></div>
+                           <div className="ml-8 md:ml-10 h-4 w-3/4 bg-slate-100 rounded flex-1"></div>
+                        </div>
+                     ))}
+                  </div>
+               </div>
+            ))}
+            
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3 relative z-10">
+               <div className="h-10 w-32 bg-slate-200 rounded-xl px-5 py-2.5"></div>
+            </div>
+         </div>
+      </div>
+    </main>
+  </div>
+);
 
 export default TopicQuizPage;
