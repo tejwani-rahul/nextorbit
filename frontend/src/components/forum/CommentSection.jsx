@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { Send, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { Send, ChevronDown, ArrowUp, ArrowDown, Smile } from 'lucide-react';
 import { incrementCommentCount, updateCommentCount } from '../../store/slices/forumSlice';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import api from '../../api/axios';
+import EmojiPicker from 'emoji-picker-react';
 
 // ─────────────────────────────────────────────
 // Safari-safe mention parser (NO lookbehinds)
@@ -179,6 +180,8 @@ export default function CommentSection({ postId }) {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const emojiPickerRef = useRef(null);
   
   // Track context of reply (user and target root container)
   const [activeReplyUser, setActiveReplyUser] = useState(null);
@@ -188,6 +191,23 @@ export default function CommentSection({ postId }) {
   const inputRef = useRef(null);
   const currentUser = useSelector((state) => state.auth.user);
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    // Close emoji picker when clicking outside
+    function handleClickOutside(event) {
+      if (emojiPickerRef.current && !emojiPickerRef.current.contains(event.target)) {
+        setShowEmojiPicker(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const onEmojiClick = (emojiObject) => {
+    setNewComment(prevInput => prevInput + emojiObject.emoji);
+  };
 
   useEffect(() => {
     fetchComments(1, true);
@@ -351,7 +371,7 @@ export default function CommentSection({ postId }) {
 
       {/* Main Comment Input at the TOP */}
       {currentUser && (
-        <form onSubmit={handlePostComment} className="flex gap-3 mb-8">
+        <form onSubmit={handlePostComment} className="flex gap-3 mb-8 relative" ref={emojiPickerRef}>
           <img
             src={
               currentUser.profileImageUrl ||
@@ -378,8 +398,18 @@ export default function CommentSection({ postId }) {
                   ? `Replying to @${activeReplyUser}...`
                   : 'Write a comment...'
               }
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-4 pr-12 py-3 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-sm"
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-4 pr-20 py-3 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-sm"
             />
+            
+            <button
+              type="button"
+              onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+              className="absolute right-10 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors"
+              title="Add emoji"
+            >
+              <Smile className="w-4 h-4" />
+            </button>
+
             <button
               type="submit"
               disabled={!newComment.trim() || isSubmitting}
@@ -391,6 +421,12 @@ export default function CommentSection({ postId }) {
                 <Send className="w-4 h-4" />
               )}
             </button>
+            
+            {showEmojiPicker && (
+              <div className="absolute z-50 right-0 top-12 mt-2 w-full max-w-[320px] shadow-xl">
+                <EmojiPicker onEmojiClick={onEmojiClick} width="100%" />
+              </div>
+            )}
           </div>
         </form>
       )}

@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { ProtectedRoute, PublicOnlyRoute } from './components/auth/ProtectedRoute';
 import AuthInitializer from './components/auth/AuthInitializer';
+import { lazy, Suspense } from 'react';
 
 // Public Pages
 import LandingPage from './landingpage/LandingPage';
@@ -12,12 +13,20 @@ import SSOCallbackPage from './pages/SSOCallbackPage';
 // Protected Pages
 import Dashboard from './components/dashboard/Dashboard';
 import CareerCounseling from './components/career/CareerCounseling';
-import SkillLearning from './components/skills/SkillLearning';
 import CourseDetail from './components/skills/CourseDetail';
-import CourseOverview from './components/skills/CourseOverview';
-import LevelLearning from './components/skills/LevelLearning';
-import TopicQuizPage from './components/skills/TopicQuizPage';
 import SkillProgress from './components/progress/SkillProgress';
+
+// Lazy Loaded Skeletons
+import { SkillLearningSkeleton } from './components/skills/SkillLearning';
+import { CourseOverviewSkeleton } from './components/skills/CourseOverview';
+import { LevelLearningSkeleton } from './components/skills/LevelLearning';
+import { TopicQuizPageSkeleton } from './components/skills/TopicQuizPage';
+
+// Lazy Loaded Pages
+const SkillLearning = lazy(() => import('./components/skills/SkillLearning'));
+const CourseOverview = lazy(() => import('./components/skills/CourseOverview'));
+const LevelLearning = lazy(() => import('./components/skills/LevelLearning'));
+const TopicQuizPage = lazy(() => import('./components/skills/TopicQuizPage'));
 import Settings from './components/settings/Settings';
 import CertificatesPage from './components/certificates/CertificatesPage';
 import PublicCertificateView from './components/certificates/PublicCertificateView';
@@ -140,7 +149,7 @@ export default function App() {
           }
         />
         <Route
-          path="/career-roadmap/:enrollmentId"
+          path="/career-roadmap/:enrollmentId/:domainId?"
           element={
             <ProtectedRoute>
               <CareerRoadmapBuilder />
@@ -159,7 +168,9 @@ export default function App() {
           path="/skills"
           element={
             <ProtectedRoute>
-              <SkillLearning />
+              <Suspense fallback={<SkillLearningSkeleton />}>
+                <SkillLearning />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -167,7 +178,9 @@ export default function App() {
           path="/skills/:id"
           element={
             <ProtectedRoute>
-              <CourseOverview />
+              <Suspense fallback={<CourseOverviewSkeleton />}>
+                 <CourseOverview />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -175,7 +188,9 @@ export default function App() {
           path="/skills/:id/learn"
           element={
             <ProtectedRoute>
-              <LevelLearning />
+              <Suspense fallback={<LevelLearningSkeleton />}>
+                <LevelLearning />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -183,7 +198,9 @@ export default function App() {
           path="/skills/:id/learn/quiz/:topicId"
           element={
             <ProtectedRoute>
-              <TopicQuizPage />
+              <Suspense fallback={<TopicQuizPageSkeleton />}>
+                <TopicQuizPage />
+              </Suspense>
             </ProtectedRoute>
           }
         />

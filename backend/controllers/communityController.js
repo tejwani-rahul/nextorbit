@@ -1,6 +1,8 @@
 const Community = require('../models/Community');
 const CommunityFollower = require('../models/CommunityFollower');
 const User = require('../models/User');
+const Post = require('../models/Post');
+const Notification = require('../models/Notification');
 const { deleteImageFromCloudinary } = require('../utils/cloudinary');
 const slugify = require('slugify');
 
@@ -348,5 +350,72 @@ exports.unfollowCommunity = async (req, res) => {
   } catch (error) {
     console.error('[UNFOLLOW COMMUNITY] Error:', error);
     return res.status(500).json({ success: false, message: 'Failed to unfollow community' });
+  }
+};
+
+// @desc    Get personalized community activity feed for current user
+// @route   GET /api/communities/me/activity
+// @access  Private
+exports.getMyCommunityActivity = async (req, res) => {
+  try {
+    const communitiesLimit = Math.min(Math.max(Number(req.query.communitiesLimit) || 6, 1), 20);
+    const postsLimit = Math.min(Math.max(Number(req.query.postsLimit) || 4, 1), 20);
+    const notificationsLimit = Math.min(Math.max(Number(req.query.notificationsLimit) || 4, 1), 20);
+
+    const followedEntries = await CommunityFollower.find({ userId: req.user._id })
+      .sort({ createdAt: -1 })
+      .populate('communityId', 'name slug avatar memberCount')
+      .limit(communitiesLimit);
+
+    const joinedCommunities = followedEntries
+      .map((entry) => entry.communityId)
+      .filter(Boolean)
+      .map((community) => ({
+        ...community.toJSON(),
+        isFollowing: true,
+      }));
+
+    const joinedCommunityIds = joinedCommunities.map((community) => community._id || community.id);
+
+    let latestPosts = [];
+    if (joinedCommunityIds.length > 0) {
+      latestPosts = await Post.find({ communityId: { $in: joinedCommunityIds } })
+        .sort({ createdAt: -1 })
+        .limit(postsLimit)
+        .populate('communityId', 'name slug')
+        .populate('author', 'fullName username profilePhoto');
+    }
+
+    const interactionTypes = ['LIKE', 'REPLY', 'MENTION'];
+
+    const [recentInteractions, unreadInteractions] = await Promise.all([
+      Notification.find({
+        recipientId: req.user._id,
+        type: { $in: interactionTypes },
+      })
+        .sort({ lastActivityAt: -1, createdAt: -1 })
+        .limit(notificationsLimit)
+        .populate('senderId', 'fullName username profilePhoto')
+        .populate('postId', 'content')
+        .populate('communityId', 'name slug'),
+      Notification.countDocuments({
+        recipientId: req.user._id,
+        read: false,
+        type: { $in: interactionTypes },
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        joinedCommunities,
+        latestPosts,
+        recentInteractions,
+        unreadInteractions,
+      },
+    });
+  } catch (error) {
+    console.error('[MY COMMUNITY ACTIVITY] Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load community activity' });
   }
 };

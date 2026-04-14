@@ -21,7 +21,7 @@ import useAuth from '../../hooks/useAuth';
  */
 export function AuthInitializer() {
   // This hook handles all auth logic automatically
-  useAuth();
+  useAuth({ initialize: true });
   
   return null; // No UI needed
 }

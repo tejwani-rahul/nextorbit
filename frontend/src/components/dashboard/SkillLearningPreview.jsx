@@ -6,17 +6,17 @@ const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading
 
   // Determine badge color based on level
   const getLevelColor = (level) => {
-    switch(level) {
-      case 'beginner': return 'bg-green-100 text-green-700';
-      case 'intermediate': return 'bg-yellow-100 text-yellow-700';
-      case 'advanced': return 'bg-red-100 text-red-700';
-      default: return 'bg-slate-100 text-slate-700';
+    switch(level?.toLowerCase()) {
+      case 'beginner': return 'bg-green-50 text-green-700 border border-green-200';
+      case 'intermediate': return 'bg-yellow-50 text-yellow-700 border border-yellow-200';
+      case 'advanced': return 'bg-red-50 text-red-700 border border-red-200';
+      default: return 'bg-slate-50 text-slate-700 border border-slate-200';
     }
   };
 
   // Determine progress bar color
   const getProgressColor = (level) => {
-    switch(level) {
+    switch(level?.toLowerCase()) {
       case 'beginner': return 'bg-green-500';
       case 'intermediate': return 'bg-yellow-500';
       case 'advanced': return 'bg-red-500';

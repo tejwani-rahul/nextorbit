@@ -1,13 +1,12 @@
-import { useEffect, useRef, Suspense, lazy } from 'react';
+import { Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 
 import useAuth from '../../hooks/useAuth';
 import {
   selectEnrollments,
   selectInProgressSubCourses,
   selectLearningStatistics,
-  fetchEnrollments,
   selectLearningLoading
 } from '../../store/slices/learningSlice';
 import DashboardNavbar from './DashboardNavbar';
@@ -28,7 +27,6 @@ const DashboardSkeleton = ({ height = 'h-64' }) => (
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
   
   // Use centralized auth hook - gets complete user data from MongoDB
   const { 
@@ -36,7 +34,6 @@ const Dashboard = () => {
     user, 
     loading, 
     dataLoaded,
-    clerkUser,
   } = useAuth();
 
   // Get enrollments and statistics from learningSlice
@@ -44,18 +41,6 @@ const Dashboard = () => {
   const inProgressCourses = useSelector(selectInProgressSubCourses); // Only in-progress courses
   const statistics = useSelector(selectLearningStatistics);
   const isLearningLoading = useSelector(selectLearningLoading);
-
-  // Prevent repeated fetches - only fetch once when dashboard mounts
-  const hasFetchedRef = useRef(false);
-
-  // Auto-refresh enrollments when returning to dashboard (ONLY ONCE)
-  useEffect(() => {
-    if (dataLoaded && clerkUser?.id && !hasFetchedRef.current) {
-      hasFetchedRef.current = true;
-      console.log('[DASHBOARD] Auto-refreshing enrollments');
-      dispatch(fetchEnrollments(clerkUser.id));
-    }
-  }, [dataLoaded, clerkUser?.id, dispatch]);
 
   if (loading || !dataLoaded) {
     return (
@@ -72,7 +57,7 @@ const Dashboard = () => {
             <div className="relative z-10 w-full lg:w-48 h-12 bg-slate-100 rounded-md mt-4 lg:mt-0" />
           </div>
 
-          <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+          <div className="mt-8 grid lg:grid-cols-[minmax(480px,2.15fr)_minmax(380px,1fr)] gap-8">
             <div className="space-y-6">
               <DashboardSkeleton height="h-64" />
               <DashboardSkeleton height="h-80" />
@@ -147,7 +132,7 @@ const Dashboard = () => {
           </div>
         </div>
 
-        <div className="mt-8 grid lg:grid-cols-[3fr_2fr] gap-8">
+        <div className="mt-8 grid lg:grid-cols-[minmax(480px,2.15fr)_minmax(380px,1fr)] gap-8">
           <div className="space-y-6">
             <Suspense fallback={<DashboardSkeleton height="h-64" />}>
               <ProgressCard statistics={statistics} />

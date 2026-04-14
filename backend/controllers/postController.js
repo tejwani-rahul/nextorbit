@@ -224,7 +224,7 @@ const createRepost = async (req, res) => {
     const user = await User.findOne({ clerkUserId: clerkId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    const { repostCaption } = req.body;
+    const { repostCaption, communityId } = req.body;
     const originalPostId = req.params.id;
 
     const originalPost = await Post.findById(originalPostId);
@@ -236,6 +236,7 @@ const createRepost = async (req, res) => {
       author: user._id,
       repostOriginal: originalPostId,
       repostCaption,
+      communityId: communityId || null
     });
 
     const populatedPost = await Post.findById(post._id)
