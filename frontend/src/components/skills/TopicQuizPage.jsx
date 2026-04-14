@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw, Circle } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import apiClient from '../../api/axios';
 import { fetchSkillById, selectCurrentSkill, selectSkillsLoading } from '../../store/slices/skillsSlice';
@@ -510,15 +510,15 @@ const TopicQuizPage = () => {
                         const showResult = submitted;
                         const isCorrect = question.correctIndex === optionIndex;
 
-                        let optionClass = 'w-full text-left p-3 rounded-xl border transition text-sm ';
+                        let optionClass = 'w-full text-left p-3.5 rounded-xl border transition-all duration-200 text-sm ';
                         if (showResult) {
-                          if (isCorrect) optionClass += 'bg-emerald-50 border-emerald-300 text-emerald-800';
-                          else if (isSelected) optionClass += 'bg-red-50 border-red-300 text-red-800';
+                          if (isCorrect) optionClass += 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-[0_0_0_1px_rgba(16,185,129,0.15)]';
+                          else if (isSelected) optionClass += 'bg-red-50 border-red-300 text-red-800 shadow-[0_0_0_1px_rgba(239,68,68,0.12)]';
                           else optionClass += 'bg-slate-50 border-slate-200 text-slate-500';
                         } else {
                           optionClass += isSelected
-                            ? `bg-slate-100 border-slate-400 ring-2 ring-slate-300 text-slate-900 font-medium`
-                            : `bg-white border-slate-200 hover:border-slate-400 hover:shadow-sm`;
+                            ? `bg-slate-100 border-slate-400 ring-2 ring-slate-300 text-slate-900 font-medium shadow-sm`
+                            : `bg-white border-slate-200 hover:border-slate-400 hover:shadow-sm hover:-translate-y-[1px]`;
                         }
 
                         return (
@@ -533,12 +533,29 @@ const TopicQuizPage = () => {
                             className={optionClass}
                           >
                             <div className="flex items-center justify-between gap-3">
-                              <span>{option}</span>
+                              <div className="flex items-start gap-3">
+                                <span className="mt-0.5">
+                                  {submitted ? (
+                                    isCorrect ? (
+                                      <CheckCircle className="w-4 h-4 text-emerald-600" />
+                                    ) : isSelected ? (
+                                      <XCircle className="w-4 h-4 text-red-500" />
+                                    ) : (
+                                      <Circle className="w-4 h-4 text-slate-300" />
+                                    )
+                                  ) : isSelected ? (
+                                    <CheckCircle className="w-4 h-4 text-slate-700" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-300" />
+                                  )}
+                                </span>
+                                <span className="leading-relaxed">{option}</span>
+                              </div>
                               {submitted && isCorrect && (
-                                <span className="text-xs font-semibold text-emerald-700">Correct</span>
+                                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md">Correct</span>
                               )}
                               {submitted && isSelected && !isCorrect && (
-                                <span className="text-xs font-semibold text-red-700">Your choice</span>
+                                <span className="text-[11px] font-semibold text-red-700 bg-red-100/80 px-2 py-0.5 rounded-md">Your choice</span>
                               )}
                             </div>
                           </button>
