@@ -102,11 +102,11 @@ export const completeLevel = createAsyncThunk(
 // Update topic progress
 export const updateTopicProgress = createAsyncThunk(
   'levelEnrollment/updateTopicProgress',
-  async ({ skillId, level, topicId, completed }, { rejectWithValue }) => {
+  async ({ skillId, level, topicId, completed, unitId }, { rejectWithValue }) => {
     try {
       const response = await apiClient.post(
         `/skills/${skillId}/update-progress`,
-        { level, topicId, completed }
+        { level, topicId, completed, unitId }
       );
       return response.data.data;
     } catch (error) {
@@ -265,13 +265,34 @@ const levelEnrollmentSlice = createSlice({
         
         // OPTIMISTIC UPDATE: Immediately update UI
         if (state.currentEnrollment) {
-          const { level, topicId, completed } = action.meta.arg;
+          const { level, topicId, completed, unitId, totalUnits } = action.meta.arg;
           const progress = state.currentEnrollment.progress;
           
           if (progress && progress[level]) {
             const topic = progress[level].find(t => t.topicId === topicId);
             if (topic) {
-              topic.completed = completed;
+              if (unitId) {
+                const normalizedUnitId = String(unitId);
+                const currentCompletedUnits = Array.isArray(topic.completedUnitIds)
+                  ? [...topic.completedUnitIds]
+                  : [];
+                const completedSet = new Set(currentCompletedUnits.map((id) => String(id)));
+
+                if (completed) {
+                  completedSet.add(normalizedUnitId);
+                } else {
+                  completedSet.delete(normalizedUnitId);
+                }
+
+                topic.completedUnitIds = Array.from(completedSet);
+                if (Number.isFinite(Number(totalUnits)) && Number(totalUnits) > 0) {
+                  topic.completed = topic.completedUnitIds.length >= Number(totalUnits);
+                } else if (!completed) {
+                  topic.completed = false;
+                }
+              } else {
+                topic.completed = completed;
+              }
               
               // Recalculate completion
               const totalTopics = progress[level].length;

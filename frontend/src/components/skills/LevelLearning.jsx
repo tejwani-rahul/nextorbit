@@ -137,6 +137,14 @@ const LevelLearning = () => {
     return normalizeTopicId(unit?.id || `${topicId}-unit-${unitIndex}`);
   };
 
+  const isUnitCompleted = (topicId, unitId) => {
+    const topicProgress = topicProgressMap[normalizeTopicId(topicId)];
+    const completedUnitIds = Array.isArray(topicProgress?.completedUnitIds)
+      ? topicProgress.completedUnitIds.map((id) => normalizeTopicId(id))
+      : [];
+    return completedUnitIds.includes(normalizeTopicId(unitId));
+  };
+
   const handleTopicToggle = async (topicId, currentStatus) => {
     if (!currentStatus) {
       const gate = getTopicGate(topicId);
@@ -324,6 +332,69 @@ const LevelLearning = () => {
     }
   };
 
+  const handleUnitToggle = async (topic, unit, unitIndex, event, explicitUnitId) => {
+    event?.stopPropagation?.();
+
+    const topicId = getTopicId(topic);
+    if (!topicId) return;
+
+    const gate = getTopicGate(topicId);
+    if (!gate.isUnlocked) {
+      alert('This topic is locked. Complete and pass the previous topic quiz first.');
+      return;
+    }
+
+    const unitId = normalizeTopicId(explicitUnitId || getUnitId(topicId, unit, unitIndex));
+    const currentStatus = isUnitCompleted(topicId, unitId);
+
+    if (currentStatus) {
+      const shouldReset = window.confirm(
+        'Marking this unit as incomplete will reset this topic quiz progress and lock following topics. Continue?'
+      );
+      if (!shouldReset) return;
+    }
+
+    dispatch(
+      updateTopicProgress({
+        skillId: id,
+        level,
+        topicId,
+        unitId,
+        completed: !currentStatus,
+        totalUnits: sortByOrder(topic.subtopics || []).length,
+      })
+    ).unwrap()
+      .then(() => {
+        if (clerkUser?.id) {
+          dispatch(syncLearningProgress(clerkUser.id));
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to update unit progress:', err);
+        dispatch(fetchSkillEnrollment(id));
+        alert(`Failed to update unit progress: ${err.message || err}`);
+      });
+  };
+
+  const handleSidebarCompleteCurrentUnit = () => {
+    if (!selectedTopic || !selectedUnitState) return;
+    handleUnitToggle(
+      selectedTopic,
+      selectedUnitState.unit,
+      selectedUnitState.unitIndex,
+      undefined,
+      selectedUnitState.unitId
+    );
+  };
+
+  const handleSidebarNextUnit = () => {
+    if (!selectedTopic || !selectedUnitState) return;
+    const nextIndex = selectedUnitState.unitIndex + 1;
+    const nextUnit = selectedTopicUnits[nextIndex];
+    if (!nextUnit) return;
+    handleUnitClick(selectedTopic, nextUnit, nextIndex);
+  };
+
   const handleUnitClick = async (topic, unit, unitIndex, event) => {
     event?.stopPropagation?.();
 
@@ -476,6 +547,24 @@ const LevelLearning = () => {
       return acc;
     }, {});
   }, [enrollment, level]);
+
+  const selectedTopic = useMemo(() => {
+    const selectedTopicId = normalizeTopicId(selectedUnitState?.topicId);
+    if (!selectedTopicId) return null;
+    return orderedTopics.find((topic) => getTopicId(topic) === selectedTopicId) || null;
+  }, [orderedTopics, selectedUnitState]);
+
+  const selectedTopicUnits = useMemo(() => {
+    const selectedTopicId = normalizeTopicId(selectedUnitState?.topicId);
+    if (!selectedTopicId || !selectedTopic) return [];
+
+    const cachedUnits = topicUnitResources[selectedTopicId]?.units;
+    if (Array.isArray(cachedUnits) && cachedUnits.length > 0) {
+      return cachedUnits;
+    }
+
+    return sortByOrder(selectedTopic.subtopics || []);
+  }, [selectedTopic, selectedUnitState, topicUnitResources]);
 
   const quizStatsByTopic = useMemo(() => {
     const stats = {};
@@ -1000,19 +1089,32 @@ const LevelLearning = () => {
                                                         const unitId = getUnitId(topicId, unit, uIdx);
                                                         const selectedUnitInTopic = selectedUnitState?.topicId === topicId ? selectedUnitState : null;
                                                         const isSelectedUnit = selectedUnitInTopic?.unitId === unitId;
+                                                        const unitCompleted = isUnitCompleted(topicId, unitId);
 
                                                         return (
-                                                        <button
+                                                        <div
                                                             key={unitId}
-                                                            onClick={(e) => handleUnitClick(topic, unit, uIdx, e)}
-                                                            className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors border text-left ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
+                                                            className={`w-full flex items-center justify-between gap-3 p-4 rounded-xl transition-colors border ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
                                                         >
-                                                            <div className="flex items-center gap-3 font-medium">
-                                                            {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-400" /> : <BookOpen className="w-4 h-4 text-slate-600" />}
-                                                            {unit.title || `Unit ${uIdx + 1}`}
-                                                            </div>
-                                                            <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
-                                                        </button>
+                                                            <button
+                                                                onClick={(e) => handleUnitToggle(topic, unit, uIdx, e)}
+                                                                disabled={progressLoading}
+                                                                className={`shrink-0 transition ${unitCompleted ? 'text-emerald-600' : isSelectedUnit ? 'text-white/80' : 'text-slate-400 hover:text-emerald-600'}`}
+                                                                title={unitCompleted ? 'Mark unit incomplete' : 'Mark unit complete'}
+                                                            >
+                                                                {unitCompleted ? <CheckCircle className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
+                                                            </button>
+                                                            <button
+                                                                onClick={(e) => handleUnitClick(topic, unit, uIdx, e)}
+                                                                className="flex-1 flex items-center justify-between gap-3 text-left"
+                                                            >
+                                                                <div className="flex items-center gap-3 font-medium">
+                                                                    {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-400" /> : <BookOpen className="w-4 h-4 text-slate-600" />}
+                                                                    {unit.title || `Unit ${uIdx + 1}`}
+                                                                </div>
+                                                                <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
+                                                            </button>
+                                                        </div>
                                                         )
                                                     })
                                                 ) : (
@@ -1211,6 +1313,30 @@ const LevelLearning = () => {
                         )}
                       </div>
                    </div>
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 bg-[#FDFDFD] px-6 py-4">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleSidebarCompleteCurrentUnit}
+                  disabled={progressLoading}
+                  className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition ${
+                    isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId)
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                      : `${theme.bg} text-white hover:opacity-90 shadow-sm`
+                  }`}
+                >
+                  {isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) ? 'Completed' : 'Mark as Complete'}
+                </button>
+                {isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) && selectedTopicUnits[selectedUnitState.unitIndex + 1] && (
+                  <button
+                    onClick={handleSidebarNextUnit}
+                    className="flex-1 py-3 px-4 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Next Unit
+                  </button>
                 )}
               </div>
             </div>

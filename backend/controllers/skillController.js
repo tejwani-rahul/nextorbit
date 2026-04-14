@@ -121,6 +121,7 @@ const buildDefaultTopicProgress = (topicId) => ({
   topicId,
   completed: false,
   completedAt: null,
+  completedUnitIds: [],
   quizPassed: false,
   quizPassedAt: null,
   lastQuizScore: null,
@@ -191,6 +192,7 @@ const isTopicUnlockedByIndex = (orderedProgress, topicIndex) => {
 const resetTopicProgress = (topicProgress) => {
   topicProgress.completed = false;
   topicProgress.completedAt = null;
+  topicProgress.completedUnitIds = [];
   topicProgress.quizPassed = false;
   topicProgress.quizPassedAt = null;
   topicProgress.lastQuizScore = null;
@@ -313,7 +315,11 @@ const enrollInSkill = async (req, res) => {
       skillId,
       levels: { beginner: { enrolled: true, enrolledAt: new Date() } },
       progress: {
-        beginner: beginnerTopics.map((topic) => ({ topicId: topic.topicId, completed: false }))
+        beginner: beginnerTopics.map((topic) => ({
+          topicId: topic.topicId,
+          completed: false,
+          completedUnitIds: [],
+        }))
       }
     });
 
@@ -443,7 +449,8 @@ const enrollInLevel = async (req, res) => {
     const levelTopics = getOrderedTopicsForLevel(skill, level);
     enrollment.progress[level] = levelTopics.map((topic) => ({
       topicId: topic.topicId,
-      completed: false
+      completed: false,
+      completedUnitIds: [],
     }));
 
     if (level === 'beginner') {
@@ -519,7 +526,7 @@ const completeLevel = async (req, res) => {
 /** POST /api/skills/:id/update-progress */
 const updateTopicProgress = async (req, res) => {
   try {
-    const { level, topicId, completed } = req.body;
+    const { level, topicId, completed, unitId } = req.body;
     if (!VALID_LEVELS.includes(level)) {
       return res.status(400).json({ success: false, message: 'Invalid level' });
     }
@@ -554,6 +561,11 @@ const updateTopicProgress = async (req, res) => {
     const orderedProgress = ensureOrderedTopicProgress(enrollment, level, orderedTopicIds);
     const targetTopicProgress = orderedProgress[topicIndex];
 
+    const targetTopicMeta = orderedTopics[topicIndex];
+    const topicUnitIds = sortByOrder(targetTopicMeta?.topic?.subtopics || [])
+      .map((unit, index) => normalizeId(unit?.id || unit?._id || `${normalizedTopicId}-unit-${index}`))
+      .filter(Boolean);
+
     if (completed) {
       if (!isTopicUnlockedByIndex(orderedProgress, topicIndex)) {
         return res.status(400).json({
@@ -561,18 +573,62 @@ const updateTopicProgress = async (req, res) => {
           message: 'Complete and pass the previous topic quiz before unlocking this topic'
         });
       }
+      if (unitId) {
+        const normalizedUnitId = normalizeId(unitId);
+        if (!normalizedUnitId) {
+          return res.status(400).json({ success: false, message: 'unitId is invalid' });
+        }
+        if (topicUnitIds.length === 0) {
+          return res.status(400).json({ success: false, message: 'No units found for this topic' });
+        }
+        if (!topicUnitIds.includes(normalizedUnitId)) {
+          return res.status(404).json({ success: false, message: 'Unit not found in this topic' });
+        }
 
-      targetTopicProgress.completed = true;
-      targetTopicProgress.completedAt = new Date();
+        const completedUnitSet = new Set((targetTopicProgress.completedUnitIds || []).map(normalizeId));
+        completedUnitSet.add(normalizedUnitId);
+        targetTopicProgress.completedUnitIds = Array.from(completedUnitSet);
+        const allUnitsCompleted = topicUnitIds.every((id) => completedUnitSet.has(id));
+        targetTopicProgress.completed = allUnitsCompleted;
+        targetTopicProgress.completedAt = allUnitsCompleted ? new Date() : null;
+      } else {
+        targetTopicProgress.completed = true;
+        targetTopicProgress.completedAt = new Date();
+        if (topicUnitIds.length > 0) {
+          targetTopicProgress.completedUnitIds = [...topicUnitIds];
+        }
+      }
     } else {
       // Reset this topic and all following topics to keep progression invariants intact.
-      const resetTopicIds = orderedTopicIds.slice(topicIndex);
-      orderedProgress.slice(topicIndex).forEach((topicProgress) => resetTopicProgress(topicProgress));
+      if (unitId) {
+        const normalizedUnitId = normalizeId(unitId);
+        const completedUnitSet = new Set((targetTopicProgress.completedUnitIds || []).map(normalizeId));
+        completedUnitSet.delete(normalizedUnitId);
+        targetTopicProgress.completedUnitIds = Array.from(completedUnitSet);
+        targetTopicProgress.completed = false;
+        targetTopicProgress.completedAt = null;
+        targetTopicProgress.quizPassed = false;
+        targetTopicProgress.quizPassedAt = null;
+        targetTopicProgress.lastQuizScore = null;
+        targetTopicProgress.bestQuizScore = 0;
+        targetTopicProgress.quizAttempts = 0;
 
-      const resetTopicIdSet = new Set(resetTopicIds);
-      enrollment.quizScores = (enrollment.quizScores || []).filter(
-        (attempt) => !(attempt.level === level && resetTopicIdSet.has(normalizeId(attempt.topicId)))
-      );
+        const resetTopicIds = orderedTopicIds.slice(topicIndex + 1);
+        orderedProgress.slice(topicIndex + 1).forEach((topicProgress) => resetTopicProgress(topicProgress));
+
+        const resetTopicIdSet = new Set([normalizedTopicId, ...resetTopicIds]);
+        enrollment.quizScores = (enrollment.quizScores || []).filter(
+          (attempt) => !(attempt.level === level && resetTopicIdSet.has(normalizeId(attempt.topicId)))
+        );
+      } else {
+        const resetTopicIds = orderedTopicIds.slice(topicIndex);
+        orderedProgress.slice(topicIndex).forEach((topicProgress) => resetTopicProgress(topicProgress));
+
+        const resetTopicIdSet = new Set(resetTopicIds);
+        enrollment.quizScores = (enrollment.quizScores || []).filter(
+          (attempt) => !(attempt.level === level && resetTopicIdSet.has(normalizeId(attempt.topicId)))
+        );
+      }
     }
 
     enrollment.lastAccessedAt = new Date();
