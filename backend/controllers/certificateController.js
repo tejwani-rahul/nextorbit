@@ -1,8 +1,12 @@
 const PDFDocument = require('pdfkit');
+const path = require('path');
+const fs = require('fs');
 const Certificate = require('../models/Certificate');
 const User = require('../models/User');
 const Skill = require('../models/Skill');
 const SkillEnrollment = require('../models/SkillEnrollment');
+
+const CERTIFICATE_LOGO_PATH = path.resolve(__dirname, '../../frontend/public/NextOrbit-Logo.png');
 
 /**
  * Certificate Controller
@@ -212,19 +216,24 @@ exports.generateCertificate = async (req, res) => {
       doc.restore();
     });
     
-    // ===== LOGO SECTION =====
-    // Draw orbit circle (logo element)
-    doc.circle(centerX, 75, 25)
-       .lineWidth(2)
-       .stroke('#1e3a5f');
-    
-    // Inner planet circle
-    doc.circle(centerX, 75, 8)
-       .fill('#10B981');
-    
-    // Orbiting dot
-    doc.circle(centerX + 20, 65, 4)
-       .fill('#B8860B');
+     // ===== LOGO SECTION =====
+     if (fs.existsSync(CERTIFICATE_LOGO_PATH)) {
+      doc.image(CERTIFICATE_LOGO_PATH, centerX - 60, 46, {
+        fit: [120, 52],
+        align: 'center'
+      });
+     } else {
+      // Fallback if logo file is missing
+      doc.circle(centerX, 75, 25)
+        .lineWidth(2)
+        .stroke('#1e3a5f');
+
+      doc.circle(centerX, 75, 8)
+        .fill('#10B981');
+
+      doc.circle(centerX + 20, 65, 4)
+        .fill('#B8860B');
+     }
     
     // Platform Name with elegant styling
     doc.fontSize(28)

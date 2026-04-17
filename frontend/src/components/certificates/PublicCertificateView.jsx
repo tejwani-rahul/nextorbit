@@ -136,12 +136,11 @@ const PublicCertificateView = () => {
             
             {/* Logo Section */}
             <div className="flex flex-col items-center">
-              {/* Orbit Logo */}
-              <div className="relative w-14 h-14 mb-2">
-                <div className="absolute inset-0 border-2 border-[#1e3a5f] rounded-full"></div>
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-[#10B981] rounded-full"></div>
-                <div className="absolute top-2 right-1 w-2 h-2 bg-[#B8860B] rounded-full"></div>
-              </div>
+              <img
+                src="/NextOrbit-Logo.png"
+                alt="NextOrbit logo"
+                className="h-12 md:h-14 w-auto object-contain mb-2"
+              />
               <h1 className="text-2xl md:text-3xl font-bold text-[#1e3a5f] tracking-wide">NextOrbit</h1>
               <p className="text-xs text-gray-500 mt-1">Your Journey to Excellence</p>
             </div>
