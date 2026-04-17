@@ -60,6 +60,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   // Progress State
   const [completedUnits, setCompletedUnits] = useState(new Set()); // Stores IDs: "topicID-unit-0"
   const [isUpdating, setIsUpdating] = useState(false);
+  const [quickCompletingTopicId, setQuickCompletingTopicId] = useState(null);
 
   // Sidebar State
   const [selectedUnit, setSelectedUnit] = useState(null);
@@ -515,6 +516,63 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
     }
   }, [selectedUnit, isUpdating, completedUnits, resolvedEnrollmentId, dispatch]);
 
+  // Quick testing helper: mark all units in a topic as completed with one click.
+  const handleQuickCompleteTopic = useCallback(async (topic, event) => {
+    event.stopPropagation();
+
+    if (!topic || !resolvedEnrollmentId || quickCompletingTopicId) {
+      return;
+    }
+
+    const topicUnitIds = (topic.units || []).map((_, idx) => getUnitId(topic.id, idx));
+    const pendingUnitIds = topicUnitIds.filter((id) => !completedUnits.has(id));
+
+    if (pendingUnitIds.length === 0) {
+      return;
+    }
+
+    setQuickCompletingTopicId(topic.id);
+
+    // Optimistic local progress for fast testing UX.
+    setCompletedUnits((prev) => {
+      const next = new Set(prev);
+      pendingUnitIds.forEach((unitId) => next.add(unitId));
+      return next;
+    });
+
+    try {
+      await Promise.all(
+        pendingUnitIds.map((unitId) =>
+          axios.patch(`/roadmap/enrollment/${resolvedEnrollmentId}/progress`, {
+            unitId,
+            isCompleted: true
+          })
+        )
+      );
+
+      pendingUnitIds.forEach((unitId) => {
+        dispatch(updateRoadmapProgressLocally({
+          enrollmentId: resolvedEnrollmentId,
+          unitId,
+          isCompleted: true
+        }));
+      });
+    } catch (error) {
+      console.error('[InteractiveRoadmap] Topic quick-complete failed:', error);
+
+      // Roll back optimistic update on failure.
+      setCompletedUnits((prev) => {
+        const next = new Set(prev);
+        pendingUnitIds.forEach((unitId) => next.delete(unitId));
+        return next;
+      });
+
+      alert('Failed to quick-complete topic. Please try again.');
+    } finally {
+      setQuickCompletingTopicId(null);
+    }
+  }, [resolvedEnrollmentId, quickCompletingTopicId, getUnitId, completedUnits, dispatch]);
+
   // Helper to merge prop data with cache data
   const getUnitData = (unit) => {
     return contentCache[unit.id] || contentCache[unit.title] || unit;
@@ -838,6 +896,8 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                 setActiveTopic={setActiveTopic}
                 handleUnitClick={handleUnitClick}
                 handleToggleComplete={handleToggleComplete}
+                handleQuickCompleteTopic={handleQuickCompleteTopic}
+                quickCompletingTopicId={quickCompletingTopicId}
                 isUpdating={isUpdating}
                 handleGoToNextUnit={handleGoToNextUnit}
                 allUnitsLinear={allUnitsLinear}
