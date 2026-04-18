@@ -12,6 +12,11 @@ function buildPlannerPrompt(skillName, context = {}) {
 
 Design the HIGH-LEVEL roadmap architecture for a comprehensive, professional-grade course on "${skillName}".
 
+INPUT CONTRACT:
+- The input MUST be a concrete technical skill or tool (examples: "React", "Next.js", "TypeScript", "Node.js", "PostgreSQL", "Docker").
+- Treat career/job-role inputs (examples: "Frontend Developer", "Software Engineer", "Data Scientist") as INVALID for this planner.
+- Do not broaden "${skillName}" into a career-track curriculum. Keep it strictly skill-scoped.
+
 ${targetLevel ? `Target Level Focus: ${targetLevel}` : ''}
 ${timeConstraint?.maxHours ? `Time Budget: max ${timeConstraint.maxHours} hours` : ''}
 ${timeConstraint?.preferredPace ? `Pace: ${timeConstraint.preferredPace}` : ''}

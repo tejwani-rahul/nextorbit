@@ -761,6 +761,9 @@ const analyzeSkillRequest = async (req, res) => {
     if (error.name === 'ZodError') {
       return res.status(400).json({ success: false, message: 'Invalid request data', errors: error.errors });
     }
+    if (error?.statusCode === 400 || error?.code === 'INVALID_SKILL_INPUT') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('❌ [Skill] analyzeSkillRequest failed:', error);
 
     const rawMessage = error?.message || 'Skill analysis failed';
