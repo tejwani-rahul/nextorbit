@@ -46,6 +46,8 @@ const toSkillSummary = (skill = {}) => ({
   trending: skill.trending,
   status: skill.status,
   isLLMGenerated: skill.isLLMGenerated,
+  levels: Array.isArray(skill.levels) ? skill.levels : [],
+  totalEstimatedTime: skill.totalEstimatedTime || null,
 });
 
 const upsertSummaryInList = (list = [], summary = {}) => {

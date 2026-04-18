@@ -156,6 +156,31 @@ const SkillLearning = () => {
     return Code2;
   };
 
+  const formatDurationRange = (totalHours) => {
+    const hours = Number(totalHours || 0);
+    if (!Number.isFinite(hours) || hours <= 0) return '--';
+
+    if (hours >= 160) {
+      const minMonths = Math.max(1, Math.floor(hours / 160));
+      const maxMonths = Math.max(minMonths, Math.ceil(hours / 160));
+      return minMonths === maxMonths ? `${minMonths} months` : `${minMonths}-${maxMonths} months`;
+    }
+
+    if (hours >= 40) {
+      const minWeeks = Math.max(1, Math.floor(hours / 40));
+      const maxWeeks = Math.max(minWeeks, Math.ceil(hours / 40));
+      return minWeeks === maxWeeks ? `${minWeeks} weeks` : `${minWeeks}-${maxWeeks} weeks`;
+    }
+
+    if (hours >= 8) {
+      const minDays = Math.max(1, Math.floor(hours / 8));
+      const maxDays = Math.max(minDays, Math.ceil(hours / 8));
+      return minDays === maxDays ? `${minDays} days` : `${minDays}-${maxDays} days`;
+    }
+
+    return `${Math.max(1, Math.round(hours))}h`;
+  };
+
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col lg:flex-row font-sans text-neutral-800 antialiased selection:bg-neutral-200">
       <DashboardNavbar mobileTitle="Skill Learning" />
@@ -466,15 +491,26 @@ const SkillLearning = () => {
                   const totalTopics = levels.reduce((sum, lvl) => {
                     const directTopics = Array.isArray(lvl?.topics) ? lvl.topics.length : 0;
                     const moduleTopics = Array.isArray(lvl?.modules)
-                      ? lvl.modules.reduce((moduleSum, module) => moduleSum + (Array.isArray(module?.topics) ? module.topics.length : 0), 0)
+                      ? lvl.modules.reduce((moduleSum, module) => {
+                        const moduleDirectTopics = Array.isArray(module?.topics) ? module.topics.length : 0;
+                        const moduleBlueprintTopics = Array.isArray(module?.topicBlueprints) ? module.topicBlueprints.length : 0;
+                        return moduleSum + Math.max(moduleDirectTopics, moduleBlueprintTopics);
+                      }, 0)
                       : 0;
                     return sum + directTopics + moduleTopics;
                   }, 0);
-                  const totalEstimatedHours = levels.reduce((sum, lvl) => {
+                  const totalEstimatedHoursFromLevels = levels.reduce((sum, lvl) => {
                     const hours = Number(lvl?.estimatedTime?.hours || 0);
                     const minutes = Number(lvl?.estimatedTime?.minutes || 0);
                     return sum + hours + Math.round(minutes / 60);
                   }, 0);
+                  const totalEstimatedHours = totalEstimatedHoursFromLevels > 0
+                    ? totalEstimatedHoursFromLevels
+                    : (
+                      Number(skill?.totalEstimatedTime?.hours || 0)
+                      + Math.round(Number(skill?.totalEstimatedTime?.minutes || 0) / 60)
+                    );
+                  const durationLabel = formatDurationRange(totalEstimatedHours);
                   const tones = [
                     { accent: 'bg-indigo-600', text: 'text-indigo-700', soft: 'bg-indigo-50', border: 'border-indigo-100' },
                     { accent: 'bg-blue-600', text: 'text-blue-700', soft: 'bg-blue-50', border: 'border-blue-100' },
@@ -522,7 +558,7 @@ const SkillLearning = () => {
                           </div>
                           <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
                             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Duration</p>
-                            <p className="text-sm font-semibold text-slate-800 mt-0.5">{totalEstimatedHours ? `${totalEstimatedHours}h` : '--'}</p>
+                            <p className="text-sm font-semibold text-slate-800 mt-0.5">{durationLabel}</p>
                           </div>
                         </div>
 
