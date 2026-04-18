@@ -637,37 +637,37 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   }, [handleCloseSidebar]);
 
   return (
-    <div className="h-[100dvh] lg:h-screen w-full bg-slate-50 flex relative overflow-hidden">
+    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-slate-50 lg:h-screen">
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 transition-all duration-300 h-full overflow-y-auto roadmap-scroll-area pt-20 lg:pt-0">
-        <div className="max-w-5xl mx-auto px-4 py-4 lg:py-12 pb-24">
+      <div className="roadmap-scroll-area h-full flex-1 overflow-y-auto pt-20 transition-all duration-300 lg:pt-0">
+        <div className="mx-auto max-w-6xl px-4 pb-24 pt-4 lg:py-10">
 
           {/* ═══════════════ HERO HEADER ═══════════════ */}
-          <div className={`relative bg-white border ${isDomainView ? activeCategoryColors.borderActive : 'border-indigo-100'} overflow-hidden shadow-lg shadow-slate-200/50 transition-all duration-500 ease-in-out ${isDomainView ? 'p-10 md:p-12 mb-12 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-6' : 'p-6 lg:p-10 mb-10 rounded-3xl flex flex-col lg:flex-row lg:items-end justify-between gap-10'}`}>
+          <div className={`relative overflow-hidden border bg-white shadow-sm transition-all duration-500 ease-in-out ${isDomainView ? `${activeCategoryColors.borderActive} mb-10 rounded-3xl p-7 md:p-10` : 'mb-10 rounded-[2rem] border-slate-200 p-6 lg:p-10'}`}>
             
              {/* Decorative background blurs inside header */}
-             <div className={`absolute -top-32 -right-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-50 pointer-events-none`}></div>
-             <div className={`absolute -bottom-32 -left-32 w-96 h-96 bg-gradient-to-br ${gradientClass} rounded-full blur-3xl opacity-30 pointer-events-none`}></div>
+             <div className={`pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gradient-to-br ${gradientClass} opacity-45 blur-3xl`} />
+             <div className={`pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-gradient-to-br ${gradientClass} opacity-25 blur-3xl`} />
 
              {/* Action Buttons (Top Right Absolute) */}
-             <div className="absolute top-2 right-2 lg:top-4 lg:right-4 z-20" ref={headerMenuRef}>
+             <div className="absolute right-2 top-2 z-20 lg:right-4 lg:top-4" ref={headerMenuRef}>
                <button 
                  onClick={() => setIsHeaderMenuOpen(!isHeaderMenuOpen)} 
-                 className="flex items-center justify-center p-2 bg-transparent text-slate-400 hover:text-slate-900 transition-colors focus:outline-none"
+                 className="flex items-center justify-center rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                  aria-label="More options"
                >
                  <MoreVertical className="w-6 h-6" />
                </button>
 
                {isHeaderMenuOpen && (
-                 <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden py-1 z-50 animate-fadeIn origin-top-right">
+                 <div className="animate-fadeIn absolute right-0 z-50 mt-2 w-52 origin-top-right overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-xl">
                    <button 
                      onClick={() => {
                        setIsHeaderMenuOpen(false);
                        handleResetClick();
                      }} 
-                     className="w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600 transition-colors"
+                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-indigo-600"
                    >
                      <RotateCcw className="w-4 h-4 opacity-70" />
                      Reset Progress
@@ -679,7 +679,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                          setIsHeaderMenuOpen(false);
                          handleUnenrollClick();
                        }} 
-                       className="w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+                       className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
                      >
                        <Trash2 className="w-4 h-4 opacity-70" />
                        Unenroll
@@ -691,9 +691,9 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
              <div className={`flex-1 relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6`}>
                 
-                <div className="flex-1 pr-12 lg:pr-24">
+                <div className="flex-1 pr-12 lg:pr-16">
                   {!isDomainView ? (
-                    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${activeCategoryColors.bg} border ${activeCategoryColors.border} text-xs font-bold ${activeCategoryColors.text} uppercase tracking-widest shadow-sm mb-4`}>
+                    <div className={`mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-widest shadow-sm ${activeCategoryColors.bg} ${activeCategoryColors.border} ${activeCategoryColors.text}`}>
                       <span className={`w-1.5 h-1.5 rounded-full bg-current`}></span>
                       Career Roadmap
                     </div>
@@ -701,11 +701,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                     <p className={`text-[10px] uppercase tracking-[0.2em] ${activeCategoryColors.textMedium} font-semibold mb-1.5 animate-fadeIn`}>{roadmap.career}</p>
                   )}
                   
-                  <h1 className={`font-extrabold tracking-tight text-slate-900 transition-all duration-300 drop-shadow-sm ${isDomainView ? 'text-2xl lg:text-4xl mb-1.5' : 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl leading-[1.1] mb-3 capitalize bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900'}`}>
+                  <h1 className={`font-extrabold tracking-tight text-slate-900 transition-all duration-300 ${isDomainView ? 'mb-1.5 text-2xl lg:text-4xl' : 'mb-3 text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-6xl capitalize'}`}>
                     {isDomainView ? activeDomainData.displayName : roadmap.career}
                   </h1>
                   
-                  <p className={`font-semibold tracking-tight uppercase ${activeCategoryColors.text} opacity-90 ${isDomainView ? 'text-xs md:text-sm' : 'text-sm md:text-md'}`}>
+                  <p className={`font-semibold uppercase tracking-tight opacity-90 ${activeCategoryColors.text} ${isDomainView ? 'text-xs md:text-sm' : 'text-sm md:text-base'}`}>
                     {isDomainView 
                       ? `${groupTopicsByModule(activeDomainData.topics).length} modules · ${activeDomainData.topics.length} topics · ${domainProg.done} of ${domainProg.total} lessons completed`
                       : `${totalModules} modules · ${totalUnits} lessons · ~${totalHours} hours`}
@@ -713,16 +713,16 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
                   {/* Stat pills (only when not active domain) */}
                   {!isDomainView && (
-                    <div className="flex flex-wrap gap-3 mt-6 animate-fadeIn">
-                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                    <div className="animate-fadeIn mt-6 flex flex-wrap gap-3">
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-3.5 py-1.5 shadow-sm">
                         <Sparkles className="w-4 h-4 text-amber-500" />
                         <span className="text-slate-700 text-sm font-medium">{completedUnits.size} completed</span>
                       </div>
-                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-3.5 py-1.5 shadow-sm">
                         <Activity className="w-4 h-4 text-emerald-500" />
                         <span className="text-slate-700 text-sm font-medium">{totalUnits - completedUnits.size} remaining</span>
                       </div>
-                      <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-lg px-3.5 py-1.5 border border-slate-200/60 shadow-sm">
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-3.5 py-1.5 shadow-sm">
                         <Clock className="w-4 h-4 text-blue-500" />
                         <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
                       </div>
@@ -731,12 +731,12 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                 </div>
 
                 {/* Inline SVG Progress / Line Progress (Both Main & Domain) */}
-                <div className={`flex flex-col items-center justify-center transition-all duration-500 relative z-10 shrink-0 w-full md:w-auto ${isDomainView ? 'mt-0 lg:pr-4' : 'mt-4 md:mt-0 md:pl-10 md:mr-4 lg:mr-8'}`}>
+                <div className={`relative z-10 flex w-full shrink-0 flex-col items-center justify-center transition-all duration-500 md:w-auto ${isDomainView ? 'mt-0 lg:pr-2' : 'mt-4 md:mt-0 md:pl-8'}`}>
                   {isDomainView ? (
-                    <div className="flex flex-col sm:flex-row sm:items-center w-full sm:w-auto gap-4 bg-white/70 backdrop-blur-md px-5 py-4 sm:py-3 rounded-2xl border border-slate-200/60 shadow-sm animate-fadeIn">
+                    <div className="animate-fadeIn flex w-full flex-col gap-4 rounded-2xl border border-slate-200/70 bg-white/90 px-5 py-4 shadow-sm backdrop-blur-md sm:w-auto sm:flex-row sm:items-center sm:py-3">
                       
                       {/* Mobile Horizontal Progress Bar */}
-                      <div className="flex sm:hidden flex-col gap-2 w-full">
+                      <div className="flex w-full flex-col gap-2 sm:hidden">
                         <div className="flex justify-between items-end">
                            <p className={`text-[10px] uppercase tracking-widest font-bold ${activeCategoryColors.textMedium} opacity-80`}>Progress</p>
                            <p className={`text-sm font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
@@ -747,11 +747,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                       </div>
 
                       {/* Desktop Circular Progress */}
-                      <div className="text-right hidden sm:block">
+                      <div className="hidden text-right sm:block">
                         <p className={`text-base font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
                         <p className={`text-[10px] uppercase tracking-widest font-bold ${activeCategoryColors.textMedium} opacity-80`}>Progress</p>
                       </div>
-                      <div className="relative w-14 h-14 flex-shrink-0 hidden sm:block">
+                      <div className="relative hidden h-14 w-14 flex-shrink-0 sm:block">
                         <svg className="w-14 h-14 -rotate-90 drop-shadow-sm" viewBox="0 0 40 40">
                           <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="4" />
                           <circle
@@ -768,7 +768,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                   ) : (
                     <>
                       {/* Mobile Horizontal Progress Bar (Main View) */}
-                      <div className="flex sm:hidden flex-col gap-2 w-full mt-2 bg-white/60 backdrop-blur-md p-4 rounded-xl border border-slate-200/50 shadow-sm animate-fadeIn">
+                      <div className="animate-fadeIn mt-2 flex w-full flex-col gap-2 rounded-xl border border-slate-200/60 bg-white/90 p-4 shadow-sm backdrop-blur-md sm:hidden">
                         <div className="flex justify-between items-end">
                            <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500 opacity-80">Overall Progress</p>
                            <p className={`text-sm font-extrabold ${currentProgressPercent === 100 ? 'text-emerald-600' : 'text-slate-900'}`}>{currentProgressPercent}%</p>
@@ -803,7 +803,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
 
              {/* Bottom progress bar for active domain */}
              {isDomainView && (
-               <div className="absolute bottom-0 left-0 w-full z-10">
+               <div className="absolute bottom-0 left-0 z-10 w-full">
                  <div className="h-1 bg-slate-100 w-full">
                    <div className={`h-full ${activeCategoryColors.progressFill} transition-all duration-700 ease-out`} style={{ width: `${currentProgressPercent}%` }} />
                  </div>
@@ -812,7 +812,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
           </div>
 
           {/* ═══════════════ ROADMAP CONTENT ═══════════════ */}
-          <div className="space-y-10">
+          <div className="space-y-10 transition-all duration-300">
             {!isDomainView ? (
               <RoadmapDomainList
                 groupedRoadmap={groupedRoadmap}
