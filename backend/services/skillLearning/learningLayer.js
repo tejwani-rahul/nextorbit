@@ -106,7 +106,7 @@ ${instructions}
 
 RULES:
 1. Expand ALL topics from ALL modules. Do NOT drop, merge, or rename any.
-2. Each topic → 2–6 units depending on complexity. Each unit is just a title + estimated time.
+2. Each topic → 2-6 units depending on complexity. Each unit is just a title + estimated time.
 3. Unit titles must be SPECIFIC concepts, not generic. BANNED: "Introduction to X", "Overview of X", "Basics of X".
 4. Generate 2-3 learningObjectives per module.
 

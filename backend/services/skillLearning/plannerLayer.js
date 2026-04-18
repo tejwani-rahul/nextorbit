@@ -31,9 +31,9 @@ PLANNER LAYER OBJECTIVE:
 
 LEVEL DESIGN RULES:
 - beginner, intermediate, advanced must ALL be present.
-- Each level MUST include 3–5 modules (never fewer than 3).
-- Each module MUST include 3–5 topicBlueprints (variable based on module complexity).
-- Each module MUST include a moduleProject with title, description (≥12 chars), 3–4 concrete requirements, estimatedTime, and difficulty.
+- Each level MUST include 3-5 modules (never fewer than 3).
+- Each module MUST include 3-5 topicBlueprints (variable based on module complexity).
+- Each module MUST include a moduleProject with title, description (≥12 chars), 3-4 concrete requirements, estimatedTime, and difficulty.
 
 COMPLETENESS REQUIREMENTS (adapt these to "${skillName}"):
 BEGINNER must cover all foundational building blocks:
@@ -67,7 +67,7 @@ NAMING QUALITY RULES:
 - Every title must be domain-specific and concrete.
 
 TIME ESTIMATE RULES:
-- Beginner: 40–60 hours, Intermediate: 50–80 hours, Advanced: 60–100 hours
+- Beginner: 40-60 hours, Intermediate: 50-80 hours, Advanced: 60-100 hours
 - Module hours should sum to approximately the level total.
 - Topic blueprint hours should sum to approximately the module total.
 

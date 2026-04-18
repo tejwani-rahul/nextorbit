@@ -314,7 +314,7 @@ ${depContext}
 
 RULES:
 1. TOOL NAMING: Return the "tool" name EXACTLY as listed above. Do NOT rename, suffix, or abbreviate.
-   WRONG: "Node.js (Primary)", "React.js". CORRECT: "Node.js", "React".
+   WRONG: "Node.js (Primary)", "React.js", "MongoDB 7". CORRECT: "Node.js", "React", "MongoDB".
 
 2. MODULE DEPTH (by tool importance):
    - Core technologies (languages, main frameworks): 8-12 modules
@@ -509,9 +509,9 @@ IMPORTANT: The content below is just an illustrative example. You MUST generate 
 
 You must design this curriculum from TWO perspectives:
 
-👔 RECRUITER PERSPECTIVE: "If I'm interviewing a ${this.careerName} candidate about ${tool}, what MUST they know? What questions will I ask? What answers would impress me vs. disappoint me?"
+RECRUITER PERSPECTIVE: "If I'm interviewing a ${this.careerName} candidate about ${tool}, what MUST they know? What questions will I ask? What answers would impress me vs. disappoint me?"
 
-🎯 CANDIDATE PERSPECTIVE: "If I'm preparing for a ${this.careerName} role, what ${tool} knowledge do I need to confidently answer any question? What basics can't I skip? What advanced topics will set me apart? What pitfalls will I encounter in my first month on the job?"
+CANDIDATE PERSPECTIVE: "If I'm preparing for a ${this.careerName} role, what ${tool} knowledge do I need to confidently answer any question? What basics can't I skip? What advanced topics will set me apart? What pitfalls will I encounter in my first month on the job?"
 
 The learner is studying a full stack: [${allTools.join(', ')}].
 You are building the detailed syllabus for **"${tool}"** (Category: ${category}).

@@ -469,7 +469,7 @@ MANDATORY FIX RULES:
 - For "under-detailed" unit errors: add the missing units to that topic.
 - For "moduleProject" missing: add a moduleProject with title, description (≥12 chars), 4 concrete requirements, estimatedTime, difficulty.
 - Omit optional fields (description, keyPoints, resources) to save tokens.
-- All text 15–100 chars. No generic placeholders ("Requirement 1", "Learn about X").
+- All text 15-100 chars. No generic placeholders ("Requirement 1", "Learn about X").
 - Return strict JSON only, no markdown.`;
 
       console.warn(`[${label}] attempt ${attempt} failed, retrying...`);
