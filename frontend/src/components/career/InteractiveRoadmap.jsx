@@ -727,7 +727,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                       </div>
                       <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-3.5 py-1.5 shadow-sm">
                         <Clock className="w-4 h-4 text-blue-500" />
-                        <span className="text-slate-700 text-sm font-medium">{totalHours}h est.</span>
+                        <span className="text-slate-700 text-sm font-medium">
+                          {(totalHours / 240) < 1
+                            ? `${Math.floor((totalHours / 240) * 4)} weeks est.`
+                            : `${Math.floor(totalHours / 240)} months est.`}
+                        </span>
                       </div>
                     </div>
                   )}
