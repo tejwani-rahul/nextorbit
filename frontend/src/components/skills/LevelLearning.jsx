@@ -26,6 +26,13 @@ import apiClient from '../../api/axios';
 
 const normalizeTopicId = (topicId) => String(topicId || '');
 const getTopicId = (topic) => normalizeTopicId(topic?.id || topic?._id);
+const getEnrollmentSkillId = (enrollment) => {
+  if (!enrollment) return '';
+  if (typeof enrollment.skillId === 'string') return enrollment.skillId;
+  if (enrollment.skillId?._id) return String(enrollment.skillId._id);
+  if (enrollment.skill?._id) return String(enrollment.skill._id);
+  return '';
+};
 
 const LevelLearning = () => {
   const { id } = useParams();
@@ -44,11 +51,16 @@ const LevelLearning = () => {
   const error = useSelector(selectError);
   const successMessage = useSelector(selectSuccessMessage);
 
+  const hasSkillForCurrentRoute = Boolean(skill && (skill._id === id || skill.id === id));
+  const hasEnrollmentForCurrentRoute = Boolean(enrollment && getEnrollmentSkillId(enrollment) === id);
+  const hasRenderableRouteData = hasSkillForCurrentRoute && hasEnrollmentForCurrentRoute;
+
   const [activeTopicId, setActiveTopicId] = useState(null); // Track the opened topic
   const [topicQuizState, setTopicQuizState] = useState({}); // { [topicId]: { loading, error, questions, answers, submitted, score, passed, moduleId, expanded } }
   const [topicUnitResources, setTopicUnitResources] = useState({}); // { [topicId]: { loading, error, source, units } }
   const [selectedUnitState, setSelectedUnitState] = useState(null); // { topicId, unitId, unitIndex, title, unit }
   const [expandedObjectivesByModule, setExpandedObjectivesByModule] = useState({});
+  const [gateHydrating, setGateHydrating] = useState(() => !hasRenderableRouteData);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(400);
@@ -92,10 +104,29 @@ const LevelLearning = () => {
 
   useEffect(() => {
     if (id) {
-      dispatch(fetchSkillById(id));
-      dispatch(fetchSkillEnrollment(id));
+      let isMounted = true;
+      const hydrate = async () => {
+        if (!hasRenderableRouteData) {
+          setGateHydrating(true);
+        }
+        try {
+          await Promise.all([
+            dispatch(fetchSkillById(id)),
+            dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true })),
+          ]);
+        } finally {
+          if (isMounted) {
+            setGateHydrating(false);
+          }
+        }
+      };
+      hydrate();
+      return () => {
+        isMounted = false;
+      };
     }
-  }, [id, dispatch]);
+    return undefined;
+  }, [id, dispatch, hasRenderableRouteData]);
 
   useEffect(() => {
     setActiveTopicId(null);
@@ -179,7 +210,7 @@ const LevelLearning = () => {
       .catch((err) => {
         console.error('Failed to update progress:', err);
         // Revert UI by refreshing enrollment
-        dispatch(fetchSkillEnrollment(id));
+        dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
         alert(`Failed to update topic progress: ${err.message || err}`);
       });
   };
@@ -315,7 +346,7 @@ const LevelLearning = () => {
         },
       }));
 
-      dispatch(fetchSkillEnrollment(id));
+      dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
       if (clerkUser?.id) {
         dispatch(syncLearningProgress(clerkUser.id));
       }
@@ -371,7 +402,7 @@ const LevelLearning = () => {
       })
       .catch((err) => {
         console.error('Failed to update unit progress:', err);
-        dispatch(fetchSkillEnrollment(id));
+        dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
         alert(`Failed to update unit progress: ${err.message || err}`);
       });
   };
@@ -675,7 +706,11 @@ const LevelLearning = () => {
     setActiveTopicId(highlightedTopicFromQuery);
   }, [highlightedTopicFromQuery, orderedTopics]);
 
-  if (skillLoading || loading || (skill && skill._id !== id && skill.id !== id)) {
+  const shouldShowInitialSkeleton = (!hasRenderableRouteData && gateHydrating)
+    || (!hasSkillForCurrentRoute && skillLoading)
+    || (!hasEnrollmentForCurrentRoute && loading);
+
+  if (shouldShowInitialSkeleton || (skill && skill._id !== id && skill.id !== id)) {
     return <LevelLearningSkeleton />;
   }
 

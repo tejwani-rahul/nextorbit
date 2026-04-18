@@ -44,12 +44,31 @@ const TopicQuizPage = () => {
   const [moduleId, setModuleId] = useState(null);
   const [retryAtMs, setRetryAtMs] = useState(null);
   const [cooldownNow, setCooldownNow] = useState(Date.now());
+  const [gateHydrating, setGateHydrating] = useState(true);
   const inFlightQuizKeyRef = useRef(null);
 
   useEffect(() => {
     if (!id) return;
-    dispatch(fetchSkillById(id));
-    dispatch(fetchSkillEnrollment(id));
+    let isMounted = true;
+
+    const hydrateGateState = async () => {
+      setGateHydrating(true);
+      try {
+        await Promise.all([
+          dispatch(fetchSkillById(id)),
+          dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true })),
+        ]);
+      } finally {
+        if (isMounted) {
+          setGateHydrating(false);
+        }
+      }
+    };
+
+    hydrateGateState();
+    return () => {
+      isMounted = false;
+    };
   }, [id, dispatch]);
 
   useEffect(() => {
@@ -292,7 +311,7 @@ const TopicQuizPage = () => {
       setScore(serverScore);
       setPassed(serverPassed);
 
-      await dispatch(fetchSkillEnrollment(id));
+      await dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
       if (clerkUser?.id) {
         dispatch(syncLearningProgress(clerkUser.id));
       }
@@ -319,7 +338,7 @@ const TopicQuizPage = () => {
     await fetchQuiz({ force: true });
   };
 
-  const loading = skillLoading || enrollmentLoading;
+  const loading = gateHydrating || (!skill && skillLoading) || (!enrollment && enrollmentLoading);
 
   const getTheme = () => {
     if (level === 'beginner') {
