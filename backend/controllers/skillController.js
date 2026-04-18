@@ -17,7 +17,7 @@ const { enrichSkillWithResources, getTopicWithResources, getTopicUnitsWithResour
 const { processSkillChatMessage, getSkillOverview, explainTopic, getChatSessionSummary } = require('../services/skillChatService');
 const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('../schemas/skillLearningSchema');
 const { ensureSkillCompletionCertificate } = require('../services/certificateService');
-const { callLLMWithFallback, parseJSONResponse } = require('../services/roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('../services/roadmapLLMService');
 
 const VALID_LEVELS = ['beginner', 'intermediate', 'advanced'];
 const parseQuizPassThreshold = () => {
@@ -1340,7 +1340,7 @@ const generateTopicQuiz = async (req, res) => {
 
     const userPrompt = userPromptLines.join('\n');
 
-    const raw = await callLLMWithFallback(userPrompt, {
+    const raw = await callWithCascade('CHAT', userPrompt, {
       systemPrompt,
       temperature: 0.25,
       maxTokens: 1200,

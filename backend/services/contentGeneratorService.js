@@ -1,4 +1,4 @@
-const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
 const { fetchTopicResources } = require('./skillResourceService');
 
@@ -356,11 +356,11 @@ OUTPUT (strict JSON only — no markdown wrappers):
 
     // 4. Call LLM with upgraded system prompt and token budget
     console.log(`🤖 [Content Gen] Generating ${units.length} units for "${moduleName}" (${toolName}, ${difficulty})...`);
-    const llmResponse = await callLLMWithFallback(prompt, {
+    const llmResponse = await callWithCascade('CONTENT_GEN', prompt, {
       systemPrompt: `You are an elite technical course author for a career learning platform. Your content teaches developers by combining rigorous technical depth with clear, outcome-focused explanations. Follow instructional design principles: concrete before abstract, show don't tell, and always connect theory to real production use cases. Output strict JSON only — no markdown, no commentary.`,
       temperature: 0.35,
       maxTokens: 8000,
-      _label: `Content:${moduleName}`
+      _label: `ContentGen:${moduleName}`
     });
 
     const parsedData = parseJSONResponse(llmResponse);

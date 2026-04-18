@@ -14,9 +14,9 @@
 
 const { tavily } = require("@tavily/core");
 const TrendScoutResponse = require('../models/TrendScoutResponse');
-const { callRoadmapLLMGroq, parseJSONResponse } = require('./roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('./roadmapLLMService');
 
-const TREND_SIGNAL_MODEL = process.env.TREND_SCOUT_SIGNAL_MODEL  || 'llama-3.1-8b-instant';
+// Trend signal model selection is handled by the TREND_SIGNAL cascade tier in modelCascade.js
 
 // ────────────────────────────────────────
 // IN-MEMORY CACHE (Redis-ready interface)
@@ -338,11 +338,11 @@ RULES:
 - versionSignals: specific versions mentioned (e.g., "React 18", "Node 20")
 - If a category has no data, return empty array []`;
 
-    const raw = await callRoadmapLLMGroq(extractionPrompt, {
-      model: TREND_SIGNAL_MODEL,
+    const raw = await callWithCascade('TREND_SIGNAL', extractionPrompt, {
       temperature: 0.1,
       maxTokens: 1500,
-      systemPrompt: 'You are a precise data extraction system. Output strict JSON only, no markdown or explanations.'
+      systemPrompt: 'You are a precise data extraction system. Output strict JSON only, no markdown or explanations.',
+      _label: 'TrendSignal'
     });
 
     const signals = parseJSONResponse(raw);

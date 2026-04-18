@@ -5,7 +5,6 @@ const { semanticSkillSearch } = require('./skillSemanticSearchService');
 const { generateEmbedding } = require('../utils/embeddingService');
 const { runSkillRoadmapPipeline } = require('./skillLearning/roadmapPipeline');
 const {
-  SKILL_EXPANDER_MODEL,
   generateStructuredWithRetries,
 } = require('./skillLearning/generationUtils');
 
@@ -340,7 +339,7 @@ exports.expandTopicContent = async (skillId, topicId, options = {}) => {
     label: `ExpandTopic:${topicRef.title}`,
     prompt,
     schema: expansionSchema,
-    model: SKILL_EXPANDER_MODEL,
+    tier: 'SKILL_EXPANDER',
     temperature: 0.3,
     maxTokens: 1800,
     systemPrompt: 'You are a technical education content expansion API. Output valid JSON only.',
@@ -349,7 +348,7 @@ exports.expandTopicContent = async (skillId, topicId, options = {}) => {
   topicRef.aiExpansion = {
     ...expanded,
     generatedAt: new Date(),
-    model: SKILL_EXPANDER_MODEL,
+    tier: 'SKILL_EXPANDER',
     isExpanded: true,
   };
 
