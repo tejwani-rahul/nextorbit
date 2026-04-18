@@ -26,6 +26,140 @@ function isDuplicateKeyError(error) {
   return Number(error?.code) === 11000;
 }
 
+const ROLE_QUERY_PATTERNS = [
+  /\b(frontend|front[-\s]?end)\s+(dev|developer|engineer|sde)\b/i,
+  /\b(backend|back[-\s]?end)\s+(dev|developer|engineer|sde)\b/i,
+  /\bfull\s*stack\s+(dev|developer|engineer|sde)\b/i,
+  /\bsoftware\s+(dev|developer|engineer|sde)\b/i,
+  /\bweb\s+developer\b/i,
+  /\bmobile\s+developer\b/i,
+  /\bdata\s+scientist\b/i,
+  /\bdevops\s+engineer\b/i,
+  /\b(machine learning|ml)\s+engineer\b/i,
+  /\b(ui|ux)\s+designer\b/i,
+  /\b(frontend|front[-\s]?end|backend|back[-\s]?end|full\s*stack)\b.*\b(dev|developer|engineer|sde)\b/i,
+  /\bcareer\b/i,
+  /\bjob\b/i,
+  /\brole\b/i,
+  /\bposition\b/i,
+  /\bbecome\b.*\b(developer|engineer|scientist|designer)\b/i,
+  /\bhow\s+to\s+become\b/i,
+  /\broadmap\s+for\s+(becoming|getting|a|an)\b/i,
+];
+
+const ROLE_ONLY_TERMS = new Set([
+  'frontend',
+  'backend',
+  'fullstack',
+  'full-stack',
+  'web development',
+  'web developer',
+  'software development',
+  'software engineering',
+  'data science',
+  'devops',
+  'cybersecurity',
+  'frontend developer',
+  'frontend dev',
+  'backend developer',
+  'backend dev',
+  'full stack developer',
+  'full stack dev',
+  'software engineer',
+  'software dev',
+  'sde',
+  'sde1',
+  'sde2',
+  'sde3',
+  'data analyst',
+  'product manager',
+]);
+
+function tokenizeInput(value = '') {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9.+#\s-]/g, ' ')
+    .split(/[\s/_-]+/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+}
+
+function levenshteinDistance(a = '', b = '') {
+  const source = String(a);
+  const target = String(b);
+  const rows = source.length + 1;
+  const cols = target.length + 1;
+  const dp = Array.from({ length: rows }, () => Array(cols).fill(0));
+
+  for (let i = 0; i < rows; i += 1) dp[i][0] = i;
+  for (let j = 0; j < cols; j += 1) dp[0][j] = j;
+
+  for (let i = 1; i < rows; i += 1) {
+    for (let j = 1; j < cols; j += 1) {
+      const cost = source[i - 1] === target[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+
+  return dp[source.length][target.length];
+}
+
+function isNearToken(token, keyword, maxDistance = 1) {
+  if (!token || !keyword) return false;
+  if (token === keyword) return true;
+  if (token.includes(keyword) || keyword.includes(token)) return true;
+  return levenshteinDistance(token, keyword) <= maxDistance;
+}
+
+function looksLikeRoleOrCareerByFuzzyTokens(normalizedText) {
+  const tokens = tokenizeInput(normalizedText);
+  if (!tokens.length) return false;
+
+  const roleKeywords = ['career', 'job', 'role', 'position'];
+  const devKeywords = ['dev', 'developer', 'engineer', 'sde'];
+  const domainKeywords = ['frontend', 'backend', 'fullstack', 'software', 'web', 'mobile', 'data', 'devops'];
+
+  const hasRoleWord = tokens.some((token) =>
+    roleKeywords.some((keyword) => isNearToken(token, keyword, 1))
+  );
+  if (hasRoleWord) {
+    return true;
+  }
+
+  const hasDevWord = tokens.some((token) =>
+    devKeywords.some((keyword) => isNearToken(token, keyword, 2))
+  );
+  const hasDomainWord = tokens.some((token) =>
+    domainKeywords.some((keyword) => isNearToken(token, keyword, 2))
+  );
+
+  // Block role-like pairs even with typos (e.g., "bakend develper", "fronend dev").
+  return hasDevWord && hasDomainWord;
+}
+
+function assertConcreteSkillInput(skillName) {
+  const raw = String(skillName || '').trim();
+  const normalized = raw.toLowerCase();
+  if (!normalized) return;
+
+  const looksLikeRoleQuery = ROLE_QUERY_PATTERNS.some((pattern) => pattern.test(normalized))
+    || ROLE_ONLY_TERMS.has(normalized)
+    || looksLikeRoleOrCareerByFuzzyTokens(normalized);
+
+  if (!looksLikeRoleQuery) return;
+
+  const error = new Error(
+    'That looks like a career role, not a specific skill. Please enter a concrete skill such as React, Next.js, TypeScript, Node.js, SQL, Docker, or Python.'
+  );
+  error.code = 'INVALID_SKILL_INPUT';
+  error.statusCode = 400;
+  throw error;
+}
+
 /**
  * Skill Learning Service
  *
@@ -50,6 +184,7 @@ exports.analyzeSkill = async (skillName, options = {}) => {
   } = options;
 
   console.log(`[Skill Analysis] Analyzing: "${skillName}"`);
+  assertConcreteSkillInput(skillName);
 
   const normalizedName = String(skillName || '').toLowerCase().trim();
   const escapedNormalizedName = escapeRegexLiteral(normalizedName);
