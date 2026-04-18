@@ -331,7 +331,7 @@ FOR EVERY UNIT, produce a JSON object with these 7 fields:
    - Each item: a short sentence naming the mistake and a brief correction.
 6. "exampleCode" — A practical ${toolName || ''} code snippet (or null if purely conceptual).
    - Use ${currentYear} syntax and modern APIs. Include inline comments.
-   - For pitfall units: show WRONG code first (commented "// ❌ Wrong"), then CORRECT (commented "// ✅ Correct").
+   - For pitfall units: show WRONG code first (commented "// Wrong"), then CORRECT (commented "// Correct").
 7. "challenge" — Required for practice/capstone, optional for real-world-case, null for concept/deep-dive/pattern/pitfall:
    { "prompt": "What to build...", "hints": ["Hint 1", "Hint 2"], "starterCode": "// optional starter" }
 
