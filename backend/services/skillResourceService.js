@@ -1,5 +1,6 @@
 const { tavily } = require('@tavily/core');
 const Skill = require('../models/Skill');
+const { generateUnitLearningContent } = require('./contentGeneratorService');
 
 /**
  * Skill Resource Service  —  Tavily-Powered
@@ -351,6 +352,57 @@ async function getTopicUnitsWithResources(skillId, topicId) {
   }
 
   let generatedAny = false;
+  let generatedContent = false;
+  let generatedResources = false;
+
+  const unitsMissingDescriptions = units.filter((unit) => !String(unit?.description || '').trim());
+
+  if (unitsMissingDescriptions.length) {
+    try {
+      const moduleName = locatedTopic?.moduleRef?.title || topicRef.title || 'Skill Module';
+      const contentContext = {
+        careerName: skill.name || 'Software Developer',
+        toolName: topicRef.title || '',
+        category: locatedTopic?.levelRef?.level || locatedTopic?.levelRef?.title || '',
+        difficulty: locatedTopic?.levelRef?.level || 'intermediate'
+      };
+
+      const generatedUnits = await generateUnitLearningContent(moduleName, unitsMissingDescriptions, contentContext);
+
+      for (const unit of unitsMissingDescriptions) {
+        const unitTitle = String(unit.title || '').toLowerCase().trim();
+        if (!unitTitle) continue;
+
+        let generatedUnit = generatedUnits.find((candidate) =>
+          String(candidate?.title || '').toLowerCase().trim() === unitTitle
+        );
+
+        if (!generatedUnit) {
+          generatedUnit = generatedUnits.find((candidate) => {
+            const generatedTitle = String(candidate?.title || '').toLowerCase().trim();
+            return generatedTitle && (generatedTitle.includes(unitTitle) || unitTitle.includes(generatedTitle));
+          });
+        }
+
+        if (!generatedUnit) continue;
+
+        unit.description = generatedUnit.description || unit.description || '';
+        unit.whyItMatters = generatedUnit.whyItMatters || unit.whyItMatters || null;
+        unit.keyTakeaways = Array.isArray(generatedUnit.keyTakeaways) ? generatedUnit.keyTakeaways : (unit.keyTakeaways || []);
+        unit.commonMistakes = Array.isArray(generatedUnit.commonMistakes) ? generatedUnit.commonMistakes : (unit.commonMistakes || null);
+        unit.exampleCode = generatedUnit.exampleCode || unit.exampleCode || null;
+        unit.challenge = generatedUnit.challenge && typeof generatedUnit.challenge === 'object'
+          ? generatedUnit.challenge
+          : (unit.challenge || null);
+        unit.isEnriched = true;
+        generatedAny = true;
+        generatedContent = true;
+      }
+    } catch (error) {
+      console.warn(`⚠️ [Skill Resources] Unit content generation skipped: ${error.message}`);
+    }
+  }
+
   const unitsMissingResources = units
     .map((unit, index) => ({ unit, index }))
     .filter(({ unit }) => !hasResourceData(unit.resources));
@@ -364,6 +416,7 @@ async function getTopicUnitsWithResources(skillId, topicId) {
     unit.isEnriched = hasResourceData(unit.resources);
     unit.resourcesGeneratedAt = new Date();
     generatedAny = true;
+    generatedResources = true;
   });
 
   if (generatedAny) {
@@ -374,7 +427,9 @@ async function getTopicUnitsWithResources(skillId, topicId) {
   return {
     topicId: topicRef.id || topicRef._id?.toString(),
     topicTitle: topicRef.title,
-    source: generatedAny ? 'generated' : 'cache',
+    source: generatedResources
+      ? (generatedContent ? 'generated_content_and_resources' : 'generated_resources')
+      : (generatedContent ? 'generated_content' : 'cache'),
     units: units.map((unit) => ({
       id: unit.id || unit._id?.toString(),
       title: unit.title,

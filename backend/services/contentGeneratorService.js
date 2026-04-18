@@ -1,6 +1,5 @@
 const { callWithCascade, parseJSONResponse } = require('./roadmapLLMService');
 const CareerRoadmap = require('../models/CareerRoadmap');
-const { fetchTopicResources } = require('./skillResourceService');
 
 // -------------------------------------------------------
 // TYPE-SPECIFIC CONTENT INSTRUCTIONS
@@ -92,6 +91,12 @@ const parsedRetryTtl = Number.parseInt(process.env.RESOURCE_FETCH_RETRY_TTL_MS |
 const RESOURCE_FETCH_RETRY_TTL_MS = Number.isFinite(parsedRetryTtl) && parsedRetryTtl > 0
   ? parsedRetryTtl
   : DEFAULT_RESOURCE_RETRY_TTL_MS;
+
+function getFetchTopicResources() {
+  // Lazy import prevents circular dependency when skill services consume content generation.
+  // eslint-disable-next-line global-require
+  return require('./skillResourceService').fetchTopicResources;
+}
 
 function hasNonEmptyResources(resources) {
   if (!resources || typeof resources !== 'object') return false;
@@ -214,6 +219,7 @@ exports.enrichRoadmapUnitResources = async (
     let fetchedResources = { ...EMPTY_RESOURCES };
     let fetchStatus = 'empty';
     try {
+      const fetchTopicResources = getFetchTopicResources();
       fetchedResources = normalizeResources(await fetchTopicResources(resourceQuery, resourceSkillName));
       if (hasNonEmptyResources(fetchedResources)) {
         fetchStatus = 'success';
@@ -268,7 +274,7 @@ exports.enrichRoadmapUnitResources = async (
  * @param {string} context.category - e.g., "Frontend"
  * @param {string} context.difficulty - e.g., "intermediate"
  */
-exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName, units, context = {}) => {
+async function generateUnitLearningContent(moduleName, units, context = {}) {
   try {
     const { careerName = 'Software Developer', toolName = '', category = '', difficulty = 'intermediate' } = context;
     const currentYear = new Date().getFullYear();
@@ -369,6 +375,19 @@ OUTPUT (strict JSON only — no markdown wrappers):
       throw new Error('Invalid structure returned from LLM');
     }
 
+    return parsedData.enrichedUnits;
+  } catch (error) {
+    console.error(`❌ [Content Gen] Failed for "${moduleName}": ${error.message}`);
+    throw error;
+  }
+}
+
+exports.generateUnitLearningContent = generateUnitLearningContent;
+
+exports.enrichModuleContent = async (blueprintId, domainId, topicId, moduleName, units, context = {}) => {
+  try {
+    const generatedUnits = await generateUnitLearningContent(moduleName, units, context);
+
     // 5. Update the Shared Blueprint in MongoDB
     const blueprint = await CareerRoadmap.findById(blueprintId);
     if (!blueprint) throw new Error('Blueprint not found');
@@ -394,13 +413,13 @@ OUTPUT (strict JSON only — no markdown wrappers):
             const existingTitle = existingUnit.title.toLowerCase().trim();
 
             // Try exact title match first
-            let generatedUnit = parsedData.enrichedUnits.find(g =>
+            let generatedUnit = generatedUnits.find(g =>
               g.title.toLowerCase().trim() === existingTitle
             );
 
             // Fuzzy fallback: partial match (handles minor LLM rephrasing)
             if (!generatedUnit) {
-              generatedUnit = parsedData.enrichedUnits.find(g => {
+              generatedUnit = generatedUnits.find(g => {
                 const genTitle = g.title.toLowerCase().trim();
                 return existingTitle.includes(genTitle) || genTitle.includes(existingTitle);
               });
@@ -449,7 +468,7 @@ OUTPUT (strict JSON only — no markdown wrappers):
       return updatedTopic.units;
     } else {
       console.warn(`⚠️ [Content Gen] No updates were applied for "${moduleName}". Check ID matching.`);
-      return parsedData.enrichedUnits; // Fallback
+      return generatedUnits; // Fallback
     }
 
   } catch (error) {
