@@ -1,6 +1,5 @@
 const { learningLevelExpansionSchema } = require('../../schemas/skillLearningSchema');
 const {
-  SKILL_BUILDER_MODEL,
   wait,
   slugifyFragment,
   sanitizeGeneratedSkillPayload,
@@ -235,8 +234,8 @@ async function expandSingleLevel(skillName, levelData) {
     label: `Learning:${skillName}:${levelName}`,
     prompt,
     schema: learningLevelExpansionSchema,
-    model: SKILL_BUILDER_MODEL,
-    temperature: 0.1,
+    tier: 'SKILL_EXPANDER',
+    temperature: 0.3,
     maxTokens: 5000,
     systemPrompt: `You are a curriculum JSON API. Expand topics into units for the ${levelName} level of "${skillName}". Output only titles and time estimates. Strict JSON, no markdown.`,
     preprocessForValidation: (payload) => ensurePlannerCoverage(levelData, payload),

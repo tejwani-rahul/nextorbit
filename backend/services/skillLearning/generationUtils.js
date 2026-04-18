@@ -1,4 +1,4 @@
-const { callLLMWithFallback, parseJSONResponse } = require('../roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('../roadmapLLMService');
 
 const SKILL_PLANNER_MODEL = process.env.SKILL_PLANNER_MODEL || 'llama-3.3-70b-versatile';
 const SKILL_BUILDER_MODEL = process.env.SKILL_BUILDER_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct';
@@ -427,21 +427,26 @@ async function generateStructuredWithRetries({
   prompt,
   schema,
   model,
+  tier,
   temperature,
   maxTokens,
   systemPrompt,
   preprocessForValidation = (payload) => payload,
 }) {
+  // Resolve which cascade tier to use.
+  // Callers that explicitly pass `tier` take precedence (new API).
+  // Legacy callers that pass `model` are routed through SKILL_ROADMAP by default.
+  const cascadeTier = tier || 'SKILL_ROADMAP';
+
   let lastError;
   let retryPrompt = prompt;
 
   for (let attempt = 1; attempt <= MAX_VALIDATION_RETRIES; attempt++) {
     try {
-      const response = await callLLMWithFallback(retryPrompt, {
+      const response = await callWithCascade(cascadeTier, retryPrompt, {
         systemPrompt,
         temperature,
         maxTokens,
-        groqModel: model,
         _label: `${label}:attempt-${attempt}`,
       });
 

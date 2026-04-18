@@ -1,6 +1,5 @@
 const { plannerOutputSchema } = require('../../schemas/skillLearningSchema');
 const {
-  SKILL_PLANNER_MODEL,
   normalizeGeneratedIdsAndOrder,
   sanitizeGeneratedSkillPayload,
   generateStructuredWithRetries,
@@ -131,7 +130,7 @@ async function generateSkillRoadmapPlan(skillName, context = {}) {
     label: `Planner:${skillName}`,
     prompt,
     schema: plannerOutputSchema,
-    model: SKILL_PLANNER_MODEL,
+    tier: 'SKILL_ROADMAP',
     temperature: 0.2,
     maxTokens: 8000,
     systemPrompt: `You are a curriculum architecture planner API for "${skillName}". Generate a comprehensive plan with 3-5 modules per level, 3-5 topic blueprints per module, and a moduleProject for each module. Output strict JSON only.`,

@@ -2,6 +2,42 @@ const axios = require('axios');
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const HUGGINGFACE_API_URL = 'https://router.huggingface.co/v1/chat/completions';
+
+// -------------------------------------------------------
+// RATE LIMIT ERROR — thrown when retry-after exceeds threshold
+// The cascade engine catches this and skips to the next model
+// instead of stalling the entire pipeline.
+// -------------------------------------------------------
+
+class RateLimitError extends Error {
+  /**
+   * @param {object} opts
+   * @param {string} opts.provider   – 'groq' | 'openrouter' | 'hf'
+   * @param {string} opts.model      – model identifier
+   * @param {number} opts.retryAfterMs – how long the provider wants us to wait
+   */
+  constructor({ provider, model, retryAfterMs }) {
+    super(
+      `[${provider}] Rate-limited on "${model}" — retry-after ${
+        (retryAfterMs / 1000).toFixed(1)
+      }s exceeds the cascade wait threshold`
+    );
+    this.name         = 'RateLimitError';
+    this.provider     = provider;
+    this.model        = model;
+    this.retryAfterMs = retryAfterMs;
+    this.isRateLimit  = true;  // fast detection without instanceof
+  }
+}
+
+// Maximum time (ms) to wait on a 429 before giving up and switching models.
+// Below this threshold: wait and retry the same model.
+// Above this threshold: throw RateLimitError so the cascade picks the next model.
+const RATE_LIMIT_WAIT_THRESHOLD_MS = (() => {
+  const parsed = parseInt(process.env.RATE_LIMIT_WAIT_THRESHOLD_MS || '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 10000; // default 10 s
+})();
 
 // Default models per provider
 const GROQ_ARCHITECT_MODEL = process.env.GROQ_ARCHITECT_MODEL || "llama-3.3-70b-versatile";
@@ -138,36 +174,36 @@ class ModelRateLimiter {
     this._processing = true;
 
     try {
-    const now = Date.now();
+      const now = Date.now();
 
-    if (now < this.blockedUntil) {
-      return;
-    }
+      if (now < this.blockedUntil) {
+        return;
+      }
 
-    this.requestTimestamps = this.requestTimestamps.filter(
-      (t) => now - t < 60000
-    );
+      this.requestTimestamps = this.requestTimestamps.filter(
+        (t) => now - t < 60000
+      );
 
-    while (this.queue.length > 0) {
-      const job = this.queue[0];
+      while (this.queue.length > 0) {
+        const job = this.queue[0];
 
-      const rpmExceeded =
-        this.requestTimestamps.length >=
-        this.requestsPerMinute;
+        const rpmExceeded =
+          this.requestTimestamps.length >=
+          this.requestsPerMinute;
 
-      const effectiveTokensNeeded = Math.min(job.tokensNeeded, this.tokenCapacity);
-      const tokensInsufficient = this.currentTokens < effectiveTokensNeeded;
+        const effectiveTokensNeeded = Math.min(job.tokensNeeded, this.tokenCapacity);
+        const tokensInsufficient = this.currentTokens < effectiveTokensNeeded;
 
-      if (rpmExceeded || tokensInsufficient) break;
+        if (rpmExceeded || tokensInsufficient) break;
 
-      this.currentTokens -= effectiveTokensNeeded;
-      this.requestTimestamps.push(now);
+        this.currentTokens -= effectiveTokensNeeded;
+        this.requestTimestamps.push(now);
 
-      this.queue.shift();
-      job.resolve();
-    }
-  } finally {
-    this._processing = false;
+        this.queue.shift();
+        job.resolve();
+      }
+    } finally {
+      this._processing = false;
     }
   }
 }
@@ -286,18 +322,19 @@ registerLimiter(GROQ_ARCHITECT_MODEL, {
   defaultRpm: 30
 });
 
+// GROQ_INTEGRATION_MODEL is now scout-17b (lighter, separate TPM budget from architect)
 registerLimiter(GROQ_INTEGRATION_MODEL, {
   tpmEnvName: 'GROQ_INTEGRATION_MODEL_TPM',
   rpmEnvName: 'GROQ_INTEGRATION_MODEL_RPM',
-  defaultTpm: 12000,
+  defaultTpm: 30000,  // meta-llama/llama-4-scout-17b: 30,000 TPM (verified from Groq console limits page)
   defaultRpm: 30
 });
 
 registerLimiter(GROQ_BUILDER_MODEL, {
   tpmEnvName: 'GROQ_BUILDER_MODEL_TPM',
   rpmEnvName: 'GROQ_BUILDER_MODEL_RPM',
-  defaultTpm: 30000,
-  defaultRpm: 60
+  defaultTpm: 30000,  // meta-llama/llama-4-scout-17b: 30,000 TPM (verified from Groq console limits page)
+  defaultRpm: 30
 });
 
 registerLimiter(SKILL_PLANNER_MODEL, {
@@ -310,31 +347,34 @@ registerLimiter(SKILL_PLANNER_MODEL, {
 registerLimiter(SKILL_BUILDER_MODEL, {
   tpmEnvName: 'SKILL_BUILDER_MODEL_TPM',
   rpmEnvName: 'SKILL_BUILDER_MODEL_RPM',
-  defaultTpm: 30000,
-  defaultRpm: 60
+  defaultTpm: 30000,  // meta-llama/llama-4-scout-17b: 30,000 TPM (verified from Groq console limits page)
+  defaultRpm: 30
 });
 
 registerLimiter(SKILL_EXPANDER_MODEL, {
   tpmEnvName: 'SKILL_EXPANDER_MODEL_TPM',
   rpmEnvName: 'SKILL_EXPANDER_MODEL_RPM',
-  defaultTpm: 30000,
-  defaultRpm: 60
+  defaultTpm: 30000,  // meta-llama/llama-4-scout-17b: 30,000 TPM (verified from Groq console limits page)
+  defaultRpm: 30
 });
 
 registerLimiter(SKILL_CHAT_MODEL, {
   tpmEnvName: 'SKILL_CHAT_MODEL_TPM',
   rpmEnvName: 'SKILL_CHAT_MODEL_RPM',
-  defaultTpm: 12000,
-  defaultRpm: 30
+  defaultTpm: 6000,   // llama-3.1-8b-instant: 6,000 TPM (free tier) — https://console.groq.com/docs/rate-limits
+  defaultRpm: 30      // if SKILL_CHAT_MODEL is overridden to 70b, set SKILL_CHAT_MODEL_TPM=12000 in .env
 });
 
 
 
+// Conservative fallback for any Groq model NOT explicitly registered above.
+// Uses 6,000 TPM (the lower free-tier limit) to avoid unintentional rate limit violations.
+// Override for your specific model with GROQ_UNREGISTERED_MODEL_TPM in .env if needed.
 const FALLBACK_GROQ_MODEL_TPM = parsePositiveInt(
   process.env.GROQ_UNREGISTERED_MODEL_TPM,
   parsePositiveInt(
     process.env.GROQ_DEFAULT_MODEL_TPM,
-    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_TPM, 12000)
+    parsePositiveInt(process.env.DEFAULT_GROQ_MODEL_TPM, 6000)  // conservative: free tier lower bound
   )
 );
 
@@ -380,7 +420,7 @@ async function callRoadmapLLM(prompt, options = {}, retries = 3, delay = 5000) {
   }
 
   try {
-    console.log(`🤖 [RoadmapLLM] Calling ${model}...`);
+    console.log(`🤖 [RoadmapLLM] Calling OpenRouter (${model})...`);
 
     const headers = {
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -412,12 +452,31 @@ async function callRoadmapLLM(prompt, options = {}, retries = 3, delay = 5000) {
     return content;
 
   } catch (error) {
-    if (error.response && error.response.status === 429 && retries > 0) {
-      console.log(`⚠️ [RoadmapLLM] Rate limit (429). Retrying in ${delay}ms...`);
-      await new Promise(r => setTimeout(r, delay));
-      return callRoadmapLLM(prompt, options, retries - 1, delay * 2);
+    const status = error.response?.status;
+    const responseHeaders = error.response?.headers || {};
+
+    if (status === 429) {
+      const retryDelayMs = parseRetryAfterMs(
+        getHeaderValue(responseHeaders, 'retry-after')
+      ) || delay;
+
+      if (retryDelayMs > RATE_LIMIT_WAIT_THRESHOLD_MS) {
+        console.warn(
+          `⏱️  [RoadmapLLM] OpenRouter 429 for "${model}" — retry-after ${
+            (retryDelayMs / 1000).toFixed(1)
+          }s exceeds threshold. Escalating to cascade.`
+        );
+        throw new RateLimitError({ provider: 'openrouter', model, retryAfterMs: retryDelayMs });
+      }
+
+      if (retries > 0) {
+        console.log(`⚠️  [RoadmapLLM] OpenRouter 429. Waiting ${retryDelayMs}ms then retrying...`);
+        await new Promise(r => setTimeout(r, retryDelayMs));
+        return callRoadmapLLM(prompt, options, retries - 1, retryDelayMs * 2);
+      }
     }
-    console.error(`❌ [RoadmapLLM] Error: ${error.message}`);
+
+    console.error(`❌ [RoadmapLLM] OpenRouter Error: ${error.message}`);
     throw error;
   }
 }
@@ -488,11 +547,26 @@ async function callRoadmapLLMGroq(prompt, options = {}, retries = 2, delay = 500
 
     const status = error.response?.status;
 
-    if (status === 429 && retries > 0) {
+    if (status === 429) {
       const retryDelayMs = getGroqRetryDelayMs(responseHeaders, delay);
-      console.warn(`⚠️ [RoadmapLLM] Groq 429 for ${model}. Retrying in ${retryDelayMs}ms...`);
-      await sleep(retryDelayMs);
-      return callRoadmapLLMGroq(prompt, options, retries - 1, Math.min(retryDelayMs * 2, 60000));
+
+      if (retryDelayMs > RATE_LIMIT_WAIT_THRESHOLD_MS) {
+        // Too long to wait — signal the cascade to switch models immediately.
+        console.warn(
+          `⏱️  [RoadmapLLM] Groq 429 for "${model}" — retry-after ${
+            (retryDelayMs / 1000).toFixed(1)
+          }s exceeds threshold (${
+            (RATE_LIMIT_WAIT_THRESHOLD_MS / 1000).toFixed(1)
+          }s). Escalating to cascade.`
+        );
+        throw new RateLimitError({ provider: 'groq', model, retryAfterMs: retryDelayMs });
+      }
+
+      if (retries > 0) {
+        console.warn(`⚠️  [RoadmapLLM] Groq 429 for "${model}". Waiting ${retryDelayMs}ms then retrying...`);
+        await sleep(retryDelayMs);
+        return callRoadmapLLMGroq(prompt, options, retries - 1, Math.min(retryDelayMs * 2, 60000));
+      }
     }
 
     if (status === 400) {
@@ -538,34 +612,112 @@ function parseJSONResponse(content) {
 }
 
 /**
- * UNIFIED LLM CALLER — Groq Primary, OpenRouter Fallback
+ * Call Hugging Face API
  */
-async function callLLMWithFallback(prompt, options = {}) {
-  const startTime = Date.now();
-  const label = options._label || 'LLM';
+async function callRoadmapLLMHuggingFace(prompt, options = {}, retries = 2, delay = 5000) {
+  const {
+    systemPrompt = 'You are a career roadmap architect. Output strict JSON only.',
+    model = 'moonshotai/Kimi-K2-Instruct-0905:novita',
+    temperature = 0.2,
+    maxTokens = 10000
+  } = options;
 
-  try {
-    const result = await callRoadmapLLMGroq(prompt, {
-      ...options,
-      model: options.groqModel || options.model || DEFAULT_GROQ_MODEL
-    });
-    console.log(`⚡ [${label}] Groq OK in ${Date.now() - startTime}ms`);
-    return result;
-  } catch (error) {
-    console.warn(`⚠️ [${label}] Groq failed, trying OpenRouter...`);
+  if (!process.env.HF_TOKEN) {
+    throw new Error('HF_TOKEN not configured');
   }
 
-  const result = await callRoadmapLLM(prompt, {
-    ...options,
-    model: options.openRouterModel || options.model || DEFAULT_OPENROUTER_MODEL
-  });
-  console.log(`🤖 [${label}] OpenRouter OK in ${Date.now() - startTime}ms`);
-  return result;
+  try {
+    console.log(`🤗 [RoadmapLLM] Calling Hugging Face (${model})...`);
+
+    const headers = {
+      Authorization: `Bearer ${process.env.HF_TOKEN}`,
+      'Content-Type': 'application/json'
+    };
+
+    const payload = {
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: prompt }
+      ],
+      temperature,
+      max_tokens: maxTokens,
+      response_format: { type: "json_object" }
+    };
+
+    const response = await axios.post(
+      HUGGINGFACE_API_URL,
+      payload,
+      { headers, timeout: 120000 }
+    );
+
+    const content = response.data?.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error('Empty response from Hugging Face');
+    }
+
+    return content;
+
+  } catch (error) {
+    const status = error.response?.status;
+    const responseHeaders = error.response?.headers || {};
+
+    if (status === 429) {
+      const retryDelayMs = parseRetryAfterMs(
+        getHeaderValue(responseHeaders, 'retry-after')
+      ) || delay;
+
+      if (retryDelayMs > RATE_LIMIT_WAIT_THRESHOLD_MS) {
+        console.warn(
+          `⏱️  [RoadmapLLM] HuggingFace 429 for "${model}" — retry-after ${
+            (retryDelayMs / 1000).toFixed(1)
+          }s exceeds threshold. Escalating to cascade.`
+        );
+        throw new RateLimitError({ provider: 'hf', model, retryAfterMs: retryDelayMs });
+      }
+
+      if (retries > 0) {
+        console.log(`⚠️  [RoadmapLLM] HuggingFace 429. Waiting ${retryDelayMs}ms then retrying...`);
+        await new Promise(r => setTimeout(r, retryDelayMs));
+        return callRoadmapLLMHuggingFace(prompt, options, retries - 1, retryDelayMs * 2);
+      }
+    }
+
+    console.error(`❌ [RoadmapLLM] Hugging Face Error:`, error.response?.data?.error || error.message);
+    throw error;
+  }
+}
+
+/**
+ * UNIFIED LLM CALLER — Backward-compatibility shim.
+ *
+ * Legacy callers that previously used this function are gradually being
+ * migrated to callWithCascade() directly.  Until migration is complete
+ * this wrapper uses the CONTENT_GEN tier cascade, which replicates the
+ * old Groq-primary / OpenRouter-fallback behaviour through the env config.
+ *
+ * @deprecated  Prefer callWithCascade(tier, prompt, options) for new code.
+ */
+async function callLLMWithFallback(prompt, options = {}) {
+  return getCascade()('CONTENT_GEN', prompt, options);
+}
+
+// Lazy-cached reference to break circular dependency (modelCascade → roadmapLLMService).
+// Resolved once on first call, then reused directly for all subsequent calls.
+let _cascadeRef = null;
+function getCascade() {
+  if (!_cascadeRef) _cascadeRef = require('./modelCascade').callWithCascade;
+  return _cascadeRef;
 }
 
 module.exports = {
   callRoadmapLLM,
   callRoadmapLLMGroq,
+  callRoadmapLLMHuggingFace,
   callLLMWithFallback,
   parseJSONResponse,
+  RateLimitError,
+  // Re-exported for convenience so callers only need one import.
+  // Delegates to getCascade() to safely break the circular require.
+  callWithCascade: (...args) => getCascade()(...args),
 };
