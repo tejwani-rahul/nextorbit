@@ -314,7 +314,7 @@ ${depContext}
 
 RULES:
 1. TOOL NAMING: Return the "tool" name EXACTLY as listed above. Do NOT rename, suffix, or abbreviate.
-   WRONG: "Node.js (Primary)", "React.js", "MongoDB 7". CORRECT: "Node.js", "React", "MongoDB".
+   WRONG: "Node.js (Primary)", "React.js", "MongoDB 7", "JavaScript (ES2024)", "Docker 24". CORRECT: "Node.js", "React", "MongoDB", "JavaScript", "Docker".
 
 2. MODULE DEPTH (by tool importance):
    - Core technologies (languages, main frameworks): 8-12 modules
@@ -608,7 +608,7 @@ IMPORTANT: Study these TWO examples carefully. Notice how they have DIFFERENT nu
           "topicTitle": "<Specific Topic A — e.g., a performance or internals topic>",
           "description": "<Outcome: what the learner CAN DO>",
           "difficulty": "advanced",
-          "estimatedHours": 6,
+          "estimatedHours": 3,
           "units": [
             { "title": "<Specific internal mechanism of ${tool}>", "type": "concept" },
             { "title": "<Source-level deep dive into how ${tool} handles this>", "type": "deep-dive" },
@@ -621,7 +621,7 @@ IMPORTANT: Study these TWO examples carefully. Notice how they have DIFFERENT nu
           "topicTitle": "<Specific Topic B — e.g., a deployment or integration topic>",
           "description": "<Outcome: what the learner CAN DO>",
           "difficulty": "intermediate",
-          "estimatedHours": 4,
+          "estimatedHours": 2,
           "units": [
             { "title": "<Key concept for this deployment scenario>", "type": "concept" },
             { "title": "<Case Study: How Company X solved this in production>", "type": "real-world-case" },

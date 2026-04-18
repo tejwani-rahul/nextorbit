@@ -708,7 +708,10 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
                   <p className={`font-semibold uppercase tracking-tight opacity-90 ${activeCategoryColors.text} ${isDomainView ? 'text-xs md:text-sm' : 'text-sm md:text-base'}`}>
                     {isDomainView 
                       ? `${groupTopicsByModule(activeDomainData.topics).length} modules · ${activeDomainData.topics.length} topics · ${domainProg.done} of ${domainProg.total} lessons completed`
-                      : `${totalModules} modules · ${totalUnits} lessons · ~${totalHours} hours`}
+                      : `${totalModules} modules · ${totalUnits} lessons · ~${(totalHours / 240) < 1 
+                          ? `${Math.round((totalHours / 240) * 4)} weeks est.`
+                          : `${Math.floor(totalHours / 240)} months est.` // Changed here to floor the integer
+                        }`}
                   </p>
 
                   {/* Stat pills (only when not active domain) */}
