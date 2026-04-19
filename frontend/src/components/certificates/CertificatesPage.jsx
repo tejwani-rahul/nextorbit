@@ -70,23 +70,32 @@ const CertificatesPage = () => {
     fetchCertificates();
   }, [dataLoaded]);
 
-  const handleDownload = async (skillId, skillName) => {
+  const handleDownload = async (skillId, skillName, level = null) => {
     try {
-      const response = await apiClient.get(`/certificates/generate/${skillId}`, {
+      let url = `/certificates/generate/${skillId}`;
+      if (level) {
+        url += `?level=${level.toLowerCase()}`;
+      }
+
+      const response = await apiClient.get(url, {
         responseType: 'blob',
       });
 
       const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
+      const urlBlob = window.URL.createObjectURL(blob);
       
       const link = document.createElement('a');
-      link.href = url;
-      link.download = `NextOrbit_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`;
+      link.href = urlBlob;
+      const fileName = level 
+        ? `NextOrbit_${level.charAt(0).toUpperCase() + level.slice(1)}_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`
+        : `NextOrbit_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`;
+      
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       
       document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      window.URL.revokeObjectURL(urlBlob);
     } catch (err) {
       console.error('[Certificates] Download failed:', err);
       alert(err.response?.data?.message || 'Failed to download certificate');
@@ -296,7 +305,7 @@ const CertificatesPage = () => {
                     {/* Actions footer */}
                     <div className="flex gap-3 mt-auto relative border-t-0 p-0">
                       <button
-                        onClick={() => handleDownload(cert.skill?._id, cert.careerPath)}
+                        onClick={() => handleDownload(cert.skill?._id, cert.careerPath, cert.level)}
                         className={`flex-1 flex items-center justify-center gap-2 px-4 py-[14px] ${colors.bg} text-white rounded-[16px] text-[16px] font-semibold hover:opacity-90 active:scale-[0.98] transition-all shadow-sm`}
                       >
                         Download

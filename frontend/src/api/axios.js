@@ -97,13 +97,28 @@ apiClient.interceptors.request.use(
 // Response interceptor for error handling
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error.response?.status;
 
     // On auth errors, let Clerk handle the redirect
     if (status === 401 || status === 403) {
       console.warn('[API CLIENT] Authentication error - user may need to sign in');
-      // Clerk's <RedirectToSignIn> component handles redirect
+    }
+
+    // Handle Blob error responses (common when responseType is 'blob')
+    if (error.response?.data instanceof Blob && error.response.data.type === 'application/json') {
+      try {
+        const text = await error.response.data.text();
+        const data = JSON.parse(text);
+        if (data.message) {
+          const normalizedError = new Error(data.message);
+          normalizedError.response = error.response;
+          normalizedError.status = status;
+          return Promise.reject(normalizedError);
+        }
+      } catch (e) {
+        console.error('[API CLIENT] Failed to parse blob error:', e);
+      }
     }
 
     const normalizedError = new Error(toUserFriendlyApiErrorMessage(error));
