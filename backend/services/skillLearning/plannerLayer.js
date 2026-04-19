@@ -15,6 +15,7 @@ Design the HIGH-LEVEL roadmap architecture for a comprehensive, professional-gra
 INPUT CONTRACT:
 - The input MUST be a concrete technical skill or tool (examples: "React", "Next.js", "TypeScript", "Node.js", "PostgreSQL", "Docker").
 - Treat career/job-role inputs (examples: "Frontend Developer", "Software Engineer", "Data Scientist") as INVALID for this planner.
+- If the skill name has spelling errors or poor casing, correct them in your output (e.g., "reactjs" → "React", "Next js" → "Next.js", "docker" → "Docker", "ml" → "Machine Learning").
 - Do not broaden "${skillName}" into a career-track curriculum. Keep it strictly skill-scoped.
 
 ${targetLevel ? `Target Level Focus: ${targetLevel}` : ''}
