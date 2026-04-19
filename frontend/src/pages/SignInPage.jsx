@@ -165,6 +165,8 @@ export default function SignInPage() {
       setError('Incorrect password. Please try again.');
     } else if (errorCode === 'form_identifier_not_found') {
       setError('No account found with this email. Please sign up first.');
+    } else if (errorCode === 'form_identifier_invalid' || errorCode === 'form_param_format_invalid' || errorMessage.toLowerCase().includes('identifier is invalid')) {
+      setError('Please enter a valid email address.');
     } else {
       setError(errorMessage);
     }
