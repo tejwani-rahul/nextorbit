@@ -159,6 +159,29 @@ exports.generateCertificate = async (req, res) => {
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
     const centerX = pageWidth / 2;
+    const contentWidth = pageWidth - 180;
+
+    // Keep dynamic strings on one line and prevent layout collisions.
+    const drawCenteredSingleLine = (text, y, maxFontSize, minFontSize, color = '#111827') => {
+      let fontSize = maxFontSize;
+      const safeText = (text || '').toString();
+
+      while (fontSize > minFontSize) {
+        doc.fontSize(fontSize).font('Helvetica-Bold');
+        if (doc.widthOfString(safeText) <= contentWidth) break;
+        fontSize -= 1;
+      }
+
+      doc.fontSize(fontSize)
+        .fillColor(color)
+        .font('Helvetica-Bold')
+        .text(safeText, centerX - contentWidth / 2, y, {
+          width: contentWidth,
+          align: 'center',
+          lineBreak: false,
+          ellipsis: true,
+        });
+    };
     
     // ===== BACKGROUND GRADIENT EFFECT =====
     // Light cream/gold gradient background
@@ -294,10 +317,7 @@ exports.generateCertificate = async (req, res) => {
        .stroke('#10B981');
     
     // User Name
-    doc.fontSize(32)
-       .fillColor('#065F46')
-       .font('Helvetica-Bold')
-       .text(user.fullName, 0, nameBoxY + 12, { align: 'center', width: pageWidth });
+    drawCenteredSingleLine(user.fullName, nameBoxY + 12, 32, 20, '#065F46');
     
     // ===== ACHIEVEMENT STATEMENT =====
     const prettyLevel = isLevelScope
@@ -314,10 +334,7 @@ exports.generateCertificate = async (req, res) => {
        .text(achievementLine, 0, 320, { align: 'center', width: pageWidth });
     
     // ===== CAREER PATH NAME =====
-    doc.fontSize(26)
-       .fillColor('#1e3a5f')
-       .font('Helvetica-Bold')
-       .text(skill.name, 0, 345, { align: 'center', width: pageWidth });
+    drawCenteredSingleLine(skill.name, 345, 26, 16, '#1e3a5f');
     
     // Skill category badge
     doc.roundedRect(centerX - 60, 380, 120, 24, 12)
@@ -327,15 +344,22 @@ exports.generateCertificate = async (req, res) => {
        .font('Helvetica-Bold')
        .text(skill.category.toUpperCase(), 0, 386, { align: 'center', width: pageWidth });
     
-    // ===== COMPLETION DETAILS =====
+     // ===== COMPLETION DETAILS =====
     const completionDateFormatted = certificate.completionDate.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
     
-    // Date section
-    const detailsY = 420;
+     // Date and certificate ID section
+     const detailsY = 416;
+
+     // Visual divider between the 2 detail columns
+     doc.moveTo(centerX, detailsY - 6)
+       .lineTo(centerX, detailsY + 38)
+       .lineWidth(0.8)
+       .stroke('#D1D5DB');
+
     doc.fontSize(11)
        .fillColor('#6b7280')
        .font('Helvetica')
@@ -358,7 +382,7 @@ exports.generateCertificate = async (req, res) => {
        .text(certificate.certificateId, centerX + 30, detailsY + 16, { width: 150, align: 'center' });
     
     // ===== SIGNATURE LINE =====
-    const signatureY = 470;
+     const signatureY = 452;
     
     // Signature line
     doc.moveTo(centerX - 100, signatureY + 20)
@@ -370,6 +394,13 @@ exports.generateCertificate = async (req, res) => {
        .fillColor('#6b7280')
        .font('Helvetica')
        .text('Authorized Signature', 0, signatureY + 25, { align: 'center', width: pageWidth });
+
+     // Footer divider creates a clear bottom information zone.
+     const footerDividerY = pageHeight - 78;
+     doc.moveTo(70, footerDividerY)
+       .lineTo(pageWidth - 70, footerDividerY)
+       .lineWidth(0.8)
+       .stroke('#D1D5DB');
     
     // ===== FOOTER =====
     // Achievement icons row
@@ -383,27 +414,24 @@ exports.generateCertificate = async (req, res) => {
     // Right star
     doc.circle(centerX + 100, iconsY, 8).fill('#B8860B');
     
-    // Footer text
-    const footerText = isLevelScope
-      ? `This certificate verifies successful completion of the ${prettyLevel} level for this roadmap.`
-      : 'This certificate verifies successful completion of all Beginner, Intermediate, and Advanced levels.';
-
+    // Verification URL (on page 1 bottom)
     doc.fontSize(9)
-       .fillColor('#6b7280')
+       .fillColor('#4b5563')
        .font('Helvetica')
        .text(
-         footerText,
-         60, pageHeight - 65,
-         { align: 'center', width: pageWidth - 120 }
-       );
-    
-    // Verification URL
-    doc.fontSize(8)
-       .fillColor('#9ca3af')
-       .text(
          'Verify at: nextorbit.com/verify/' + certificate.certificateId,
-         0, pageHeight - 45,
-         { align: 'center', width: pageWidth }
+         0, pageHeight - 66,
+         { align: 'center', width: pageWidth, lineBreak: false, ellipsis: true }
+       );
+
+    // Required bottom line
+    doc.fontSize(7.5)
+       .fillColor('#5A6780')
+       .font('Helvetica-Oblique')
+       .text(
+         'NextOrbit AI Generated Certificate',
+         pageWidth - 320, pageHeight - 86,
+         { align: 'right', width: 260, lineBreak: false, ellipsis: true }
        );
     
     // Finalize PDF
