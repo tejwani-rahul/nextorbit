@@ -175,13 +175,13 @@ const SkillProgress = () => {
       <DashboardNavbar mobileTitle="Skill Progress" />
 
       <main className="flex-1 px-3 sm:px-4 lg:px-6 py-6 pt-20 lg:pt-10">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-6 sm:mb-8 text-left sm:text-left">
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
               Skill Learning Progress
             </h1>
-            <p className="text-slate-500 font-medium text-xs sm:text-sm md:text-base">
+            <p className="text-gray-600 mt-2">
               Track your journey across all enrolled courses and specializations.
             </p>
           </div>
@@ -233,7 +233,7 @@ const SkillProgress = () => {
           <div className="mb-6 sm:mb-8 flex justify-center sm:justify-start">
             <div className="relative inline-flex p-1 bg-slate-100/80 rounded-xl shadow-inner border border-slate-200 w-full sm:w-auto min-w-[260px] sm:min-w-[280px]">
               {/* Sliding Background */}
-              <div 
+              <div
                 className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-sm border border-slate-200/50 transition-transform duration-300 ease-out"
                 style={{
                   transform: activeTab === 'inProgress' ? 'translateX(0)' : 'translateX(100%)'
@@ -395,10 +395,10 @@ const SkillProgress = () => {
                     key={enrollment._id}
                     className="group bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                   >
-                    <div className="p-4 sm:p-6 md:p-8">
+                    <div onClick={() => handleNavigateToCourse(enrollment)} className="p-4 sm:p-6 md:p-8">
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5 mb-4 sm:mb-5 md:mb-6">
                         <div className="flex-1">
-                          <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-slate-900 mb-2 sm:mb-3 group-hover:text-indigo-600 transition-colors line-clamp-2">
+                          <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-slate-900 mb-2 sm:mb-3 group-hover:text-indigo-600 transition-colors line-clamp-2 capitalize">
                             {enrollment.courseName}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3">

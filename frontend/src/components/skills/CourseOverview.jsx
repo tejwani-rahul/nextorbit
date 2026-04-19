@@ -248,7 +248,7 @@ const CourseOverview = () => {
               </div>
             </div>
             
-            <h1 className="text-4xl lg:text-6xl font-semibold tracking-tight text-slate-900 leading-[1.1]">
+            <h1 className="text-4xl lg:text-6xl font-semibold tracking-tight text-slate-900 leading-[1.1] capitalize">
               {skill.name}
             </h1>
             

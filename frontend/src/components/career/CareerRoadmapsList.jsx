@@ -122,17 +122,17 @@ const CareerRoadmapsList = () => {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <DashboardNavbar mobileTitle="Career Roadmaps"/>
+      <DashboardNavbar mobileTitle="Career Roadmaps" />
 
       <main className="flex-1 px-4 lg:px-6 py-10 pt-20 lg:pt-10">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-6 sm:mb-8 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
                 Career Roadmaps
               </h1>
-              <p className="text-slate-500 font-medium text-xs sm:text-sm md:text-base">
+              <p className="text-gray-600 mt-2">
                 Track and manage your AI-generated career learning paths.
               </p>
             </div>
@@ -148,7 +148,7 @@ const CareerRoadmapsList = () => {
           </div>
 
 
-                  {/* Header
+          {/* Header
             <div className="bg-gradient-to-r from-white to-slate-50 rounded-2xl border border-slate-100 shadow-sm p-6 lg:p-8 mb-8">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
