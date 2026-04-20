@@ -4,23 +4,27 @@ import { BookOpen, ChevronRight } from 'lucide-react';
 const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading }) => {
   const navigate = useNavigate();
 
-  // Determine badge color based on level
-  const getLevelColor = (level) => {
-    switch(level?.toLowerCase()) {
-      case 'beginner': return 'bg-green-50 text-green-700 border border-green-200';
-      case 'intermediate': return 'bg-yellow-50 text-yellow-700 border border-yellow-200';
-      case 'advanced': return 'bg-red-50 text-red-700 border border-red-200';
-      default: return 'bg-slate-50 text-slate-700 border border-slate-200';
-    }
-  };
+    // Level badge color styles matching LEVEL_CONFIG in CourseOverview
+    const getLevelColor = (level) => {
+      switch(level?.toLowerCase()) {
+        case 'beginner': return 'bg-[#EAF4EE] text-[#1A6B4A] border border-[#B8DEC9]';
+        case 'intermediate': return 'bg-[#EBF0FA] text-[#1E4DA1] border border-[#BACBF0]';
+        case 'advanced': return 'bg-[#F8EBF0] text-[#7A1F3E] border border-[#EDB9CB]';
+        default: return 'bg-slate-50 text-slate-700 border border-slate-200';
+      }
+    };
 
-  // Determine progress bar color
-  const getProgressColor = (level) => {
+  // Progress bar color styles matching LEVEL_CONFIG in CourseOverview
+  const getProgressBarStyle = (level) => {
     switch(level?.toLowerCase()) {
-      case 'beginner': return 'bg-green-500';
-      case 'intermediate': return 'bg-yellow-500';
-      case 'advanced': return 'bg-red-500';
-      default: return 'bg-emerald-500';
+      case 'beginner':
+        return { background: '#1A6B4A' };
+      case 'intermediate':
+        return { background: '#1E4DA1' };
+      case 'advanced':
+        return { background: '#7A1F3E' };
+      default:
+        return { background: '#10B981' };
     }
   };
 
@@ -83,9 +87,9 @@ const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading
                   <span className="text-sm font-medium text-gray-500">{progressPercentage}%</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div 
-                    className={`h-full rounded-full transition-all duration-300 ${getProgressColor(levelItem.level)}`}
-                    style={{ width: `${progressPercentage}%` }} 
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{ width: `${progressPercentage}%`, ...getProgressBarStyle(levelItem.level) }}
                   />
                 </div>
                 <div className="flex items-center justify-between">
