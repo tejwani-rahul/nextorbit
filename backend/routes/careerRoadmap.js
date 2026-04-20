@@ -6,6 +6,10 @@ const careerRoadmapEnrollmentController = require('../controllers/career/careerR
 const contentController = require('../controllers/career/contentController');
 const authMiddleware = require('../middleware/authMiddleware');
 
+// Public route
+// GET /api/roadmap/report/verify/:enrollmentId - Verify report by enrollment reference
+router.get('/report/verify/:enrollmentId', careerRoadmapEnrollmentController.verifyProgressReport);
+
 // All routes require authentication
 router.use(authMiddleware);
 
@@ -47,6 +51,9 @@ router.get('/user/all', careerRoadmapEnrollmentController.getAllUserRoadmaps);
 
 // GET /api/roadmap/enrollment/:id - Get enrollment by ID with progress
 router.get('/enrollment/:id', careerRoadmapEnrollmentController.getEnrollmentById);
+
+// GET /api/roadmap/enrollment/:id/report - Download completed roadmap progress report PDF
+router.get('/enrollment/:id/report', careerRoadmapEnrollmentController.generateProgressReport);
 
 // PATCH /api/roadmap/enrollment/:id/progress - Update progress
 router.patch('/enrollment/:id/progress', careerRoadmapEnrollmentController.updateProgress);

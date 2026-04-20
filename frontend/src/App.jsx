@@ -30,6 +30,7 @@ const TopicQuizPage = lazy(() => import('./components/skills/TopicQuizPage'));
 import Settings from './components/settings/Settings';
 import CertificatesPage from './components/certificates/CertificatesPage';
 import PublicCertificateView from './components/certificates/PublicCertificateView';
+import PublicRoadmapReportView from './components/career/PublicRoadmapReportView';
 
 import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
 import CareerRoadmapsList from './components/career/CareerRoadmapsList';
@@ -232,6 +233,10 @@ export default function App() {
         <Route
           path="/certificates/verify/:certificateId"
           element={<PublicCertificateView />}
+        />
+        <Route
+          path="/roadmap-reports/verify/:enrollmentId"
+          element={<PublicRoadmapReportView />}
         />
         <Route
           path="/settings"
