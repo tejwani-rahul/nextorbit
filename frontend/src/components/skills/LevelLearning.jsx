@@ -800,55 +800,55 @@ const LevelLearning = () => {
     if (level === 'beginner') {
       return {
         bg: 'bg-emerald-700',
-        text: 'text-emerald-700',
+        text: 'text-emerald-800',
         lightBg: 'bg-emerald-50',
-        border: 'border-emerald-200/50',
+        border: 'border-emerald-200',
         badgeBg: 'bg-emerald-100',
         badgeText: 'text-emerald-900',
-        dot: 'bg-emerald-600',
-        ring: 'ring-emerald-300',
-        progressBg: 'bg-emerald-600',
-        cardBorder: 'border-emerald-100',
-        iconBg: 'bg-emerald-100/80',
-        iconText: 'text-emerald-800',
-        gradientStart: 'from-emerald-600/20',
-        gradientEnd: 'to-green-600/20',
+        dot: 'bg-emerald-700',
+        ring: 'ring-emerald-200',
+        progressBg: 'bg-emerald-700',
+        cardBorder: 'border-emerald-200',
+        iconBg: 'bg-emerald-100',
+        iconText: 'text-emerald-900',
+        gradientStart: 'from-emerald-700/20',
+        gradientEnd: 'to-emerald-200/20',
         moduleBorderHover: 'group-hover/module:border-emerald-500'
       };
     } else if (level === 'intermediate') {
       return {
-        bg: 'bg-amber-600',
-        text: 'text-amber-700',
-        lightBg: 'bg-amber-50',
-        border: 'border-amber-200/50',
-        badgeBg: 'bg-amber-100',
-        badgeText: 'text-amber-900',
-        dot: 'bg-amber-600',
-        ring: 'ring-amber-300',
-        progressBg: 'bg-amber-500',
-        cardBorder: 'border-amber-100',
-        iconBg: 'bg-amber-100/80',
-        iconText: 'text-amber-800',
-        gradientStart: 'from-amber-600/20',
-        gradientEnd: 'to-orange-600/20',
-        moduleBorderHover: 'group-hover/module:border-amber-500'
+        bg: 'bg-blue-800',
+        text: 'text-blue-900',
+        lightBg: 'bg-blue-50',
+        border: 'border-blue-200',
+        badgeBg: 'bg-blue-100',
+        badgeText: 'text-blue-900',
+        dot: 'bg-blue-800',
+        ring: 'ring-blue-200',
+        progressBg: 'bg-blue-800',
+        cardBorder: 'border-blue-200',
+        iconBg: 'bg-blue-100',
+        iconText: 'text-blue-900',
+        gradientStart: 'from-blue-700/20',
+        gradientEnd: 'to-blue-200/20',
+        moduleBorderHover: 'group-hover/module:border-blue-500'
       };
     } else {
       return {
-        bg: 'bg-rose-700',
-        text: 'text-rose-700',
+        bg: 'bg-rose-900',
+        text: 'text-rose-900',
         lightBg: 'bg-rose-50',
-        border: 'border-rose-200/50',
+        border: 'border-rose-200',
         badgeBg: 'bg-rose-100',
         badgeText: 'text-rose-900',
-        dot: 'bg-rose-600',
-        ring: 'ring-rose-300',
-        progressBg: 'bg-rose-600',
-        cardBorder: 'border-rose-100',
-        iconBg: 'bg-rose-100/80',
-        iconText: 'text-rose-800',
-        gradientStart: 'from-rose-600/20',
-        gradientEnd: 'to-pink-600/20',
+        dot: 'bg-rose-900',
+        ring: 'ring-rose-200',
+        progressBg: 'bg-rose-900',
+        cardBorder: 'border-rose-200',
+        iconBg: 'bg-rose-100',
+        iconText: 'text-rose-900',
+        gradientStart: 'from-rose-800/20',
+        gradientEnd: 'to-rose-200/20',
         moduleBorderHover: 'group-hover/module:border-rose-500'
       };
     }
@@ -1129,12 +1129,12 @@ const LevelLearning = () => {
                                                         return (
                                                         <div
                                                             key={unitId}
-                                                            className={`w-full flex items-center justify-between gap-3 p-4 rounded-xl transition-colors border ${isSelectedUnit ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
+                                                            className={`w-full flex items-center justify-between gap-3 p-4 rounded-xl transition-colors border ${isSelectedUnit ? `${theme.badgeBg} border-transparent ${theme.text} shadow-md` : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}
                                                         >
                                                             <button
                                                                 onClick={(e) => handleUnitToggle(topic, unit, uIdx, e)}
                                                                 disabled={progressLoading}
-                                                                className={`shrink-0 transition ${unitCompleted ? 'text-emerald-600' : isSelectedUnit ? 'text-white/80' : 'text-slate-400 hover:text-emerald-600'}`}
+                                                                className={`shrink-0 transition ${unitCompleted ? theme.text : isSelectedUnit ? 'text-white/80' : `text-slate-400 hover:${theme.text}`}`}
                                                                 title={unitCompleted ? 'Mark unit incomplete' : 'Mark unit complete'}
                                                             >
                                                                 {unitCompleted ? <CheckCircle className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
@@ -1144,7 +1144,7 @@ const LevelLearning = () => {
                                                                 className="flex-1 flex items-center justify-between gap-3 text-left"
                                                             >
                                                                 <div className="flex items-center gap-3 font-medium">
-                                                                    {isSelectedUnit ? <BookOpen className="w-4 h-4 text-slate-400" /> : <BookOpen className="w-4 h-4 text-slate-600" />}
+                                                                    {isSelectedUnit ? <BookOpen className="w-4 h-4 ${theme.text}" /> : <BookOpen className="w-4 h-4 text-slate-600" />}
                                                                     {unit.title || `Unit ${uIdx + 1}`}
                                                                 </div>
                                                                 <ArrowRight className={`w-4 h-4 opacity-50 ${isSelectedUnit ? '' : 'group-hover:opacity-100'}`} />
@@ -1186,9 +1186,9 @@ const LevelLearning = () => {
                                                     disabled={!topicGate.quizUnlocked}
                                                     className={`w-full py-3.5 px-4 font-semibold text-sm rounded-xl transition mt-2 flex justify-center items-center gap-2 ${
                                                         isQuizPassed 
-                                                        ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' 
+                                                        ? `${theme.lightBg} border ${theme.border} ${theme.text} hover:opacity-90` 
                                                         : topicGate.quizUnlocked 
-                                                        ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm' 
+                                                        ? `${theme.bg} text-white hover:opacity-90 shadow-sm` 
                                                         : 'bg-slate-100 text-slate-600 border border-slate-200 cursor-not-allowed flex'
                                                     }`}
                                                     >
@@ -1359,7 +1359,7 @@ const LevelLearning = () => {
                   disabled={progressLoading}
                   className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition ${
                     isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId)
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                      ? `${theme.lightBg} ${theme.text} border ${theme.border} hover:opacity-90`
                       : `${theme.bg} text-white hover:opacity-90 shadow-sm`
                   }`}
                 >

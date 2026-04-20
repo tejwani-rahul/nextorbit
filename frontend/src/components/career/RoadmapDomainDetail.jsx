@@ -141,8 +141,28 @@ const RoadmapDomainDetail = ({
 
                           <div className="mt-4 flex w-full shrink-0 flex-row items-center justify-between gap-3 md:mt-0 md:w-auto md:flex-col md:items-end md:justify-center">
                             <div className="flex items-center gap-4">
-                              <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500">
-                                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                              <button
+                                onClick={(e) => handleQuickCompleteTopic(topic, e)}
+                                disabled={isCompleted || Boolean(quickCompletingTopicId)}
+                                className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                                  isCompleted
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-not-allowed'
+                                    : quickCompletingTopicId === topic.id
+                                      ? 'bg-slate-100 text-slate-600 border-slate-200 cursor-wait'
+                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
+                                }`}
+                                title="Quick complete topic for report testing"
+                              >
+                                {quickCompletingTopicId === topic.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle className="w-3.5 h-3.5" />
+                                )}
+                                <span>{isCompleted ? 'Completed' : 'Quick Complete'}</span>
+                              </button>
+
+                              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200">
+                                <Clock className="w-3.5 h-3.5 text-slate-400" />
                                 {topic.estimatedHours}h est.
                               </div>
                               {topicProg.total > 0 && !isCompleted && (
