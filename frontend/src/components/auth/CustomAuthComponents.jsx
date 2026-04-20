@@ -226,11 +226,21 @@ export function InfoAlert({ message, icon = 'ℹ' }) {
 }
 
 // ==================== LOADING SPINNER ====================
-export function LoadingSpinner({ text = 'Loading...' }) {
+export function LoadingSpinner({ text = 'Loading...', size = 'md', inline = false }) {
+  const sizes = {
+    sm: 'w-5 h-5',
+    md: 'w-10 h-10',
+    lg: 'w-16 h-16'
+  };
+
+  if (inline) {
+    return <Loader2 className={`${sizes[size]} text-current animate-spin`} />;
+  }
+
   return (
     <div className="flex flex-col items-center justify-center py-12">
-      <Loader2 className="w-10 h-10 text-black animate-spin mb-4" />
-      <p className="text-slate-600 text-sm">{text}</p>
+      <Loader2 className={`${sizes[size]} text-black animate-spin mb-4`} />
+      {text && <p className="text-slate-600 text-sm">{text}</p>}
     </div>
   );
 }

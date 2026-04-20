@@ -1,5 +1,5 @@
 const CareerRoadmapConfiguration = require('../../models/CareerRoadmapConfiguration');
-const { callRoadmapLLMGroq, parseJSONResponse } = require('../../services/roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('../../services/roadmapLLMService');
 const { generateSearchTags, isWordBoundaryMatch } = require('../../utils/stringSimilarity');
 const { semanticCareerSearch, getCareerByName } = require('../../services/semanticSearchService');
 const { generateEmbedding } = require('../../utils/embeddingService');
@@ -240,41 +240,41 @@ function buildValidatorSystemPrompt(archetype) {
 
 async function runGeneratorPass(careerName, liveTrends, trendSignals, archetype) {
   const archetypeLabel = ARCHETYPE_RULES[archetype]?.label || 'Engineering / Implementation';
-  
+
   // Build structured market intelligence section
   let marketIntelligence = '';
   if (trendSignals) {
     marketIntelligence = `--- VERIFIED MARKET SIGNALS (extracted from live sources) ---
 
 RISING TOOLS YOU MUST INCLUDE:
-${trendSignals.risingTools?.length > 0 
-  ? trendSignals.risingTools.map(t => `  • ${t.name}${t.version ? ' ' + t.version : ''} — ${t.evidence}`).join('\n')
-  : '  (No rising tools identified)'}
+${trendSignals.risingTools?.length > 0
+        ? trendSignals.risingTools.map(t => `  • ${t.name}${t.version ? ' ' + t.version : ''} — ${t.evidence}`).join('\n')
+        : '  (No rising tools identified)'}
 
 DECLINING TOOLS YOU MUST NOT INCLUDE:
 ${trendSignals.decliningTools?.length > 0
-  ? trendSignals.decliningTools.map(t => `  • ${t.name} — ${t.reason}`).join('\n')
-  : '  (No declining tools identified)'}
+        ? trendSignals.decliningTools.map(t => `  • ${t.name} — ${t.reason}`).join('\n')
+        : '  (No declining tools identified)'}
 
 ROLE BOUNDARIES (what this career is NOT):
 ${trendSignals.roleDistinctions?.length > 0
-  ? trendSignals.roleDistinctions.map(d => `  • ${d}`).join('\n')
-  : '  (No explicit distinctions found)'}
+        ? trendSignals.roleDistinctions.map(d => `  • ${d}`).join('\n')
+        : '  (No explicit distinctions found)'}
 
 ENTERPRISE CONTEXT:
 ${trendSignals.enterpriseContext?.length > 0
-  ? trendSignals.enterpriseContext.map(c => `  • ${c}`).join('\n')
-  : '  (No enterprise-specific signals)'}
+        ? trendSignals.enterpriseContext.map(c => `  • ${c}`).join('\n')
+        : '  (No enterprise-specific signals)'}
 
 STARTUP CONTEXT:
 ${trendSignals.startupContext?.length > 0
-  ? trendSignals.startupContext.map(c => `  • ${c}`).join('\n')
-  : '  (No startup-specific signals)'}
+        ? trendSignals.startupContext.map(c => `  • ${c}`).join('\n')
+        : '  (No startup-specific signals)'}
 
 VERSION REQUIREMENTS:
 ${trendSignals.versionSignals?.length > 0
-  ? trendSignals.versionSignals.map(v => `  • Use ${v.tool} ${v.version}`).join('\n')
-  : '  (No specific versions mentioned)'}
+        ? trendSignals.versionSignals.map(v => `  • Use ${v.tool} ${v.version}`).join('\n')
+        : '  (No specific versions mentioned)'}
 
 --- END MARKET SIGNALS ---`;
   } else if (liveTrends) {
@@ -328,17 +328,17 @@ Generate the skill-tree configuration JSON with this structure:
   "reasoning": "Explain why you chose these specific domains, tools, and archetypes for this career based on current market data."
 }`;
 
-  console.log(`  ⚡ [Pass 1: Generator] Calling LLM (archetype: ${archetype})...`);
-  
-  const rawResponse = await callRoadmapLLMGroq(userPrompt, {
+  console.log(`  ⚡ [Pass 1: Generator] Calling LLM cascade (archetype: ${archetype})...`);
+
+  const rawResponse = await callWithCascade('CAREER_CONFIG', userPrompt, {
     systemPrompt: buildGeneratorSystemPrompt(archetype),
-    model: process.env.DEFAULT_GROQ_MODEL || process.env.CAREER_CONFIG_MODEL,
-    temperature: 0.4,  // Slightly creative for diverse domain generation
-    maxTokens: 6000
+    temperature: 0.4,
+    maxTokens: 6000,
+    _label: 'Pass1:Generator'
   });
 
   const parsed = parseJSONResponse(rawResponse);
-  
+
   // Validate with Zod — soft fail (log warnings, don't throw)
   const validation = generatorOutputSchema.safeParse(parsed);
   if (!validation.success) {
@@ -352,6 +352,7 @@ Generate the skill-tree configuration JSON with this structure:
 }
 
 
+
 // ───────────────────────────────────────────────────────
 // PASS 2: VALIDATOR/ENRICHER — Analytical validation
 // ───────────────────────────────────────────────────────
@@ -360,8 +361,8 @@ async function runValidatorPass(generatorOutput, careerName, archetype) {
   const archetypeLabel = ARCHETYPE_RULES[archetype]?.label || 'Engineering / Implementation';
   // Pre-check: identify orphaned tools before sending to LLM
   const coherenceCheck = validateStackDomainCoherence(generatorOutput);
-  const orphanWarning = coherenceCheck.valid 
-    ? '' 
+  const orphanWarning = coherenceCheck.valid
+    ? ''
     : `\n\nWARNING — ORPHANED TOOLS DETECTED:\nThe following tools appear in stacks but NOT in any domain:\n${coherenceCheck.orphanedTools.map(o => `- "${o.tool}" (in stack "${o.stack}")`).join('\n')}\nYou MUST place each orphaned tool into the correct EXISTING domain (NOT into an "Additional Tools" junk drawer) or remove it from the stack.`;
 
   const userPrompt = `Review and enrich this career configuration for "${careerName}".
@@ -451,17 +452,17 @@ Return the COMPLETE corrected configuration as JSON:
   }
 }`;
 
-  console.log(`  🔍 [Pass 2: Validator] Calling LLM (archetype: ${archetype})...`);
-  
-  const rawResponse = await callRoadmapLLMGroq(userPrompt, {
+  console.log(`  🔍 [Pass 2: Validator] Calling LLM cascade (archetype: ${archetype})...`);
+
+  const rawResponse = await callWithCascade('CAREER_CONFIG', userPrompt, {
     systemPrompt: buildValidatorSystemPrompt(archetype),
-    model: process.env.DEFAULT_GROQ_MODEL || process.env.CAREER_CONFIG_MODEL ,
-    temperature: 0.2,  // Low temp for analytical precision
-    maxTokens: 8000    // Needs more tokens — returning full config + enrichment
+    temperature: 0.2,
+    maxTokens: 8000,
+    _label: 'Pass2:Validator'
   });
 
   const parsed = parseJSONResponse(rawResponse);
-  
+
   // Validate with Zod
   const validation = validatorOutputSchema.safeParse(parsed);
   if (!validation.success) {
@@ -624,7 +625,7 @@ function postProcessConfig(config) {
 
   for (const stack of (config.recommendedStacks || [])) {
     const stackToolsLower = new Set(stack.tools.map(t => t.toLowerCase().trim()));
-    
+
     // Check incompatible pairs within the same stack
     for (const pair of incompatiblePairs) {
       const a = pair.trigger_tool.toLowerCase().trim();
@@ -684,11 +685,11 @@ function postProcessConfig(config) {
       }
       if (c.type === 'incompatible_pair') {
         return allDomainTools.has(c.trigger_tool.toLowerCase().trim()) &&
-               allDomainTools.has(c.incompatible_tool.toLowerCase().trim());
+          allDomainTools.has(c.incompatible_tool.toLowerCase().trim());
       }
       if (c.type === 'discouraged_pair') {
         return allDomainTools.has(c.trigger_tool.toLowerCase().trim()) &&
-               allDomainTools.has(c.discouraged_tool.toLowerCase().trim());
+          allDomainTools.has(c.discouraged_tool.toLowerCase().trim());
       }
       return false;
     });
@@ -781,22 +782,22 @@ function postProcessConfig(config) {
 
         for (const [candidateDomain, candidateTools] of Object.entries(config.domains)) {
           if (candidateDomain === smallDomain || candidateTools.length <= 2) continue;
-          
+
           let domainScore = 0;
-          
+
           // Check domain name token overlap
           const domainNameLower = candidateDomain.toLowerCase();
           for (const token of toolTokens) {
             if (domainNameLower.includes(token)) domainScore += 2;
           }
-          
+
           // Check word-boundary match against candidate tools (safe, no substring bugs)
           for (const ct of candidateTools) {
             if (isWordBoundaryMatch(toolLower, ct.toLowerCase().trim())) {
               domainScore += 3;
             }
           }
-          
+
           if (domainScore > bestScore) {
             bestScore = domainScore;
             targetDomain = candidateDomain;
@@ -872,7 +873,7 @@ exports.analyzeCareer = async (req, res) => {
     // ── Input validation ──
     const inputValidation = analyzeRequestSchema.safeParse(req.body);
     if (!inputValidation.success) {
-      return res.status(400).json({ 
+      return res.status(400).json({
         error: 'Invalid request',
         details: formatZodErrors(inputValidation.error)
       });
@@ -886,7 +887,7 @@ exports.analyzeCareer = async (req, res) => {
     if (selectedCareer) {
       console.log(`✅ [Manual Selection] User chose: "${selectedCareer}"`);
       const career = await getCareerByName(selectedCareer);
-      
+
       if (career) {
         await CareerRoadmapConfiguration.updateOne(
           { _id: career._id },
@@ -1021,7 +1022,7 @@ exports.analyzeCareer = async (req, res) => {
     const aliases = new Set();
     aliases.add(finalConfig.canonicalName.toLowerCase());
     aliases.add(careerName.toLowerCase().trim());
-    
+
     const searchTags = generateSearchTags(finalConfig.canonicalName);
     searchTags.forEach(tag => aliases.add(tag.toLowerCase()));
 
@@ -1086,9 +1087,9 @@ exports.analyzeCareer = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Career Analysis] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to analyze career',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -1122,9 +1123,9 @@ exports.resolveCareer = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Career Resolve] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to resolve career',
-      details: error.message 
+      details: error.message
     });
   }
 };
@@ -1162,9 +1163,9 @@ exports.getCareerById = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [Get Career] Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to get career',
-      details: error.message 
+      details: error.message
     });
   }
 };

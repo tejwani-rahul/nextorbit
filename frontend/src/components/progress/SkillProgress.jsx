@@ -90,26 +90,31 @@ const SkillProgress = () => {
     alert(`Quiz feature coming soon for: ${topicTitle}`);
   };
 
+  // Level badge color styles matching LEVEL_CONFIG in CourseOverview
   const getLevelBadgeColor = (level) => {
     switch (level?.toLowerCase()) {
       case 'beginner':
-        return 'bg-green-50 text-green-700 border-green-200';
+        return 'bg-[#EAF4EE] text-[#1A6B4A] border-[#B8DEC9]';
       case 'intermediate':
-        return 'bg-yellow-50 text-yellow-700 border-yellow-200';
+        return 'bg-[#EBF0FA] text-[#1E4DA1] border-[#BACBF0]';
       case 'advanced':
-        return 'bg-red-50 text-red-700 border-red-200';
+        return 'bg-[#F8EBF0] text-[#7A1F3E] border-[#EDB9CB]';
       default:
         return 'bg-slate-50 text-slate-700 border-slate-200';
     }
   };
 
-  const getProgressColor = (level, completed) => {
-    if (completed) return 'bg-emerald-500';
+  // Progress bar color styles matching LEVEL_CONFIG in CourseOverview
+  const getProgressBarStyle = (level, completed) => {
     switch (level?.toLowerCase()) {
-      case 'beginner': return 'bg-green-500';
-      case 'intermediate': return 'bg-yellow-500';
-      case 'advanced': return 'bg-red-500';
-      default: return 'bg-indigo-500';
+      case 'beginner':
+        return { background: '#1A6B4A' };
+      case 'intermediate':
+        return { background: '#1E4DA1' };
+      case 'advanced':
+        return { background: '#7A1F3E' };
+      default:
+        return { background: '#6366F1' };
     }
   };
 
@@ -175,13 +180,13 @@ const SkillProgress = () => {
       <DashboardNavbar mobileTitle="Skill Progress" />
 
       <main className="flex-1 px-3 sm:px-4 lg:px-6 py-6 pt-20 lg:pt-10">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-6 sm:mb-8 text-left sm:text-left">
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">
               Skill Learning Progress
             </h1>
-            <p className="text-slate-500 font-medium text-xs sm:text-sm md:text-base">
+            <p className="text-gray-600 mt-2">
               Track your journey across all enrolled courses and specializations.
             </p>
           </div>
@@ -233,7 +238,7 @@ const SkillProgress = () => {
           <div className="mb-6 sm:mb-8 flex justify-center sm:justify-start">
             <div className="relative inline-flex p-1 bg-slate-100/80 rounded-xl shadow-inner border border-slate-200 w-full sm:w-auto min-w-[260px] sm:min-w-[280px]">
               {/* Sliding Background */}
-              <div 
+              <div
                 className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-sm border border-slate-200/50 transition-transform duration-300 ease-out"
                 style={{
                   transform: activeTab === 'inProgress' ? 'translateX(0)' : 'translateX(100%)'
@@ -395,10 +400,10 @@ const SkillProgress = () => {
                     key={enrollment._id}
                     className="group bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                   >
-                    <div className="p-4 sm:p-6 md:p-8">
+                    <div onClick={() => handleNavigateToCourse(enrollment)} className="p-4 sm:p-6 md:p-8">
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5 mb-4 sm:mb-5 md:mb-6">
                         <div className="flex-1">
-                          <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-slate-900 mb-2 sm:mb-3 group-hover:text-indigo-600 transition-colors line-clamp-2">
+                          <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-slate-900 mb-2 sm:mb-3 group-hover:text-indigo-600 transition-colors line-clamp-2 capitalize">
                             {enrollment.courseName}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -445,11 +450,19 @@ const SkillProgress = () => {
                           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Course Progress</span>
                           <span className={`text-sm font-bold ${enrollment.completed ? 'text-emerald-600' : 'text-indigo-600'}`}>{enrollment.progressPercentage || 0}%</span>
                         </div>
-                        <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden relative">
                           <div
-                            className={`h-full rounded-full transition-all duration-700 ease-out ${getProgressColor(enrollment.level, enrollment.completed)}`}
-                            style={{ width: `${enrollment.progressPercentage || 0}%` }}
+                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            style={{ width: `${enrollment.progressPercentage || 0}%`, ...getProgressBarStyle(enrollment.level, enrollment.completed) }}
                           />
+                          {enrollment.completed && (
+                            <span
+                              className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center bg-white rounded-full border shadow"
+                              style={{ width: 18, height: 18, borderColor: getProgressBarStyle(enrollment.level).background }}
+                            >
+                              <CheckCircle className="w-4 h-4" style={{ color: getProgressBarStyle(enrollment.level).background }} />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>

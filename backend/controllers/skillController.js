@@ -17,7 +17,7 @@ const { enrichSkillWithResources, getTopicWithResources, getTopicUnitsWithResour
 const { processSkillChatMessage, getSkillOverview, explainTopic, getChatSessionSummary } = require('../services/skillChatService');
 const { skillAnalysisRequestSchema, skillEnrollmentRequestSchema } = require('../schemas/skillLearningSchema');
 const { ensureSkillCompletionCertificate } = require('../services/certificateService');
-const { callLLMWithFallback, parseJSONResponse } = require('../services/roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('../services/roadmapLLMService');
 
 const VALID_LEVELS = ['beginner', 'intermediate', 'advanced'];
 const parseQuizPassThreshold = () => {
@@ -761,6 +761,9 @@ const analyzeSkillRequest = async (req, res) => {
     if (error.name === 'ZodError') {
       return res.status(400).json({ success: false, message: 'Invalid request data', errors: error.errors });
     }
+    if (error?.statusCode === 400 || error?.code === 'INVALID_SKILL_INPUT') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('❌ [Skill] analyzeSkillRequest failed:', error);
 
     const rawMessage = error?.message || 'Skill analysis failed';
@@ -1340,7 +1343,7 @@ const generateTopicQuiz = async (req, res) => {
 
     const userPrompt = userPromptLines.join('\n');
 
-    const raw = await callLLMWithFallback(userPrompt, {
+    const raw = await callWithCascade('CHAT', userPrompt, {
       systemPrompt,
       temperature: 0.25,
       maxTokens: 1200,

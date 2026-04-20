@@ -1,6 +1,5 @@
 const { plannerOutputSchema } = require('../../schemas/skillLearningSchema');
 const {
-  SKILL_PLANNER_MODEL,
   normalizeGeneratedIdsAndOrder,
   sanitizeGeneratedSkillPayload,
   generateStructuredWithRetries,
@@ -12,6 +11,12 @@ function buildPlannerPrompt(skillName, context = {}) {
   return `You are a Principal Curriculum Director who has designed university-level and hiring-ready training programs for 15+ years across every major skill domain.
 
 Design the HIGH-LEVEL roadmap architecture for a comprehensive, professional-grade course on "${skillName}".
+
+INPUT CONTRACT:
+- The input MUST be a concrete technical skill or tool (examples: "React", "Next.js", "TypeScript", "Node.js", "PostgreSQL", "Docker").
+- Treat career/job-role inputs (examples: "Frontend Developer", "Software Engineer", "Data Scientist") as INVALID for this planner.
+- If the skill name has spelling errors or poor casing, correct them in your output (e.g., "reactjs" → "React", "Next js" → "Next.js", "docker" → "Docker", "ml" → "Machine Learning").
+- Do not broaden "${skillName}" into a career-track curriculum. Keep it strictly skill-scoped.
 
 ${targetLevel ? `Target Level Focus: ${targetLevel}` : ''}
 ${timeConstraint?.maxHours ? `Time Budget: max ${timeConstraint.maxHours} hours` : ''}
@@ -27,9 +32,9 @@ PLANNER LAYER OBJECTIVE:
 
 LEVEL DESIGN RULES:
 - beginner, intermediate, advanced must ALL be present.
-- Each level MUST include 3–5 modules (never fewer than 3).
-- Each module MUST include 3–5 topicBlueprints (variable based on module complexity).
-- Each module MUST include a moduleProject with title, description (≥12 chars), 3–4 concrete requirements, estimatedTime, and difficulty.
+- Each level MUST include 3-5 modules (never fewer than 3).
+- Each module MUST include 3-5 topicBlueprints (variable based on module complexity).
+- Each module MUST include a moduleProject with title, description (≥12 chars), 3-4 concrete requirements, estimatedTime, and difficulty.
 
 COMPLETENESS REQUIREMENTS (adapt these to "${skillName}"):
 BEGINNER must cover all foundational building blocks:
@@ -63,7 +68,7 @@ NAMING QUALITY RULES:
 - Every title must be domain-specific and concrete.
 
 TIME ESTIMATE RULES:
-- Beginner: 40–60 hours, Intermediate: 50–80 hours, Advanced: 60–100 hours
+- Beginner: 40-60 hours, Intermediate: 50-80 hours, Advanced: 60-100 hours
 - Module hours should sum to approximately the level total.
 - Topic blueprint hours should sum to approximately the module total.
 
@@ -131,7 +136,7 @@ async function generateSkillRoadmapPlan(skillName, context = {}) {
     label: `Planner:${skillName}`,
     prompt,
     schema: plannerOutputSchema,
-    model: SKILL_PLANNER_MODEL,
+    tier: 'SKILL_ROADMAP',
     temperature: 0.2,
     maxTokens: 8000,
     systemPrompt: `You are a curriculum architecture planner API for "${skillName}". Generate a comprehensive plan with 3-5 modules per level, 3-5 topic blueprints per module, and a moduleProject for each module. Output strict JSON only.`,

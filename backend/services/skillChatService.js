@@ -1,4 +1,4 @@
-const { callLLMWithFallback, parseJSONResponse } = require('./roadmapLLMService');
+const { callWithCascade, parseJSONResponse } = require('./roadmapLLMService');
 const { semanticSkillSearch } = require('./skillSemanticSearchService');
 const { generateEmbedding } = require('../utils/embeddingService');
 const Skill = require('../models/Skill');
@@ -21,7 +21,7 @@ const SkillChatMessage = require('../models/SkillChatMessage');
 
 // ─── Chat Configuration ───────────────────────────────
 
-const SKILL_CHAT_MODEL = process.env.SKILL_CHAT_MODEL || "llama-3.3-70b-versatile";
+// Chat model selection is handled by the CHAT cascade tier in modelCascade.js
 const CONTEXT_WINDOW_SIZE = 8; // Number of previous messages to include
 const MAX_CONTEXT_TOKENS = 2000; // Approximate token limit for context
 const skillSemanticCache = new Map();
@@ -350,11 +350,10 @@ const processSkillChatMessage = async (userId, skillId, userMessage, sessionCont
     
     // Generate response
     console.log(`   Generating contextual response...`);
-    const response = await callLLMWithFallback(contextualPrompt, {
+    const response = await callWithCascade('CHAT', contextualPrompt, {
       systemPrompt: SKILL_CHAT_SYSTEM_PROMPT,
       temperature: 0.4,
       maxTokens: 1500,
-      groqModel: SKILL_CHAT_MODEL,
       _label: `SkillChat:${skillId.toString().slice(-6)}`
     });
     
@@ -458,7 +457,7 @@ const saveChatExchange = async (userId, skillId, userMessage, botResponse, metad
         userLevel: metadata.userLevel,
         contextType: metadata.contextType,
         ...metadata,
-        model: SKILL_CHAT_MODEL
+        tier: 'CHAT'
       }
     });
     await botChatMessage.save();
@@ -496,7 +495,7 @@ Include:
 
 Keep it motivating and actionable.`;
 
-    const response = await callLLMWithFallback(prompt, {
+    const response = await callWithCascade('CHAT', prompt, {
       systemPrompt: "You are a skill overview generator. Provide engaging, informative overviews that motivate learners.",
       temperature: 0.3,
       maxTokens: 1000,
@@ -568,7 +567,7 @@ Structure your explanation:
 
 Make it engaging and appropriate for ${userLevel} level.`;
 
-    const response = await callLLMWithFallback(prompt, {
+    const response = await callWithCascade('CHAT', prompt, {
       systemPrompt: "You are a skilled technical educator. Provide clear, structured explanations that help students truly understand concepts.",
       temperature: 0.3,
       maxTokens: 1500,

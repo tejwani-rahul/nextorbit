@@ -549,7 +549,7 @@ const ProfileSection = () => {
 
       // Get the email address object from Clerk's emailAddresses array
       const emailAddressObj = clerkUser.emailAddresses?.find(e => e.id === pendingEmailAddress.id);
-      
+
       if (!emailAddressObj) {
         setEmailError('Email not found. Please try again.');
         setEmailLoading(false);
@@ -638,7 +638,7 @@ const ProfileSection = () => {
               ) : (
                 <div className="w-full h-full bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50" />
               )}
-              
+
               {/* Banner Actions Overlay */}
               <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-all opacity-0 group-hover/banner:opacity-100 flex items-start justify-end p-4">
                 <div className="flex items-center gap-2">
@@ -683,15 +683,15 @@ const ProfileSection = () => {
                     <span className="text-white text-3xl font-semibold">{profileInitial}</span>
                   )}
                 </div>
-                
+
                 {/* Upload overlay */}
-                <label 
-                  htmlFor="photo-upload" 
+                <label
+                  htmlFor="photo-upload"
                   className={`absolute inset-0 flex items-center justify-center bg-black/40 rounded-full cursor-pointer opacity-0 group-hover/avatar:opacity-100 transition-opacity text-white ${photoUploading ? 'pointer-events-none' : ''}`}
                 >
                   {photoUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
                 </label>
-                
+
                 {/* Independent Photo Delete Button */}
                 {currentPhoto && (
                   <button
@@ -717,7 +717,7 @@ const ProfileSection = () => {
               </div>
             </div>
           </div>
-          
+
           {/* Banner Error if any */}
           {bannerError && (
             <div className="px-6 pb-2">
@@ -964,7 +964,7 @@ const ProfileSection = () => {
         </div>
 
         {/* Add Email Button */}
-        {!isAddingEmail && (
+        {/* {!isAddingEmail && (
           <button
             type="button"
             onClick={handleStartEmailAdd}
@@ -972,7 +972,7 @@ const ProfileSection = () => {
           >
             <span className="text-lg">+</span> Add email address
           </button>
-        )}
+        )} */}
 
         {/* Add Email Dropdown Card */}
         {isAddingEmail && !showVerification && (
@@ -1030,7 +1030,7 @@ const ProfileSection = () => {
         {isAddingEmail && showVerification && (
           <div className="border border-gray-200 rounded-lg bg-white p-4 space-y-4">
             <h4 className="font-semibold text-gray-900 text-sm">Verify email address</h4>
-            
+
             {emailError && (
               <div className="flex items-center gap-2 p-2 bg-red-50 border border-red-200 rounded text-red-800 text-xs">
                 <AlertCircle className="w-3 h-3" />
@@ -1086,7 +1086,7 @@ const ProfileSection = () => {
       {/* Connected Accounts */}
       <div className="space-y-4">
         <h3 className="text-sm font-semibold text-gray-700">Connected accounts</h3>
-        
+
         <div className="border border-gray-200 rounded-lg bg-white">
           <div className="p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
