@@ -131,7 +131,33 @@ exports.generateCertificate = async (req, res) => {
         payload.level = levelParam;
       }
 
-      certificate = await Certificate.create(payload);
+      try {
+        certificate = await Certificate.create(payload);
+      } catch (createError) {
+        // Race-safe: if another request created it first, fetch and continue.
+        if (createError?.code === 11000) {
+          certificate = await Certificate.findOne(lookup);
+
+          if (!certificate) {
+            const legacyIndexConflict =
+              isLevelScope &&
+              createError?.keyPattern?.userId === 1 &&
+              createError?.keyPattern?.skillId === 1;
+
+            if (legacyIndexConflict) {
+              return res.status(409).json({
+                success: false,
+                message:
+                  'Certificate creation is blocked by a legacy database index. Restart backend to auto-migrate certificate indexes, then try again.',
+              });
+            }
+
+            throw createError;
+          }
+        } else {
+          throw createError;
+        }
+      }
     }
     
     // Generate PDF
@@ -155,27 +181,78 @@ exports.generateCertificate = async (req, res) => {
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
     const centerX = pageWidth / 2;
+    const certificateLevel = isLevelScope ? levelParam : 'beginner';
+
+    const levelThemes = {
+      beginner: {
+        background: '#FFFEF7',
+        borderPrimary: '#B8860B',
+        borderSecondary: '#1e3a5f',
+        title: '#1e3a5f',
+        subtitle: '#4b5563',
+        muted: '#6b7280',
+        accent: '#B8860B',
+        accentSoft: '#F0FDF4',
+        nameBorder: '#10B981',
+        nameText: '#065F46',
+        badgeBg: '#EEF2FF',
+        badgeText: '#4F46E5',
+        iconCenter: '#10B981',
+      },
+      intermediate: {
+        background: '#F7FBFF',
+        borderPrimary: '#2563EB',
+        borderSecondary: '#0F172A',
+        title: '#0F3B8C',
+        subtitle: '#334155',
+        muted: '#64748B',
+        accent: '#06B6D4',
+        accentSoft: '#E0F2FE',
+        nameBorder: '#0284C7',
+        nameText: '#0C4A6E',
+        badgeBg: '#DBEAFE',
+        badgeText: '#1D4ED8',
+        iconCenter: '#0891B2',
+      },
+      advanced: {
+        background: '#FFF9F2',
+        borderPrimary: '#92400E',
+        borderSecondary: '#1F2937',
+        title: '#7C2D12',
+        subtitle: '#57534E',
+        muted: '#78716C',
+        accent: '#D97706',
+        accentSoft: '#FFEDD5',
+        nameBorder: '#C2410C',
+        nameText: '#7C2D12',
+        badgeBg: '#FEF3C7',
+        badgeText: '#92400E',
+        iconCenter: '#F59E0B',
+      },
+    };
+
+    const theme = levelThemes[certificateLevel] || levelThemes.beginner;
     
     // ===== BACKGROUND GRADIENT EFFECT =====
     // Light cream/gold gradient background
     doc.rect(0, 0, pageWidth, pageHeight)
-       .fill('#FFFEF7');
+       .fill(theme.background);
     
     // ===== DECORATIVE OUTER BORDER =====
     // Outer gold border
     doc.rect(20, 20, pageWidth - 40, pageHeight - 40)
        .lineWidth(4)
-       .stroke('#B8860B');
+       .stroke(theme.borderPrimary);
     
     // Inner navy border
     doc.rect(30, 30, pageWidth - 60, pageHeight - 60)
        .lineWidth(2)
-       .stroke('#1e3a5f');
+       .stroke(theme.borderSecondary);
     
     // Decorative inner line
     doc.rect(40, 40, pageWidth - 80, pageHeight - 80)
        .lineWidth(0.5)
-       .stroke('#B8860B');
+       .stroke(theme.borderPrimary);
     
     // ===== CORNER ORNAMENTS =====
     const cornerSize = 40;
@@ -199,15 +276,15 @@ exports.generateCertificate = async (req, res) => {
       doc.moveTo(0, 0)
          .lineTo(cornerSize, 0)
          .lineWidth(2)
-         .stroke('#B8860B');
+        .stroke(theme.borderPrimary);
       doc.moveTo(0, 0)
          .lineTo(0, cornerSize)
          .lineWidth(2)
-         .stroke('#B8860B');
+        .stroke(theme.borderPrimary);
       
       // Small decorative circle
       doc.circle(0, 0, 4)
-         .fill('#B8860B');
+        .fill(theme.accent);
       
       doc.restore();
     });
@@ -216,59 +293,68 @@ exports.generateCertificate = async (req, res) => {
     // Draw orbit circle (logo element)
     doc.circle(centerX, 75, 25)
        .lineWidth(2)
-       .stroke('#1e3a5f');
+       .stroke(theme.borderSecondary);
     
     // Inner planet circle
     doc.circle(centerX, 75, 8)
-       .fill('#10B981');
+       .fill(theme.iconCenter);
     
     // Orbiting dot
     doc.circle(centerX + 20, 65, 4)
-       .fill('#B8860B');
+       .fill(theme.accent);
     
     // Platform Name with elegant styling
     doc.fontSize(28)
-       .fillColor('#1e3a5f')
+       .fillColor(theme.title)
        .font('Helvetica-Bold')
        .text('NextOrbit', 0, 108, { align: 'center', width: pageWidth });
     
     // Tagline
     doc.fontSize(10)
-       .fillColor('#6b7280')
+       .fillColor(theme.muted)
        .font('Helvetica')
        .text('Your Journey to Excellence', 0, 138, { align: 'center', width: pageWidth });
+
+     // Level marker (distinct visual identity per certificate level)
+     const levelLabel = isLevelScope ? `${certificateLevel.toUpperCase()} LEVEL` : 'FULL ROADMAP';
+     doc.roundedRect(centerX - 80, 142, 160, 18, 9)
+       .fill(theme.badgeBg);
+     doc.fontSize(8)
+       .fillColor(theme.badgeText)
+       .font('Helvetica-Bold')
+       .text(levelLabel, centerX - 80, 147, { width: 160, align: 'center' });
     
     // ===== DECORATIVE DIVIDER =====
     const dividerY = 160;
     doc.moveTo(centerX - 200, dividerY)
        .lineTo(centerX - 30, dividerY)
        .lineWidth(1)
-       .stroke('#B8860B');
+       .stroke(theme.borderPrimary);
     
     // Center star ornament
     doc.save();
     doc.translate(centerX, dividerY);
     for (let i = 0; i < 5; i++) {
       doc.rotate(72);
-      doc.moveTo(0, -8).lineTo(0, 8).stroke('#B8860B');
+      doc.moveTo(0, -8).lineTo(0, 8).stroke(theme.borderPrimary);
     }
     doc.restore();
-    doc.circle(centerX, dividerY, 4).fill('#B8860B');
+    doc.circle(centerX, dividerY, 4).fill(theme.accent);
     
     doc.moveTo(centerX + 30, dividerY)
        .lineTo(centerX + 200, dividerY)
        .lineWidth(1)
-       .stroke('#B8860B');
+       .stroke(theme.borderPrimary);
     
     // ===== MAIN TITLE =====
     doc.fontSize(38)
-       .fillColor('#1e3a5f')
+       .fillColor(theme.title)
        .font('Helvetica-Bold')
        .text('Certificate of Completion', 0, 180, { align: 'center', width: pageWidth });
     
     // ===== SUBTITLE =====
     doc.fontSize(14)
-       .fillColor('#4b5563')
+       .fillColor(theme.subtitle)
        .font('Helvetica')
        .text('This certificate is proudly presented to', 0, 230, { align: 'center', width: pageWidth });
     
@@ -279,14 +365,14 @@ exports.generateCertificate = async (req, res) => {
     
     // Subtle background for name
     doc.roundedRect(centerX - nameBoxWidth/2, nameBoxY, nameBoxWidth, nameBoxHeight, 5)
-       .fill('#F0FDF4');
+       .fill(theme.accentSoft);
     doc.roundedRect(centerX - nameBoxWidth/2, nameBoxY, nameBoxWidth, nameBoxHeight, 5)
        .lineWidth(1)
-       .stroke('#10B981');
+       .stroke(theme.nameBorder);
     
     // User Name
     doc.fontSize(32)
-       .fillColor('#065F46')
+       .fillColor(theme.nameText)
        .font('Helvetica-Bold')
        .text(user.fullName, 0, nameBoxY + 12, { align: 'center', width: pageWidth });
     
@@ -300,21 +386,21 @@ exports.generateCertificate = async (req, res) => {
       : 'for successfully completing the comprehensive career roadmap in';
 
     doc.fontSize(13)
-       .fillColor('#374151')
+       .fillColor(theme.subtitle)
        .font('Helvetica')
        .text(achievementLine, 0, 320, { align: 'center', width: pageWidth });
     
     // ===== CAREER PATH NAME =====
     doc.fontSize(26)
-       .fillColor('#1e3a5f')
+       .fillColor(theme.title)
        .font('Helvetica-Bold')
        .text(skill.name, 0, 345, { align: 'center', width: pageWidth });
     
     // Skill category badge
     doc.roundedRect(centerX - 60, 380, 120, 24, 12)
-       .fill('#EEF2FF');
+       .fill(theme.badgeBg);
     doc.fontSize(10)
-       .fillColor('#4F46E5')
+       .fillColor(theme.badgeText)
        .font('Helvetica-Bold')
        .text(skill.category.toUpperCase(), 0, 386, { align: 'center', width: pageWidth });
     
@@ -328,7 +414,7 @@ exports.generateCertificate = async (req, res) => {
     // Date section
     const detailsY = 420;
     doc.fontSize(11)
-       .fillColor('#6b7280')
+       .fillColor(theme.muted)
        .font('Helvetica')
        .text('Date of Completion', centerX - 180, detailsY, { width: 150, align: 'center' });
     
@@ -339,7 +425,7 @@ exports.generateCertificate = async (req, res) => {
     
     // Certificate ID section
     doc.fontSize(11)
-       .fillColor('#6b7280')
+       .fillColor(theme.muted)
        .font('Helvetica')
        .text('Certificate ID', centerX + 30, detailsY, { width: 150, align: 'center' });
     
@@ -355,10 +441,10 @@ exports.generateCertificate = async (req, res) => {
     doc.moveTo(centerX - 100, signatureY + 20)
        .lineTo(centerX + 100, signatureY + 20)
        .lineWidth(1)
-       .stroke('#9ca3af');
+       .stroke(theme.muted);
     
     doc.fontSize(10)
-       .fillColor('#6b7280')
+       .fillColor(theme.muted)
        .font('Helvetica')
        .text('Authorized Signature', 0, signatureY + 25, { align: 'center', width: pageWidth });
     
@@ -366,13 +452,36 @@ exports.generateCertificate = async (req, res) => {
     // Achievement icons row
     const iconsY = pageHeight - 90;
     
-    // Left star
-    doc.circle(centerX - 100, iconsY, 8).fill('#B8860B');
-    // Center badge
-    doc.circle(centerX, iconsY, 12).lineWidth(2).stroke('#1e3a5f');
-    doc.circle(centerX, iconsY, 6).fill('#10B981');
-    // Right star
-    doc.circle(centerX + 100, iconsY, 8).fill('#B8860B');
+    if (certificateLevel === 'intermediate') {
+      // Diamond motif for intermediate certificates.
+      doc.polygon(
+        [centerX - 100, iconsY - 8],
+        [centerX - 92, iconsY],
+        [centerX - 100, iconsY + 8],
+        [centerX - 108, iconsY]
+      ).fill(theme.accent);
+      doc.circle(centerX, iconsY, 12).lineWidth(2).stroke(theme.borderSecondary);
+      doc.circle(centerX, iconsY, 6).fill(theme.iconCenter);
+      doc.polygon(
+        [centerX + 100, iconsY - 8],
+        [centerX + 108, iconsY],
+        [centerX + 100, iconsY + 8],
+        [centerX + 92, iconsY]
+      ).fill(theme.accent);
+    } else if (certificateLevel === 'advanced') {
+      // Triple-ring motif for advanced certificates.
+      doc.circle(centerX - 100, iconsY, 8).lineWidth(2).stroke(theme.accent);
+      doc.circle(centerX, iconsY, 14).lineWidth(2).stroke(theme.borderSecondary);
+      doc.circle(centerX, iconsY, 9).lineWidth(2).stroke(theme.accent);
+      doc.circle(centerX, iconsY, 4).fill(theme.iconCenter);
+      doc.circle(centerX + 100, iconsY, 8).lineWidth(2).stroke(theme.accent);
+    } else {
+      // Classic stars for beginner certificates.
+      doc.circle(centerX - 100, iconsY, 8).fill(theme.accent);
+      doc.circle(centerX, iconsY, 12).lineWidth(2).stroke(theme.borderSecondary);
+      doc.circle(centerX, iconsY, 6).fill(theme.iconCenter);
+      doc.circle(centerX + 100, iconsY, 8).fill(theme.accent);
+    }
     
     // Footer text
     const footerText = isLevelScope
@@ -380,7 +489,7 @@ exports.generateCertificate = async (req, res) => {
       : 'This certificate verifies successful completion of all Beginner, Intermediate, and Advanced levels.';
 
     doc.fontSize(9)
-       .fillColor('#6b7280')
+       .fillColor(theme.muted)
        .font('Helvetica')
        .text(
          footerText,
@@ -390,7 +499,7 @@ exports.generateCertificate = async (req, res) => {
     
     // Verification URL
     doc.fontSize(8)
-       .fillColor('#9ca3af')
+       .fillColor(theme.muted)
        .text(
          'Verify at: nextorbit.com/verify/' + certificate.certificateId,
          0, pageHeight - 45,
