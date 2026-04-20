@@ -20,7 +20,7 @@ const StepConfigureTools = ({
         Customize Your {careerName} Tech Stack
       </h2>
       <p className="text-sm sm:text-base text-slate-500 px-2 sm:px-0 font-medium">
-        {configuration.reasoning}
+        {configuration.description}
       </p>
     </div>
 

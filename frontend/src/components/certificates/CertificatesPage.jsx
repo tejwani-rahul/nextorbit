@@ -10,9 +10,9 @@ const CertificateSkeleton = () => (
     <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-slate-100/50 to-transparent z-0" />
     <div className="h-[200px] bg-slate-50 relative z-10" />
     <div className="p-6 flex-1 flex flex-col bg-white relative z-10">
-      <div className="h-7 bg-slate-100 rounded-md w-3/4 mb-4" />
+      <div className="h-7 bg- rounded-md w-3/4 mb-4" />
       <div className="space-y-2 mb-7">
-        <div className="h-4 bg-slate-100 rounded-md w-1/2" />
+        <div className="h-4 bg-white rounded-md w-1/2" />
         <div className="h-4 bg-slate-100 rounded-md w-1/3" />
       </div>
       <div className="flex gap-3 mt-auto">
@@ -23,16 +23,41 @@ const CertificateSkeleton = () => (
   </div>
 );
 
+// LEVEL_CONFIG colors for certificates
 const getLevelColors = (level) => {
   switch(level?.toLowerCase()) {
-    case 'beginner': 
-      return { bg: 'bg-[#10B981]', border: 'border-[#10B981]', text: 'text-[#10B981]', badgeBg: 'bg-[#10B981]', innerBorder: 'border-[#064E3B]' };
-    case 'intermediate': 
-      return { bg: 'bg-[#F59E0B]', border: 'border-[#F59E0B]', text: 'text-[#F59E0B]', badgeBg: 'bg-[#F59E0B]', innerBorder: 'border-[#78350F]' };
-    case 'advanced': 
-      return { bg: 'bg-[#EF4444]', border: 'border-[#EF4444]', text: 'text-[#EF4444]', badgeBg: 'bg-[#EF4444]', innerBorder: 'border-[#7F1D1D]' };
-    default: 
-      return { bg: 'bg-[#5EC278]', border: 'border-[#B8860B]', text: 'text-[#1e3a5f]', badgeBg: 'bg-[#4A90E2]', innerBorder: 'border-[#1e3a5f]' };
+    case 'beginner':
+      return {
+        bg: 'bg-[#1A6B4A]',
+        border: 'border-[#B8DEC9]',
+        text: 'text-[#1A6B4A]',
+        badgeBg: 'bg-[#EAF4EE]',
+        innerBorder: 'border-[#14543A]'
+      };
+    case 'intermediate':
+      return {
+        bg: 'bg-[#1E4DA1]',
+        border: 'border-[#BACBF0]',
+        text: 'text-[#1E4DA1]',
+        badgeBg: 'bg-[#EBF0FA]',
+        innerBorder: 'border-[#163A80]'
+      };
+    case 'advanced':
+      return {
+        bg: 'bg-[#7A1F3E]',
+        border: 'border-[#EDB9CB]',
+        text: 'text-[#7A1F3E]',
+        badgeBg: 'bg-[#F8EBF0]',
+        innerBorder: 'border-[#5E1630]'
+      };
+    default:
+      return {
+        bg: 'bg-[#5EC278]',
+        border: 'border-[#B8860B]',
+        text: 'text-[#1e3a5f]',
+        badgeBg: 'bg-[#4A90E2]',
+        innerBorder: 'border-[#1e3a5f]'
+      };
   }
 };
 
@@ -70,23 +95,32 @@ const CertificatesPage = () => {
     fetchCertificates();
   }, [dataLoaded]);
 
-  const handleDownload = async (skillId, skillName) => {
+  const handleDownload = async (skillId, skillName, level = null) => {
     try {
-      const response = await apiClient.get(`/certificates/generate/${skillId}`, {
+      let url = `/certificates/generate/${skillId}`;
+      if (level) {
+        url += `?level=${level.toLowerCase()}`;
+      }
+
+      const response = await apiClient.get(url, {
         responseType: 'blob',
       });
 
       const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
+      const urlBlob = window.URL.createObjectURL(blob);
       
       const link = document.createElement('a');
-      link.href = url;
-      link.download = `NextOrbit_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`;
+      link.href = urlBlob;
+      const fileName = level 
+        ? `NextOrbit_${level.charAt(0).toUpperCase() + level.slice(1)}_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`
+        : `NextOrbit_Certificate_${skillName.replace(/\s+/g, '_')}.pdf`;
+      
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       
       document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      window.URL.revokeObjectURL(urlBlob);
     } catch (err) {
       console.error('[Certificates] Download failed:', err);
       alert(err.response?.data?.message || 'Failed to download certificate');
@@ -211,7 +245,10 @@ const CertificatesPage = () => {
           {!loading && !error && certificates.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {certificates.map((cert) => {
+                // Use level color for badge/button, but neutral for preview borders
                 const colors = getLevelColors(cert.level);
+                const previewBorder = 'border-[#222]';
+                const previewInnerBorder = 'border-[#444]';
 
                 return (
                 <div
@@ -234,59 +271,53 @@ const CertificatesPage = () => {
                     </div>
                     
                     {/* Miniature Real Certificate Preview */}
-                    <div className="w-[180px] h-[120px] bg-white shadow-sm border border-slate-200 rounded-[12px] p-2 flex flex-col relative transform group-hover:scale-105 transition-transform duration-500 overflow-hidden">
-                      <div className={`relative bg-[#FFFEF7] w-full h-full border-[1.5px] ${colors.border} rounded-[2px] flex flex-col items-center justify-center p-1`}>
-                        {/* Inner Navy Border */}
-                        <div className={`absolute inset-[3px] border-[0.5px] ${colors.innerBorder} rounded-[1px]`}></div>
-                        
-                        {/* Decorative Elements */}
-                        <div className={`absolute top-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-t-[0.5px] ${colors.border}`}></div>
-                        <div className={`absolute top-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-t-[0.5px] ${colors.border}`}></div>
-                        <div className={`absolute bottom-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-b-[0.5px] ${colors.border}`}></div>
-                        <div className={`absolute bottom-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-b-[0.5px] ${colors.border}`}></div>
+                      <div className="w-[180px] h-[120px] bg-white shadow-sm border border-slate-200 rounded-[12px] p-2 flex flex-col relative transform group-hover:scale-105 transition-transform duration-500 overflow-hidden">
+                       <div className={`relative bg-[#FFFEF7] w-full h-full border-[1.5px] ${previewBorder} rounded-[2px] flex flex-col items-center justify-center p-1`}>
+                        {/* Inner Border (neutral) */}
+                        <div className={`absolute inset-[3px] border-[0.5px] ${previewInnerBorder} rounded-[1px]`}></div>
+                        {/* Decorative Elements (neutral) */}
+                        <div className={`absolute top-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-t-[0.5px] ${previewBorder}`}></div>
+                        <div className={`absolute top-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-t-[0.5px] ${previewBorder}`}></div>
+                        <div className={`absolute bottom-[5px] left-[5px] w-2 h-2 border-l-[0.5px] border-b-[0.5px] ${previewBorder}`}></div>
+                        <div className={`absolute bottom-[5px] right-[5px] w-2 h-2 border-r-[0.5px] border-b-[0.5px] ${previewBorder}`}></div>
 
                         {/* Miniature Content */}
                         <div className="z-10 flex flex-col items-center justify-center text-center w-full h-full pb-1">
-                           {/* Orbit Logo Miniature */}
-                           <div className={`w-[12px] h-[12px] border-[0.5px] ${colors.innerBorder} rounded-full flex items-center justify-center relative mb-[2px]`}>
-                              <div className={`w-[3px] h-[3px] ${colors.bg} rounded-full`}></div>
-                              <div className={`absolute top-[1px] right-0 w-[1px] h-[1px] ${colors.bg} rounded-full`}></div>
-                           </div>
-                           <div className={`text-[6px] font-bold ${colors.text} leading-none mb-[1px]`}>NextOrbit</div>
-                           
-                           {/* Divider */}
-                           <div className="flex items-center gap-[2px] w-[60%] my-[2px]">
-                             <div className={`flex-1 h-[0.5px] ${colors.bg}`}></div>
-                             <div className={`w-[1.5px] h-[1.5px] ${colors.bg} rounded-full`}></div>
-                             <div className={`flex-1 h-[0.5px] ${colors.bg}`}></div>
-                           </div>
-                           
-                           {/* Title */}
-                           <div className={`text-[7.5px] font-bold ${colors.text} leading-tight mb-[2px] whitespace-nowrap`}>Certificate of Completion</div>
-                           <div className="text-[4px] text-gray-500 leading-tight mb-[3px]">presented to</div>
-                           
-                           {/* Name Box */}
-                           <div className={`w-[70%] h-[8px] bg-slate-50 border-[0.5px] ${colors.border} rounded-[2px] flex items-center justify-center mb-[3px]`}>
-                              <div className={`h-[2px] w-[50%] ${colors.bg} rounded-full opacity-40`}></div>
-                           </div>
-                           
-                           {/* Career Path */}
-                           <div className={`text-[5px] font-bold ${colors.text} leading-[6px] px-2 w-[90%] text-center truncate`}>
-                             {cert.careerPath}
-                           </div>
+                          {/* Orbit Logo Miniature (neutral) */}
+                          <div className={`w-[12px] h-[12px] border-[0.5px] ${previewInnerBorder} rounded-full flex items-center justify-center relative mb-[2px]`}>
+                            <div className={`w-[3px] h-[3px] bg-[#222] rounded-full`}></div>
+                            <div className={`absolute top-[1px] right-0 w-[1px] h-[1px] bg-[#222] rounded-full`}></div>
+                          </div>
+                          <div className={`text-[6px] font-bold text-[#222] leading-none mb-[1px]`}>NextOrbit</div>
+                          {/* Divider (neutral) */}
+                          <div className="flex items-center gap-[2px] w-[60%] my-[2px]">
+                            <div className="flex-1 h-[0.5px] bg-[#222]"></div>
+                            <div className="w-[1.5px] h-[1.5px] bg-[#222] rounded-full"></div>
+                            <div className="flex-1 h-[0.5px] bg-[#222]"></div>
+                          </div>
+                          {/* Title */}
+                          <div className="text-[7.5px] font-bold text-[#222] leading-tight mb-[2px] whitespace-nowrap">Certificate of Completion</div>
+                          <div className="text-[4px] text-gray-500 leading-tight mb-[3px]">presented to</div>
+                          {/* Name Box (neutral) */}
+                          <div className={`w-[70%] h-[8px] bg-slate-50 border-[0.5px] ${previewBorder} rounded-[2px] flex items-center justify-center mb-[3px]`}>
+                            <div className="h-[2px] w-[50%] bg-[#222] rounded-full opacity-40"></div>
+                          </div>
+                          {/* Career Path */}
+                          <div className="text-[5px] font-bold text-[#222] leading-[6px] px-2 w-[90%] text-center truncate capitalize">
+                            {cert.careerPath}
+                          </div>
                         </div>
-
                         {/* Footer details */}
                         <div className="absolute bottom-[8px] w-[75%] flex justify-between items-center px-1">
-                           <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
-                           <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
+                          <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
+                          <div className="h-[1px] w-[14px] bg-gray-400 rounded-full"></div>
                         </div>
-                      </div>
+                       </div>
                     </div>
                   </div>
 
                   <div className="p-6 flex-1 flex flex-col bg-white rounded-b-[24px]">
-                    <h3 className="text-[22px] font-bold text-gray-900 mb-4">{cert.careerPath}</h3>
+                    <h3 className="text-[22px] font-bold text-gray-900 mb-4 capitalize">{cert.careerPath}</h3>
 
                     <div className="space-y-1 mb-7">
                       <p className="text-[#6B7280] text-[15px]">Issue Date: {formatDate(cert.completionDate)}</p>
@@ -296,7 +327,7 @@ const CertificatesPage = () => {
                     {/* Actions footer */}
                     <div className="flex gap-3 mt-auto relative border-t-0 p-0">
                       <button
-                        onClick={() => handleDownload(cert.skill?._id, cert.careerPath)}
+                        onClick={() => handleDownload(cert.skill?._id, cert.careerPath, cert.level)}
                         className={`flex-1 flex items-center justify-center gap-2 px-4 py-[14px] ${colors.bg} text-white rounded-[16px] text-[16px] font-semibold hover:opacity-90 active:scale-[0.98] transition-all shadow-sm`}
                       >
                         Download

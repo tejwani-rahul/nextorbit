@@ -1,5 +1,5 @@
 const {
-  callLLMWithFallback,
+  callWithCascade,
   parseJSONResponse
 } = require('../roadmapLLMService');
 const RoadmapGenerationError = require('../../errors/RoadmapGenerationError');
@@ -14,7 +14,7 @@ const RoadmapGenerationError = require('../../errors/RoadmapGenerationError');
  * Phase 3: INTEGRATOR - Adds cross-tool integration domain if gaps detected
  * 
  * Features:
- * - Groq-primary / OpenRouter-fallback LLM calls (via callLLMWithFallback)
+ * - Phase-specific LLM cascade (via callWithCascade — ARCHITECT / BUILDER / INTEGRATION tiers)
  * - Topological sort for dependency-aware learning order
  * - Fundamentals virtualization (treated as a synthetic tool)
  * - Concurrency-limited parallel builder (configurable workers)
@@ -314,7 +314,7 @@ ${depContext}
 
 RULES:
 1. TOOL NAMING: Return the "tool" name EXACTLY as listed above. Do NOT rename, suffix, or abbreviate.
-   WRONG: "Node.js (Primary)", "React.js". CORRECT: "Node.js", "React".
+   WRONG: "Node.js (Primary)", "React.js", "MongoDB 7", "JavaScript (ES2024)", "Docker 24". CORRECT: "Node.js", "React", "MongoDB", "JavaScript", "Docker".
 
 2. MODULE DEPTH (by tool importance):
    - Core technologies (languages, main frameworks): 8-12 modules
@@ -375,11 +375,10 @@ IMPORTANT: The content below is just an illustrative example. You MUST generate 
 }`;
 
     try {
-      const response = await callLLMWithFallback(prompt, {
+      const response = await callWithCascade('CAREER_ROADMAP_ARCHITECT', prompt, {
         systemPrompt: `You are a meticulous Curriculum Architect who has spent 15 years both HIRING and BEING HIRED as a ${this.careerName}. You know exactly what recruiters screen for and what candidates struggle with. You hate fluff — every module must earn its place by being something a recruiter would ask about or a candidate would need on the job. Output strict JSON only.`,
         maxTokens: 4000,
         temperature: 0.15,
-        groqModel: process.env.GROQ_ARCHITECT_MODEL || "llama-3.3-70b-versatile",
         _label: 'Architect'
       });
 
@@ -399,11 +398,10 @@ IMPORTANT: The content below is just an illustrative example. You MUST generate 
       this.onProgress({ phase: 'architect', message: 'Retrying curriculum design...' });
 
       try {
-        const retryResponse = await callLLMWithFallback(prompt, {
+        const retryResponse = await callWithCascade('CAREER_ROADMAP_ARCHITECT', prompt, {
           systemPrompt: `You are a meticulous Curriculum Architect who has spent 15 years both HIRING and BEING HIRED as a ${this.careerName}. You know exactly what recruiters screen for and what candidates struggle with. You hate fluff — every module must earn its place by being something a recruiter would ask about or a candidate would need on the job. Output strict JSON only.`,
           maxTokens: 4000,
           temperature: 0.15,
-          groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
           _label: 'Architect-Retry'
         });
 
@@ -511,9 +509,9 @@ IMPORTANT: The content below is just an illustrative example. You MUST generate 
 
 You must design this curriculum from TWO perspectives:
 
-👔 RECRUITER PERSPECTIVE: "If I'm interviewing a ${this.careerName} candidate about ${tool}, what MUST they know? What questions will I ask? What answers would impress me vs. disappoint me?"
+RECRUITER PERSPECTIVE: "If I'm interviewing a ${this.careerName} candidate about ${tool}, what MUST they know? What questions will I ask? What answers would impress me vs. disappoint me?"
 
-🎯 CANDIDATE PERSPECTIVE: "If I'm preparing for a ${this.careerName} role, what ${tool} knowledge do I need to confidently answer any question? What basics can't I skip? What advanced topics will set me apart? What pitfalls will I encounter in my first month on the job?"
+CANDIDATE PERSPECTIVE: "If I'm preparing for a ${this.careerName} role, what ${tool} knowledge do I need to confidently answer any question? What basics can't I skip? What advanced topics will set me apart? What pitfalls will I encounter in my first month on the job?"
 
 The learner is studying a full stack: [${allTools.join(', ')}].
 You are building the detailed syllabus for **"${tool}"** (Category: ${category}).
@@ -610,7 +608,7 @@ IMPORTANT: Study these TWO examples carefully. Notice how they have DIFFERENT nu
           "topicTitle": "<Specific Topic A — e.g., a performance or internals topic>",
           "description": "<Outcome: what the learner CAN DO>",
           "difficulty": "advanced",
-          "estimatedHours": 6,
+          "estimatedHours": 3,
           "units": [
             { "title": "<Specific internal mechanism of ${tool}>", "type": "concept" },
             { "title": "<Source-level deep dive into how ${tool} handles this>", "type": "deep-dive" },
@@ -623,7 +621,7 @@ IMPORTANT: Study these TWO examples carefully. Notice how they have DIFFERENT nu
           "topicTitle": "<Specific Topic B — e.g., a deployment or integration topic>",
           "description": "<Outcome: what the learner CAN DO>",
           "difficulty": "intermediate",
-          "estimatedHours": 4,
+          "estimatedHours": 2,
           "units": [
             { "title": "<Key concept for this deployment scenario>", "type": "concept" },
             { "title": "<Case Study: How Company X solved this in production>", "type": "real-world-case" },
@@ -643,11 +641,10 @@ FIELD RULES:
 - "type": one of "concept", "deep-dive", "practice", "pattern", "pitfall", "real-world-case", "capstone" — drives UI rendering`;
 
     try {
-      const response = await callLLMWithFallback(prompt, {
+      const response = await callWithCascade('CAREER_ROADMAP_BUILDER', prompt, {
         systemPrompt: `You are a battle-tested ${tool} expert who has both HIRED and BEEN HIRED for ${this.careerName} roles. You know every interview question, every production gotcha, every pattern that separates juniors from seniors. Generate curriculum that leaves zero gaps from either the recruiter's or the candidate's perspective. Output strict JSON only.`,
         maxTokens: 5000,
         temperature: 0.45,
-        groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
         _label: `Builder:${tool}`
       });
 
@@ -754,11 +751,10 @@ FIELD RULES:
 - "type": one of "concept", "deep-dive", "practice", "pattern", "pitfall", "real-world-case" — drives UI rendering`;
 
     try {
-      const response = await callLLMWithFallback(prompt, {
+      const response = await callWithCascade('CAREER_ROADMAP_BUILDER', prompt, {
         systemPrompt: `You are a senior CS instructor who has both interviewed candidates and coached them for ${this.careerName} roles. You know which fundamentals recruiters quiz on and which ones candidates stumble on. Generate prerequisite content that covers basics, patterns, pitfalls, and advanced edge cases — leaving no gap from either perspective. Output strict JSON only.`,
         maxTokens: 5000,
         temperature: 0.45,
-        groqModel: process.env.GROQ_BUILDER_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
         _label: 'Builder:Fundamentals'
       });
 
@@ -930,11 +926,10 @@ IMPORTANT: The content below is structural. Generate titles that reflect integra
 }`;
 
     try {
-      const response = await callLLMWithFallback(prompt, {
+      const response = await callWithCascade('CAREER_ROADMAP_INTEGRATION', prompt, {
         systemPrompt: "You are a systems architect. Identify missing integration points. Output strict JSON only.",
         maxTokens: 3000,
         temperature: 0.15,
-        groqModel: process.env.GROQ_INTEGRATION_MODEL || "llama-3.3-70b-versatile",
         _label: 'Integration'
       });
 

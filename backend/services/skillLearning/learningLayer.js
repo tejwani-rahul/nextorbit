@@ -1,6 +1,5 @@
 const { learningLevelExpansionSchema } = require('../../schemas/skillLearningSchema');
 const {
-  SKILL_BUILDER_MODEL,
   wait,
   slugifyFragment,
   sanitizeGeneratedSkillPayload,
@@ -107,7 +106,7 @@ ${instructions}
 
 RULES:
 1. Expand ALL topics from ALL modules. Do NOT drop, merge, or rename any.
-2. Each topic → 2–6 units depending on complexity. Each unit is just a title + estimated time.
+2. Each topic → 2-6 units depending on complexity. Each unit is just a title + estimated time.
 3. Unit titles must be SPECIFIC concepts, not generic. BANNED: "Introduction to X", "Overview of X", "Basics of X".
 4. Generate 2-3 learningObjectives per module.
 
@@ -235,8 +234,8 @@ async function expandSingleLevel(skillName, levelData) {
     label: `Learning:${skillName}:${levelName}`,
     prompt,
     schema: learningLevelExpansionSchema,
-    model: SKILL_BUILDER_MODEL,
-    temperature: 0.1,
+    tier: 'SKILL_EXPANDER',
+    temperature: 0.3,
     maxTokens: 5000,
     systemPrompt: `You are a curriculum JSON API. Expand topics into units for the ${levelName} level of "${skillName}". Output only titles and time estimates. Strict JSON, no markdown.`,
     preprocessForValidation: (payload) => ensurePlannerCoverage(levelData, payload),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Gauge,
   GraduationCap,
@@ -14,8 +14,106 @@ import {
   Map,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
-import useAuth from '../../hooks/useAuth';
 import MyUserMenu from './MyUserMenu';
+
+/** gray-900 tile + nested Cs same direction (both bulge left); node on outer bottom tip. */
+const NextOrbitLogo = ({ size = 'md', className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const gArc = `no-arc-${uid}`;
+  const frame = size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
+
+  return (
+    <div
+      className={`relative shrink-0 select-none ${frame} ${className}`}
+      aria-hidden
+    >
+      <svg
+        className="relative h-full w-full rounded-[10px]"
+        viewBox="0 0 40 40"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id={gArc} x1="8" y1="10" x2="24" y2="28" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#f9fafb" stopOpacity="1" />
+            <stop offset="1" stopColor="#d1d5db" stopOpacity="1" />
+          </linearGradient>
+        </defs>
+        <rect
+          x="0"
+          y="0"
+          width="40"
+          height="40"
+          rx="10"
+          fill="#111827"
+        />
+        {/* Inner C */}
+        <path
+          d="M 20 13.5 A 6.5 6.5 0 0 0 13.5 20 A 6.5 6.5 0 0 0 20 26.5"
+          stroke="white"
+          strokeOpacity="0.15"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        {/* Outer C */}
+        <path
+          d="M 20 11 A 9 9 0 0 0 11 20 A 9 9 0 0 0 20 29"
+          stroke={`url(#${gArc})`}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </svg>
+    </div>
+  );
+};
+
+const BrandWordmark = ({ variant = 'default' }) => {
+  const nameDesktop = (
+    <span className="inline-flex min-w-0 items-baseline gap-0 whitespace-nowrap">
+      <span className="text-xl font-medium tracking-tight text-slate-400">Next</span>
+      <span className="text-xl font-bold tracking-tight text-slate-900">Orbit</span>
+    </span>
+  );
+
+  const nameMobile = (
+    <span className="inline-flex min-w-0 items-baseline gap-0 whitespace-nowrap">
+      <span className="text-lg font-medium tracking-tight text-slate-400">Next</span>
+      <span className="text-lg font-bold tracking-tight text-slate-900">Orbit</span>
+    </span>
+  );
+
+  const containerClass = "flex items-center gap-2 group cursor-pointer";
+
+  if (variant === 'mobile') {
+    return (
+      <div className={containerClass}>
+        <div className="relative">
+          <NextOrbitLogo size="sm" />
+          <div className="absolute -inset-1 bg-gray-900/5 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity" />
+        </div>
+        <div className="min-w-0 flex items-center h-8">
+          {nameMobile}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={containerClass}>
+      <div className="relative">
+        <NextOrbitLogo size="md" />
+        <div className="absolute -inset-1 bg-gray-900/5 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity" />
+      </div>
+      <div className="min-w-0 flex items-center h-9">
+        {nameDesktop}
+      </div>
+    </div>
+  );
+};
 
 const navItems = [
   { label: 'Dashboard', icon: Gauge, to: '/dashboard' },
@@ -29,7 +127,6 @@ const navItems = [
 ];
 
 const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileActions = null }) => {
-  const { user } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
@@ -57,11 +154,8 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
             ) : mobileTitle ? (
               <h1 className="text-lg font-semibold text-gray-900 truncate">{mobileTitle}</h1>
             ) : (
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 bg-gray-900 rounded flex items-center justify-center">
-                  <div className="w-3 h-3 border-2 border-white rounded-full border-t-transparent border-r-transparent transform rotate-45"></div>
-                </div>
-                <h1 className="text-lg font-semibold text-gray-900 leading-none">NextOrbit</h1>
+              <div className="flex min-w-0 justify-center">
+                <BrandWordmark variant="mobile" />
               </div>
             )}
           </div>
@@ -100,10 +194,9 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
         <div className={`mb-10 px-6 ${isCollapsed ? 'lg:px-4' : ''}`}>
           {/* Expanded View - Logo with Collapse Button */}
           {!isCollapsed && (
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.5em] text-gray-500">NextOrbit</p>
-                <h2 className="text-2xl font-semibold text-gray-900">Studio</h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 pr-1">
+                <BrandWordmark />
               </div>
 
               {/* Collapse Button - Desktop: Collapse sidebar, Mobile: Close menu */}
@@ -124,7 +217,7 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
               {/* Desktop Collapse Button */}
               <button
                 onClick={toggleCollapse}
-                className="hidden lg:flex items-center w-10 h-10 justify-center p- hover:bg-slate-100 transition"
+                className="hidden lg:flex shrink-0 items-center w-10 h-10 justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-slate-200 hover:bg-slate-50 hover:text-slate-700"
                 aria-label="Collapse sidebar"
               >
                 <PanelLeftClose className="w-5 h-5" />
@@ -134,20 +227,21 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
 
           {/* Collapsed View - Logo becomes Button on Hover */}
           {isCollapsed && (
-            <div className="hidden lg:flex justify-center group relative">
-              {/* Logo - visible by default */}
-              <div className="w-10 h-10 bg-gray-900 rounded-lg flex items-center justify-center relative group-hover:opacity-0 transition-opacity duration-200">
-                <div className="w-5 h-5 border-3 border-white rounded-full border-t-transparent border-r-transparent transform rotate-45"></div>
-              </div>
+            <div className="hidden lg:flex justify-center">
+              <div className="group relative h-10 w-10">
+                <div className="transition-opacity duration-200 group-hover:opacity-0">
+                  <NextOrbitLogo size="md" />
+                </div>
 
-              {/* Expand Button - Shows on hover, positioned absolutely over logo */}
-              <button
-                onClick={toggleCollapse}
-                className="absolute inset-0 w-10 h-10 flex items-center justify-center rounded-lg border border-slate-200 bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 hover:bg-slate-100"
-                aria-label="Expand sidebar"
-              >
-                <PanelLeftOpen className="w-5 h-5" />
-              </button>
+                <button
+                  onClick={toggleCollapse}
+                  type="button"
+                  className="absolute inset-0 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 opacity-0 shadow-sm transition-opacity duration-200 hover:bg-slate-50 hover:text-slate-700 group-hover:opacity-100"
+                  aria-label="Expand sidebar"
+                >
+                  <PanelLeftOpen className="h-5 w-5" />
+                </button>
+              </div>
             </div>
           )}
         </div>
