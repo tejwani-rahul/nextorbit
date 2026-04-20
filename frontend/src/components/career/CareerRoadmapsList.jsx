@@ -10,6 +10,7 @@ import {
   selectCareerRoadmapsError
 } from '../../store/slices/careerRoadmapSlice';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
+import DownloadRoadmapReportButton from './DownloadRoadmapReportButton';
 
 // Smooth skeleton for career roadmaps
 const RoadmapSkeleton = () => (
@@ -262,6 +263,8 @@ const CareerRoadmapsList = () => {
                 {roadmaps.map((roadmap) => {
                   const tools = getAllTools(roadmap.selectedTools);
                   const isHovered = hoveredId === roadmap.enrollmentId;
+                  const prog = getRoadmapProgress(roadmap);
+                  const canDownloadReport = prog.percent === 100;
 
                   return (
                     <div
@@ -288,7 +291,6 @@ const CareerRoadmapsList = () => {
                             </div>
                             {/* Mobile Progress Bar */}
                             {(() => {
-                              const prog = getRoadmapProgress(roadmap);
                               if (prog.total === 0 && prog.percent === 0) return null;
 
                               return (
@@ -305,6 +307,13 @@ const CareerRoadmapsList = () => {
                             })()}
                           </div>
                           <div className="flex items-center gap-1">
+                            {canDownloadReport && (
+                              <DownloadRoadmapReportButton
+                                enrollmentId={roadmap.enrollmentId}
+                                careerName={roadmap.careerName}
+                                compact
+                              />
+                            )}
                             <button
                               onClick={(e) => handleDelete(e, roadmap.enrollmentId)}
                               disabled={deletingId === roadmap.enrollmentId}
@@ -369,7 +378,6 @@ const CareerRoadmapsList = () => {
 
                               {/* Minimal Progress Indicator */}
                               {(() => {
-                                const prog = getRoadmapProgress(roadmap);
                                 const isComplete = prog.percent === 100;
                                 return (
                                   <div className="flex items-center gap-2 bg-slate-50 px-2 py-1.5 rounded-lg border border-slate-100">
@@ -420,9 +428,17 @@ const CareerRoadmapsList = () => {
                             <span className="text-xs font-semibold text-gray-500">
                               {roadmap.roadmapData?.domains?.length || 0} Domains
                             </span>
-                            <div className="flex items-center gap-1 text-xs font-bold transition-colors text-gray-400 group-hover:text-gray-600">
-                              <span>View Roadmap</span>
-                              <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                            <div className="flex items-center gap-2">
+                              {canDownloadReport && (
+                                <DownloadRoadmapReportButton
+                                  enrollmentId={roadmap.enrollmentId}
+                                  careerName={roadmap.careerName}
+                                />
+                              )}
+                              <div className="flex items-center gap-1 text-xs font-bold transition-colors text-gray-400 group-hover:text-gray-600">
+                                <span>View Roadmap</span>
+                                <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                              </div>
                             </div>
                           </div>
                         </div>

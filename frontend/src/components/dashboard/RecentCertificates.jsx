@@ -32,20 +32,21 @@ const RecentCertificates = () => {
     fetchCertificates();
   }, [dataLoaded]);
 
+  // LEVEL_CONFIG colors for badges and icons
   const getLevelBadgeStyles = (level) => {
-    switch(level?.toLowerCase()) {
-      case 'beginner': return 'text-green-600 bg-green-50';
-      case 'intermediate': return 'text-yellow-600 bg-yellow-50';
-      case 'advanced': return 'text-red-600 bg-red-50';
-      default: return 'text-emerald-600 bg-emerald-50';
+    switch (level?.toLowerCase()) {
+      case 'beginner': return 'text-[#1A6B4A] bg-[#EAF4EE] border border-[#B8DEC9]';
+      case 'intermediate': return 'text-[#1E4DA1] bg-[#EBF0FA] border border-[#BACBF0]';
+      case 'advanced': return 'text-[#7A1F3E] bg-[#F8EBF0] border border-[#EDB9CB]';
+      default: return 'text-emerald-600 bg-emerald-50 border border-emerald-100';
     }
   };
 
   const getLevelIconStyles = (level) => {
-    switch(level?.toLowerCase()) {
-      case 'beginner': return 'text-green-600 bg-green-100';
-      case 'intermediate': return 'text-yellow-600 bg-yellow-100';
-      case 'advanced': return 'text-red-600 bg-red-100';
+    switch (level?.toLowerCase()) {
+      case 'beginner': return 'text-[#1A6B4A] bg-[#B8DEC9]';
+      case 'intermediate': return 'text-[#1E4DA1] bg-[#BACBF0]';
+      case 'advanced': return 'text-[#7A1F3E] bg-[#EDB9CB]';
       default: return 'text-emerald-600 bg-emerald-100';
     }
   };
@@ -69,7 +70,7 @@ const RecentCertificates = () => {
           <h4 className="text-lg font-bold text-slate-800 mt-1">Certificates</h4>
         </div>
         {certificates.length > 0 && (
-          <button 
+          <button
             onClick={() => navigate('/certificates')}
             className="text-sm font-medium text-slate-500 hover:text-emerald-600 transition-colors flex items-center"
           >
@@ -90,8 +91,8 @@ const RecentCertificates = () => {
         ) : (
           <div className="space-y-3 mt-2">
             {certificates.map((cert) => (
-              <div 
-                key={cert.id || cert.certificateId} 
+              <div
+                key={cert.id || cert.certificateId}
                 className="group flex items-center justify-between p-4 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50 transition-all cursor-pointer shadow-sm hover:shadow-md"
                 onClick={() => navigate('/certificates')}
               >

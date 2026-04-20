@@ -90,26 +90,31 @@ const SkillProgress = () => {
     alert(`Quiz feature coming soon for: ${topicTitle}`);
   };
 
+  // Level badge color styles matching LEVEL_CONFIG in CourseOverview
   const getLevelBadgeColor = (level) => {
     switch (level?.toLowerCase()) {
       case 'beginner':
-        return 'bg-green-50 text-green-700 border-green-200';
+        return 'bg-[#EAF4EE] text-[#1A6B4A] border-[#B8DEC9]';
       case 'intermediate':
-        return 'bg-yellow-50 text-yellow-700 border-yellow-200';
+        return 'bg-[#EBF0FA] text-[#1E4DA1] border-[#BACBF0]';
       case 'advanced':
-        return 'bg-red-50 text-red-700 border-red-200';
+        return 'bg-[#F8EBF0] text-[#7A1F3E] border-[#EDB9CB]';
       default:
         return 'bg-slate-50 text-slate-700 border-slate-200';
     }
   };
 
-  const getProgressColor = (level, completed) => {
-    if (completed) return 'bg-emerald-500';
+  // Progress bar color styles matching LEVEL_CONFIG in CourseOverview
+  const getProgressBarStyle = (level, completed) => {
     switch (level?.toLowerCase()) {
-      case 'beginner': return 'bg-green-500';
-      case 'intermediate': return 'bg-yellow-500';
-      case 'advanced': return 'bg-red-500';
-      default: return 'bg-indigo-500';
+      case 'beginner':
+        return { background: '#1A6B4A' };
+      case 'intermediate':
+        return { background: '#1E4DA1' };
+      case 'advanced':
+        return { background: '#7A1F3E' };
+      default:
+        return { background: '#6366F1' };
     }
   };
 
@@ -445,11 +450,19 @@ const SkillProgress = () => {
                           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Course Progress</span>
                           <span className={`text-sm font-bold ${enrollment.completed ? 'text-emerald-600' : 'text-indigo-600'}`}>{enrollment.progressPercentage || 0}%</span>
                         </div>
-                        <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden relative">
                           <div
-                            className={`h-full rounded-full transition-all duration-700 ease-out ${getProgressColor(enrollment.level, enrollment.completed)}`}
-                            style={{ width: `${enrollment.progressPercentage || 0}%` }}
+                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            style={{ width: `${enrollment.progressPercentage || 0}%`, ...getProgressBarStyle(enrollment.level, enrollment.completed) }}
                           />
+                          {enrollment.completed && (
+                            <span
+                              className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center bg-white rounded-full border shadow"
+                              style={{ width: 18, height: 18, borderColor: getProgressBarStyle(enrollment.level).background }}
+                            >
+                              <CheckCircle className="w-4 h-4" style={{ color: getProgressBarStyle(enrollment.level).background }} />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
