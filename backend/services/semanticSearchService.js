@@ -44,7 +44,7 @@ exports.semanticCareerSearch = async (userInput) => {
   // LAYER 1: EXACT ALIAS MATCH (Fastest)
   // ========================================
   console.log(`   Layer 1: Checking exact aliases...`);
-  
+
   const exactMatch = await CareerRoadmapConfiguration.findOne({
     aliases: normalizedInput,
     status: 'active'
@@ -66,7 +66,7 @@ exports.semanticCareerSearch = async (userInput) => {
   // LAYER 2: GENERATE EMBEDDING
   // ========================================
   console.log(`   Layer 2: Generating embedding...`);
-  
+
   let userEmbedding;
   try {
     userEmbedding = await generateEmbedding(normalizedInput);
@@ -133,7 +133,7 @@ exports.semanticCareerSearch = async (userInput) => {
     // ========================================
 
     // GATE 1: Strong Match (Auto-Accept)
-    if (bestScore > 0.90) {
+    if (bestScore > 0.94) {
       console.log(`   ✅ STRONG MATCH (score: ${bestScore.toFixed(3)})`);
       // Fetch the full document — the slim projection above omits heavy fields
       // (domains, dependencies, recommendedStacks, etc.) that the caller needs.
@@ -149,10 +149,10 @@ exports.semanticCareerSearch = async (userInput) => {
     // GATE 2: Ambiguous (Multiple Options)
     if (bestScore > 0.80) {
       console.log(`   🤔 AMBIGUOUS (score: ${bestScore.toFixed(3)})`);
-      
+
       // Return top 3 matches for user to choose
       const topMatches = results.slice(0, 3);
-      
+
       return {
         status: 'AMBIGUOUS',
         data: null,
@@ -174,12 +174,12 @@ exports.semanticCareerSearch = async (userInput) => {
 
   } catch (error) {
     console.error(`   ❌ Vector search failed:`, error.message);
-    
+
     // Check if error is due to missing vector index
     if (error.message.includes('$vectorSearch') || error.message.includes('index')) {
       console.error(`   💡 Hint: Create vector search index named "vector_index" in MongoDB Atlas`);
     }
-    
+
     // Fallback to text search
     return await fallbackTextSearch(normalizedInput);
   }

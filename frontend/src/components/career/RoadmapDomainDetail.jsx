@@ -19,6 +19,8 @@ const RoadmapDomainDetail = ({
   setActiveTopic,
   handleUnitClick,
   handleToggleComplete,
+  handleQuickCompleteTopic,
+  quickCompletingTopicId,
   isUpdating,
   handleGoToNextUnit,
   allUnitsLinear,
