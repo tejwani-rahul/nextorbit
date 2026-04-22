@@ -228,7 +228,7 @@ const SkillLearning = () => {
                 <button
                   type="submit"
                   disabled={aiLoading || !searchQuery.trim()}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-600 transition-all duration-300 font-semibold text-sm flex items-center justify-center gap-2 min-w-[140px] shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-indigo-600/30 hover:-translate-y-0.5"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-600 transition-all duration-300 font-semibold text-sm flex items-center justify-center gap-2 min-w-[140px] shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-indigo-600/30"
                 >
                   {aiLoading ? (
                     <div className="flex items-center gap-2">
@@ -439,12 +439,12 @@ const SkillLearning = () => {
                 <h2 className="text-xl font-bold text-slate-800">
                   {searchQuery.trim() ? "Search Results" : "Trending Courses"}
                 </h2>
-                <button
+                {/* <button
                   onClick={() => navigate('/skills/catalog')}
                   className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
                 >
                   Browse catalog <ArrowRight className="w-4 h-4" />
-                </button>
+                </button> */}
               </div>
 
               {loading && (
