@@ -21,63 +21,11 @@
  * @returns {Object} { isValid: boolean, errors: string[], warnings: string[] }
  */
 export function validateStackSelection(userSelection, configData) {
-  const errors = [];
-  const warnings = [];
-
-  // Support both shapes: configData.dependencies.constraints (DB) or configData.constraints (direct)
-  const constraints =
-    configData?.dependencies?.constraints ||
-    configData?.constraints ||
-    [];
-
-  if (constraints.length === 0) {
-    return { isValid: true, errors: [], warnings: [] };
-  }
-
-  // Flat set of all selected tools for quick lookup
-  const allSelected = new Set(getAllSelectedTools(userSelection));
-
-  constraints.forEach((constraint) => {
-    switch (constraint.type) {
-      // ─── Current constraint types ───────────────────
-      case 'exclusive_group':
-        validateExclusiveGroup(constraint, userSelection, errors);
-        break;
-
-      case 'requires_tool':
-        validateRequiresTool(constraint, allSelected, errors);
-        break;
-
-      case 'incompatible_pair':
-        validateIncompatiblePair(constraint, allSelected, errors);
-        break;
-
-      case 'discouraged_pair':
-        validateDiscouragedPair(constraint, allSelected, warnings);
-        break;
-
-      // ─── Legacy constraint types (old DB records) ───
-      case 'requires_category':
-        validateRequiresCategory(constraint, userSelection, errors);
-        break;
-
-      case 'tool_suggestion':
-        validateToolSuggestion(constraint, userSelection, warnings);
-        break;
-
-      case 'conditional_restriction':
-        validateConditionalRestriction(constraint, userSelection, warnings);
-        break;
-
-      default:
-        console.warn(`Unknown constraint type: ${constraint.type}`);
-    }
-  });
-
+  // Validation disabled: always allow any stack
   return {
-    isValid: errors.length === 0,
-    errors,
-    warnings
+    isValid: true,
+    errors: [],
+    warnings: []
   };
 }
 
