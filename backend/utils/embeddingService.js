@@ -5,12 +5,12 @@ require('dotenv').config();
  * Embedding Generation Service
  * Uses Hugging Face Inference API with BAAI/bge-small-en-v1.5
  * 
- * This model produces 384-dimensional embeddings optimized for semantic similarity
+ * This model produces 1024-dimensional embeddings optimized for semantic similarity
  * Performance: ~50ms per request, suitable for real-time applications
  * Uses your HF_TOKEN for reliable access
  */
 
-const HF_API_URL = 'https://router.huggingface.co/hf-inference/models/BAAI/bge-small-en-v1.5';
+const HF_API_URL = 'https://router.huggingface.co/hf-inference/models/BAAI/bge-large-en-v1.5';
 const HF_TOKEN = process.env.HF_TOKEN;
 
 /**
@@ -19,12 +19,12 @@ const HF_TOKEN = process.env.HF_TOKEN;
  * @param {string} text - Input text to embed (e.g., "machine learning engineer")
  * @param {number} maxRetries - Maximum retry attempts (default: 3)
  * @param {number} retryDelay - Delay between retries in ms (default: 1000)
- * @returns {Promise<number[]>} - 384-dimensional embedding vector
+ * @returns {Promise<number[]>} - 1024-dimensional embedding vector
  * @throws {Error} - If API call fails after all retries
  * 
  * Example:
  * const vector = await generateEmbedding("data scientist");
- * // Returns: [0.123, -0.456, 0.789, ... ] (384 numbers)
+ * // Returns: [0.123, -0.456, 0.789, ... ] (1024 numbers)
  */
 async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
   if (!text || typeof text !== 'string' || text.trim().length === 0) {
@@ -36,11 +36,11 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
   }
 
   let lastError;
-  
+
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       const normalizedText = text.toLowerCase().trim();
-      
+
       if (attempt === 1) {
         console.log(`🧠 [HF Embedding] Generating vector for: "${normalizedText}"`);
       } else {
@@ -60,10 +60,10 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
       );
 
       let embedding = response.data;
-      
+
       // Handle different response formats
       if (Array.isArray(embedding) && Array.isArray(embedding[0])) {
-        embedding = embedding[0]; 
+        embedding = embedding[0];
       }
 
       // Validate embedding structure
@@ -81,7 +81,7 @@ async function generateEmbedding(text, maxRetries = 3, retryDelay = 1000) {
 
     } catch (error) {
       lastError = error;
-      
+
       // Log the error
       if (error.response) {
         const status = error.response.status;
@@ -127,14 +127,14 @@ async function generateEmbeddingBatch(texts, maxRetries = 3, retryDelay = 1000) 
   }
 
   console.log(`🧠 [HF Embedding Batch] Generating vectors for ${texts.length} texts`);
-  
+
   const embeddings = [];
-  
+
   for (let i = 0; i < texts.length; i++) {
     try {
       const embedding = await generateEmbedding(texts[i], maxRetries, retryDelay);
       embeddings.push(embedding);
-      
+
       // Small delay between requests to respect rate limits
       if (i < texts.length - 1) {
         await new Promise(resolve => setTimeout(resolve, 200));

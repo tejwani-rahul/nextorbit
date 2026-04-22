@@ -153,7 +153,14 @@ QUALITY STANDARDS:
 6. META must include:
    - complexity: Low | Medium | High
    - popularity: Niche | Growing | Trending | Established
-   - salary_tier: Entry | Mid | High | Elite`;
+   - salary_tier: Entry | Mid | High | Elite
+
+SELF-CHECK (do this before returning your JSON):
+- Every tool in every stack MUST exist in at least one domain. If a stack tool is missing from all domains, add it to the most relevant domain.
+- Every domain must have 4-8 tools. Merge small domains, split large ones.
+- No fundamental should be a tool/language/framework name. Replace any that are.
+- No duplicate tools across domains.
+- Do NOT reference tools that you have not included in any domain.`;
 
 /**
  * Build the Generator system prompt with archetype-specific rules.
@@ -169,6 +176,23 @@ function buildGeneratorSystemPrompt(archetype) {
 
 const VALIDATOR_SYSTEM_PROMPT_BASE = `You are a Senior Review Board validating a career skill-tree configuration.
 The current year is ${new Date().getFullYear()}.
+
+=== CRITICAL RULE: CONSTRAINT INTEGRITY ===
+Every tool referenced in ANY constraint MUST exist in the configuration's domains.
+If a tool is NOT listed in any domain, do NOT reference it in a constraint.
+NEVER reference a domain category name (like "Cloud Providers") in a constraint. Only reference individual tool names (like "AWS").
+
+CORRECT constraint (Docker exists in a "Containerization" domain):
+  {"type":"requires_tool","trigger_tool":"Kubernetes","required_tools":["Docker"],"reason":"Kubernetes orchestrates Docker containers"}
+
+WRONG constraint (Docker is NOT in any domain):
+  {"type":"requires_tool","trigger_tool":"Kubernetes","required_tools":["Docker"],"reason":"..."}
+  This is INVALID because Docker is not in any domain. Either add Docker to a domain first, OR do not create this constraint.
+
+WRONG constraint (uses a domain name instead of a tool name):
+  {"type":"requires_tool","trigger_tool":"Terraform","required_tools":["Cloud Providers"],"reason":"..."}
+  This is INVALID. "Cloud Providers" is a domain name. Reference a specific tool like "AWS" instead.
+=== END CRITICAL RULE ===
 
 YOUR ROLE: You receive a generated career configuration and must:
 1. VALIDATE domain completeness — think like a hiring manager for THIS role. If an entire skill area is missing, add it.
@@ -222,7 +246,13 @@ OUTPUT RULES:
 - Return the COMPLETE corrected configuration, not just the changes.
 - Include a "validationReport" summarizing what you added/changed/fixed.
 - DO NOT create a domain called "Miscellaneous" or "Additional Tools". 
-  If tools are orphaned, place them into the most semantically appropriate EXISTING domain.`;
+  If tools are orphaned, place them into the most semantically appropriate EXISTING domain.
+
+MANDATORY VERIFICATION (do this before returning):
+1. For EACH constraint you generate, verify that every tool it references exists in at least one domain. If a referenced tool is missing from all domains, either add it to the appropriate domain or remove the constraint.
+2. Check that no required_tools value is a domain name. Only individual tool names are valid.
+3. Verify no stack violates your constraints.
+4. Verify all fundamentals are concepts, not tool names.`;
 
 /**
  * Build the Validator system prompt with archetype-specific rules.
@@ -326,14 +356,16 @@ Generate the skill-tree configuration JSON with this structure:
     "salary_tier": "High"
   },
   "reasoning": "Explain why you chose these specific domains, tools, and archetypes for this career based on current market data."
-}`;
+}
+
+MANDATORY BEFORE RETURNING: Scan every tool in your recommendedStacks. Does each one exist in at least one domain? If any tool is missing from all domains, add it to the most appropriate domain. Do NOT return a configuration where stack tools are absent from all domains.`;
 
   console.log(`  ⚡ [Pass 1: Generator] Calling LLM cascade (archetype: ${archetype})...`);
 
   const rawResponse = await callWithCascade('CAREER_CONFIG', userPrompt, {
     systemPrompt: buildGeneratorSystemPrompt(archetype),
-    temperature: 0.4,
-    maxTokens: 6000,
+    temperature: 0.15,
+    maxTokens: 8000,
     _label: 'Pass1:Generator'
   });
 
@@ -450,7 +482,12 @@ Return the COMPLETE corrected configuration as JSON:
     "stacksFixed": ["stack name: description of fix"],
     "warnings": ["any remaining issues"]
   }
-}`;
+}
+
+CRITICAL FINAL CHECK before returning:
+1. For every tool name in your constraints array, verify it exists in at least one domain. If not, EITHER add the tool to a domain OR remove the constraint. Do NOT return constraints referencing non-existent tools.
+2. If any required_tools value matches a domain category name (e.g. "Cloud Providers", "CI/CD Platforms"), replace it with a specific tool from that domain (e.g. "AWS", "Jenkins").
+3. Verify every tool in every stack exists in at least one domain.`;
 
   console.log(`  🔍 [Pass 2: Validator] Calling LLM cascade (archetype: ${archetype})...`);
 
@@ -655,6 +692,49 @@ function postProcessConfig(config) {
         }
       }
     }
+  }
+
+  // ─────────────────────────────────────────
+  // 5c. Auto-repair constraint tool references
+  //     Fix requires_tool where required_tools contains
+  //     domain names instead of tool names.
+  // ─────────────────────────────────────────
+  {
+    const repairToolSet = buildToolSet();
+    const domainNameToTools = {};
+    for (const [domainName, tools] of Object.entries(config.domains)) {
+      domainNameToTools[domainName.toLowerCase().trim()] = tools;
+    }
+
+    config.constraints = (config.constraints || []).map(c => {
+      if (c.type === 'requires_tool' && Array.isArray(c.required_tools)) {
+        c.required_tools = c.required_tools.map(rt => {
+          const rtLower = rt.toLowerCase().trim();
+          // If the required tool is actually a domain name, resolve to the first tool in that domain
+          if (!repairToolSet.has(rtLower) && domainNameToTools[rtLower]) {
+            const resolved = domainNameToTools[rtLower][0];
+            issues.push(`Constraint repair: "${c.trigger_tool}" requires "${rt}" (domain name) → resolved to "${resolved}"`);
+            return resolved;
+          }
+          return rt;
+        });
+      }
+      return c;
+    });
+
+    // Remove requires_tool constraints where ALL required_tools are still invalid after repair
+    const postRepairToolSet = buildToolSet();
+    config.constraints = config.constraints.filter(c => {
+      if (c.type === 'requires_tool') {
+        const validRequired = c.required_tools.filter(rt => postRepairToolSet.has(rt.toLowerCase().trim()));
+        if (validRequired.length === 0) {
+          issues.push(`Removed constraint: "${c.trigger_tool}" requires [${c.required_tools.join(', ')}] — no valid required tools in domains`);
+          return false;
+        }
+        c.required_tools = validRequired;
+      }
+      return true;
+    });
   }
 
   // ─────────────────────────────────────────

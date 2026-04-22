@@ -88,7 +88,10 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
   // Determines which specialized prompt rules were applied during generation
   archetype: {
     type: String,
-    enum: ['ENGINEERING_IMPLEMENTATION', 'DATA_RESEARCH', 'PRODUCT_STRATEGY', 'INFRA_PLATFORM', 'SECURITY_COMPLIANCE'],
+    enum: ['ENGINEERING_IMPLEMENTATION', 'DATA_RESEARCH', 'DATA_STORAGE_ARCHITECTURE', 
+      'DESIGN_UI_UX', 'CORE_CS_SYSTEMS', 'MACRO_SYSTEMS_ARCHITECTURE', 
+      'QUALITY_ASSURANCE_TESTING', 'MOBILE_DEVELOPMENT', 'GAME_DEVELOPMENT', 
+      'BLOCKCHAIN_WEB3' ,'PRODUCT_STRATEGY', 'INFRA_PLATFORM', 'SECURITY_COMPLIANCE'],
     default: 'ENGINEERING_IMPLEMENTATION'
   },
   
