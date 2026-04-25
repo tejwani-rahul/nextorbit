@@ -15,6 +15,7 @@ import forumReducer from './slices/forumSlice';
 import communityReducer from './slices/communitySlice';
 import notificationReducer from './slices/notificationSlice';
 import communityActivityReducer from './slices/communityActivitySlice';
+import generationReducer from './slices/generationSlice';
 
 export const store = configureStore({
   reducer: {
@@ -34,6 +35,7 @@ export const store = configureStore({
     community: communityReducer,
     notifications: notificationReducer,
     communityActivity: communityActivityReducer,
+    generation: generationReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

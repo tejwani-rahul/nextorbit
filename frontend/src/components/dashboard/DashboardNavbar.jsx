@@ -12,9 +12,14 @@ import {
   X,
   TrendingUp,
   Map,
+  Loader2,
+  Sparkles,
 } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import MyUserMenu from './MyUserMenu';
+import { selectActiveGenerationsList, clearGeneration } from '../../store/slices/generationSlice';
+import { useDispatch } from 'react-redux';
 
 /** gray-900 tile + nested Cs same direction (both bulge left); node on outer bottom tip. */
 const NextOrbitLogo = ({ size = 'md', className = '' }) => {
@@ -115,6 +120,109 @@ const BrandWordmark = ({ variant = 'default' }) => {
   );
 };
 
+const GENERATION_TYPE_META = {
+  'career-config': { label: 'Career Config', icon: Briefcase, color: 'indigo' },
+  'career-roadmap': { label: 'Career Roadmap', icon: Map, color: 'violet' },
+  'skill-learning': { label: 'Skill Learning', icon: GraduationCap, color: 'emerald' },
+};
+
+/** Active generation indicator pill — shown in sidebar and mobile header */
+const GenerationIndicator = ({ generations, isCollapsed, onNavigate }) => {
+  if (!generations || generations.length === 0) return null;
+
+  return (
+    <div className={`px-2 ${isCollapsed ? 'lg:px-1' : ''}`}>
+      <div className={`mb-1 ${isCollapsed ? 'lg:hidden' : ''}`}>
+        <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
+          Generating
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        {generations.map((gen) => {
+          const meta = GENERATION_TYPE_META[gen.type] || GENERATION_TYPE_META['career-config'];
+          const IconComp = meta.icon;
+          const isError = gen.status === 'error';
+          const isComplete = gen.status === 'complete';
+
+          const colorMap = {
+            indigo: { bg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700', dot: 'bg-indigo-500', glow: 'shadow-indigo-500/40' },
+            violet: { bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700', dot: 'bg-violet-500', glow: 'shadow-violet-500/40' },
+            emerald: { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', dot: 'bg-emerald-500', glow: 'shadow-emerald-500/40' },
+          };
+          const colors = colorMap[meta.color] || colorMap.indigo;
+
+          return (
+            <button
+              key={gen.id}
+              onClick={() => onNavigate(gen)}
+              className={`w-full group flex items-center gap-2.5 rounded-xl px-3 py-2.5 transition-all duration-200 cursor-pointer border ${
+                isError
+                  ? 'bg-red-50 border-red-200 hover:bg-red-100'
+                  : isComplete
+                    ? 'bg-green-50 border-green-200 hover:bg-green-100'
+                    : `${colors.bg} ${colors.border} hover:brightness-95`
+              } ${isCollapsed ? 'lg:justify-center lg:px-2 lg:py-2' : ''}`}
+              title={isCollapsed ? `${gen.label} — ${gen.status}` : ''}
+            >
+              {/* Status icon */}
+              <div className={`relative shrink-0`}>
+                {isError ? (
+                  <IconComp className="w-4 h-4 text-red-500" />
+                ) : isComplete ? (
+                  <svg className="w-4 h-4 text-green-600" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                ) : (
+                  <>
+                    <Loader2 className={`w-4 h-4 ${colors.text} animate-spin`} />
+                    {/* Pulsing glow dot */}
+                    <span className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${colors.dot} animate-pulse shadow-lg ${colors.glow}`} />
+                  </>
+                )}
+              </div>
+
+              {/* Label + progress */}
+              <div className={`min-w-0 flex-1 text-left ${isCollapsed ? 'lg:hidden' : ''}`}>
+                <p className={`text-xs font-semibold truncate ${
+                  isError ? 'text-red-700' : isComplete ? 'text-green-700' : colors.text
+                }`}>
+                  {gen.label || meta.label}
+                </p>
+                <p className="text-[10px] text-slate-500 truncate">
+                  {isError
+                    ? 'Failed — click to retry'
+                    : isComplete
+                      ? 'Ready — click to view'
+                      : gen.progress?.message || 'In progress...'}
+                </p>
+              </div>
+
+              {/* Arrow hint on hover */}
+              <Sparkles className={`w-3 h-3 shrink-0 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity ${isCollapsed ? 'lg:hidden' : ''}`} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+/** Compact pill for mobile header */
+const MobileGenerationBadge = ({ count, onClick }) => {
+  if (!count) return null;
+  return (
+    <button
+      onClick={onClick}
+      className="relative flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50 border border-indigo-200 rounded-full text-indigo-700 hover:bg-indigo-100 transition-colors"
+      title={`${count} active generation${count > 1 ? 's' : ''}`}
+    >
+      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+      <span className="text-xs font-bold">{count}</span>
+      <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse shadow-lg shadow-indigo-500/40" />
+    </button>
+  );
+};
+
 const navItems = [
   { label: 'Dashboard', icon: Gauge, to: '/dashboard' },
   { label: 'Skill Learning', icon: GraduationCap, to: '/skills' },
@@ -129,9 +237,32 @@ const navItems = [
 const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileActions = null }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const navigate = useNavigate();
+
+  const activeGenerations = useSelector(selectActiveGenerationsList);
+  const dispatch = useDispatch();
 
   const toggleCollapse = () => setIsCollapsed(!isCollapsed);
   const toggleMobile = () => setIsMobileOpen(!isMobileOpen);
+
+  const handleGenerationClick = (gen) => {
+    setIsMobileOpen(false);
+    if (gen.status === 'complete') {
+      if (gen.type === 'skill-learning' && gen.context?.skillId) {
+        navigate(`/skills/${gen.context.skillId}`);
+      } else if (gen.type === 'career-roadmap' && gen.context?.enrollmentId) {
+        navigate(`/career-roadmap/${gen.context.enrollmentId}`);
+      } else if (gen.type === 'career-config') {
+        navigate(gen.route, { state: { restoreGeneration: gen } });
+      } else {
+        navigate(gen.route);
+      }
+      // Clear the generation from the tracker since the user clicked to view it
+      dispatch(clearGeneration({ id: gen.id }));
+    } else {
+      navigate(gen.route);
+    }
+  };
 
   return (
     <>
@@ -160,8 +291,18 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
             )}
           </div>
 
-          {/* Mobile Actions or Empty Space */}
-          <div className="flex-shrink-0 min-w-[40px] flex justify-end">
+          {/* Mobile Actions + Generation Badge */}
+          <div className="flex-shrink-0 min-w-[40px] flex items-center justify-end gap-2">
+            <MobileGenerationBadge
+              count={activeGenerations.length}
+              onClick={() => {
+                if (activeGenerations.length === 1) {
+                  handleGenerationClick(activeGenerations[0].route);
+                } else {
+                  setIsMobileOpen(true); // Open sidebar to show all
+                }
+              }}
+            />
             {mobileActions ? (
               <div className="flex items-center gap-2">
                 {mobileActions}
@@ -270,6 +411,17 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
             </NavLink>
           ))}
         </nav>
+
+        {/* Active Generations Panel — between nav and user menu */}
+        {activeGenerations.length > 0 && (
+          <div className={`px-4 py-3 mx-3 mb-2 bg-slate-50/80 rounded-2xl border border-slate-100 ${isCollapsed ? 'lg:mx-1 lg:px-1' : ''}`}>
+            <GenerationIndicator
+              generations={activeGenerations}
+              isCollapsed={isCollapsed}
+              onNavigate={handleGenerationClick}
+            />
+          </div>
+        )}
 
         {/* User Profile - Custom Menu */}
         <div className={`mt-auto px-6 pt-2 pb-2 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>

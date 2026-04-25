@@ -762,7 +762,12 @@ const analyzeSkillRequest = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid request data', errors: error.errors });
     }
     if (error?.statusCode === 400 || error?.code === 'INVALID_SKILL_INPUT') {
-      return res.status(400).json({ success: false, message: error.message });
+      return res.status(400).json({ 
+        success: false, 
+        message: error.message,
+        suggestions: error.suggestions,
+        type: error.type
+      });
     }
     console.error('❌ [Skill] analyzeSkillRequest failed:', error);
 

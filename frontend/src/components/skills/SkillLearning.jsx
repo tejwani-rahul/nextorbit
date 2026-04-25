@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award, RefreshCw, Clock, Layers, Code2, Database, Shield, Palette, BarChart3, Globe, Briefcase, Cpu } from 'lucide-react';
@@ -14,6 +14,13 @@ import {
 import {
   selectEnrollments,
 } from '../../store/slices/learningSlice';
+import {
+  startGeneration,
+  completeGeneration,
+  failGeneration,
+  clearGeneration,
+  selectGenerationById,
+} from '../../store/slices/generationSlice';
 import useAuth from '../../hooks/useAuth';
 
 const SkillLearning = () => {
@@ -22,10 +29,59 @@ const SkillLearning = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [aiSuggestions, setAiSuggestions] = useState([]);
   const [aiResult, setAiResult] = useState(null);
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
+
+  const isMountedRef = useRef(true);
+  const isInitialMount = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
+
+  const activeSkillGen = useSelector(selectGenerationById('skill-learning'));
+
+  // ── Restore / pickup generation state on mount or when state arrives ──
+  useEffect(() => {
+    if (!activeSkillGen) return;
+
+    if (activeSkillGen.status === 'generating') {
+      // The old API call is still in-flight. DON'T re-submit — just show
+      // loading state. The old callback will dispatch completeGeneration
+      // to Redux, and the reactive effect below will handle navigation.
+      if (!aiLoading) {
+        setSearchQuery(activeSkillGen.context?.query || '');
+        setAiLoading(true);
+      }
+    } else if (activeSkillGen.status === 'error') {
+      setSearchQuery(activeSkillGen.context?.query || '');
+      setAiError(activeSkillGen.progress?.message || 'Analysis failed');
+      setAiLoading(false);
+    }
+  }, [activeSkillGen?.status]); // Listen to status changes
+
+  // ── Reactive effect: handle generation completing while component IS mounted ──
+  // (covers the case where the old closure's API callback dispatches completeGeneration
+  //  while this new component instance is already rendered)
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
+    if (activeSkillGen?.status === 'complete') {
+      const skillId = activeSkillGen.context?.skillId;
+      dispatch(clearGeneration({ id: 'skill-learning' }));
+      setAiLoading(false);
+      if (skillId) {
+        navigate(`/skills/${skillId}`);
+      }
+    }
+  }, [activeSkillGen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useAuth();
   const skills = useSelector(selectSkills);
@@ -50,13 +106,31 @@ const SkillLearning = () => {
     navigate(`/skills/${skillId}`);
   };
 
-  const handleSearchSubmit = async (e) => {
-    e.preventDefault();
-    const query = searchQuery.trim();
+  const handleSearchSubmit = async (e, overrideQuery = null) => {
+    if (e) e.preventDefault();
+    const query = (overrideQuery || searchQuery).trim();
     if (!query) return;
 
+    // ── DEDUP GUARD: Don't start a new call if one is already in-flight ──
+    if (activeSkillGen && activeSkillGen.status === 'generating') {
+      console.log('🛑 [SkillLearning] Blocked duplicate search — generation already in-flight for:', activeSkillGen.label);
+      return;
+    }
+
+    console.log('🚀 [SkillLearning] Starting generation for query:', query);
     setAiLoading(true);
     setAiError('');
+    setAiSuggestions([]);
+
+    // Register in global generation tracker
+    dispatch(startGeneration({
+      id: 'skill-learning',
+      type: 'skill-learning',
+      label: query,
+      route: '/skills',
+      context: { query }
+    }));
+    console.log('📦 [SkillLearning] Dispatched startGeneration');
 
     try {
       const response = await apiClient.post('/skills/analyze', {
@@ -65,21 +139,42 @@ const SkillLearning = () => {
       });
 
       const result = response.data?.data;
-      setAiResult(result);
-
-      // Navigate directly to course overview when we have a concrete skill
       const skillId = result?.skill?._id || result?.savedSkillId;
-      if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED' || result.status === 'GENERATED_AND_SAVED')) {
-        navigate(`/skills/${skillId}`);
+
+      if (isMountedRef.current) {
+        // Component is still mounted — handle normally
+        setAiResult(result);
+        dispatch(clearGeneration({ id: 'skill-learning' }));
+        setAiLoading(false);
+
+        if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED' || result.status === 'GENERATED_AND_SAVED')) {
+          navigate(`/skills/${skillId}`);
+        }
+      } else {
+        // Component unmounted — store result in Redux for the next mount to pick up.
+        // The navbar indicator stays visible with status='complete' until the user returns.
+        console.log('UNMOUNTED: COMPLETING GENERATION', skillId);
+        dispatch(completeGeneration({ id: 'skill-learning', context: { skillId, query } }));
       }
     } catch (err) {
       const message = err.response?.data?.message
         || err.response?.data?.errors?.[0]?.message
         || err.message
         || 'Skill analysis failed. Please try again.';
-      setAiError(message);
+
+      if (isMountedRef.current) {
+        setAiError(message);
+        setAiLoading(false);
+        if (err.response?.data?.suggestions) {
+          setAiSuggestions(err.response.data.suggestions);
+        }
+      }
+      // Always update Redux (works even when unmounted)
+      dispatch(failGeneration({ id: 'skill-learning', error: message }));
     } finally {
-      setAiLoading(false);
+      if (isMountedRef.current) {
+        setAiLoading(false);
+      }
     }
   };
 
@@ -217,6 +312,7 @@ const SkillLearning = () => {
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setAiError('');
+                    setAiSuggestions([]);
                     setCurrentPage(1);
                     if (!e.target.value.trim()) {
                       setAiResult(null);
@@ -278,11 +374,48 @@ const SkillLearning = () => {
               {/* === ERROR STATE === */}
               {!aiLoading && aiError && (
                 <div className="p-10 md:p-16 flex flex-col items-center justify-center m-auto text-center animate-in fade-in zoom-in-[0.98] duration-500">
-                  <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mb-6 border-8 border-red-50/50 shadow-inner">
-                    <span className="text-red-500 text-3xl font-bold">!</span>
-                  </div>
-                  <h3 className="text-2xl font-bold text-neutral-900 mb-3">Analysis Failed</h3>
+                  {aiSuggestions && aiSuggestions.length > 0 ? (
+                    /* Soft rejection (too_broad) — amber styling */
+                    <>
+                      <div className="w-20 h-20 rounded-full bg-amber-50 flex items-center justify-center mb-6 border-8 border-amber-50/50 shadow-inner">
+                        <span className="text-amber-500 text-3xl font-bold">?</span>
+                      </div>
+                      <h3 className="text-2xl font-bold text-neutral-900 mb-3">Be More Specific</h3>
+                    </>
+                  ) : (
+                    /* Hard rejection (invalid) — red styling */
+                    <>
+                      <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mb-6 border-8 border-red-50/50 shadow-inner">
+                        <span className="text-red-500 text-3xl font-bold">!</span>
+                      </div>
+                      <h3 className="text-2xl font-bold text-neutral-900 mb-3">Invalid Input</h3>
+                    </>
+                  )}
                   <p className="text-neutral-500 max-w-md mb-8 text-base">{aiError}</p>
+
+                  {aiSuggestions && aiSuggestions.length > 0 && (
+                    <div className="mb-8 w-full max-w-md">
+                      <h4 className="text-sm font-semibold text-neutral-700 mb-3">Try one of these:</h4>
+                      <div className="flex flex-wrap gap-2 justify-center">
+                        {aiSuggestions.map((sug, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => {
+                              setSearchQuery(sug);
+                              setAiError('');
+                              setAiSuggestions([]);
+                              // Auto-submit with the selected suggestion
+                              handleSearchSubmit(null, sug);
+                            }}
+                            className="px-4 py-2 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-100 hover:border-indigo-200 transition-colors text-sm font-medium shadow-sm"
+                          >
+                            {sug}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-center gap-4">
                     <button
                       onClick={() => {
