@@ -13,6 +13,7 @@ const {
   validateStackDomainCoherence,
   validateConstraintReferences
 } = require('../../schemas/careerConfigSchema');
+const { validateSkillOrCareerInput } = require('../../services/inputValidationService');
 
 /**
  * Career Configuration Controller
@@ -963,23 +964,62 @@ exports.analyzeCareer = async (req, res) => {
 
     console.log(`🔍 [Analyze] Received request for: "${careerName}"${forceNew ? ' (FORCE NEW)' : ''}`);
 
-    // ── Manual selection from ambiguous results ──
-    if (selectedCareer) {
-      console.log(`✅ [Manual Selection] User chose: "${selectedCareer}"`);
-      const career = await getCareerByName(selectedCareer);
+    // Start validation in parallel (skip if manually selecting an existing career)
+    const validationPromise = !selectedCareer 
+      ? validateSkillOrCareerInput(careerName, 'career') 
+      : Promise.resolve({ isValid: true });
 
-      if (career) {
-        await CareerRoadmapConfiguration.updateOne(
-          { _id: career._id },
-          { $inc: { usageCount: 1 } }
-        );
-        return res.json(serializeCachedCareer(career, 'manual'));
+    // ── Search logic wrapper ──
+    const searchPromise = (async () => {
+      // ── Manual selection from ambiguous results ──
+      if (selectedCareer) {
+        console.log(`✅ [Manual Selection] User chose: "${selectedCareer}"`);
+        const career = await getCareerByName(selectedCareer);
+
+        if (career) {
+          await CareerRoadmapConfiguration.updateOne(
+            { _id: career._id },
+            { $inc: { usageCount: 1 } }
+          );
+          return { type: 'manual', data: career };
+        }
+      }
+
+      // ── Semantic search (skip if forceNew) ──
+      if (!forceNew && !selectedCareer) {
+        return await semanticCareerSearch(careerName);
+      }
+      return null;
+    })();
+
+    const [validationResult, searchResult] = await Promise.all([validationPromise, searchPromise]);
+
+    if (!validationResult.isValid) {
+      // ARCHITECTURAL FIX: If we have a definitive match in our curated database, 
+      // override the LLM's strictness. We shouldn't block users from existing content.
+      const isDefinitiveMatch = searchResult && (searchResult.status === 'EXACT' || searchResult.status === 'MATCH');
+      
+      if (!isDefinitiveMatch) {
+        const suggestionsText = validationResult.suggestions?.length 
+          ? ` Did you mean: ${validationResult.suggestions.join(', ')}?` 
+          : '';
+        return res.status(400).json({
+          success: false,
+          error: 'INVALID_CAREER_INPUT',
+          message: validationResult.message || `Invalid career input.${suggestionsText}`,
+          details: validationResult.message || `Invalid career input.${suggestionsText}`,
+          suggestions: validationResult.suggestions || [],
+          type: validationResult.type
+        });
+      } else {
+        console.log(`🛡️ [Gatekeeper] Overriding LLM rejection ("${validationResult.type}") because definitive DB match found.`);
       }
     }
 
-    // ── Semantic search (skip if forceNew) ──
-    if (!forceNew) {
-      const searchResult = await semanticCareerSearch(careerName);
+    if (searchResult) {
+      if (searchResult.type === 'manual') {
+        return res.json(serializeCachedCareer(searchResult.data, 'manual'));
+      }
 
       // CASE A: EXACT MATCH (Layer 1 — Alias)
       if (searchResult.status === 'EXACT') {

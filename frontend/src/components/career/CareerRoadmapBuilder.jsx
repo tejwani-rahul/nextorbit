@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
@@ -9,6 +9,14 @@ import InteractiveRoadmap, { InteractiveRoadmapSkeleton } from './InteractiveRoa
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../utils/stackValidator';
 import { clearAllContent } from '../../store/slices/roadmapContentSlice';
 import { fetchCareerRoadmaps, selectCareerRoadmaps, addRoadmapLocally } from '../../store/slices/careerRoadmapSlice';
+import {
+  startGeneration,
+  updateGenerationProgress,
+  completeGeneration,
+  clearGeneration,
+  failGeneration,
+  selectGenerationById,
+} from '../../store/slices/generationSlice';
 
 // Builder step components
 import StepCareerInput from './builder/StepCareerInput';
@@ -41,6 +49,15 @@ const CareerRoadmapBuilder = () => {
   const dispatch = useDispatch();
 
   const roadmaps = useSelector(selectCareerRoadmaps);
+  const activeCareerGen = useSelector(selectGenerationById('career-roadmap'));
+  const activeCareerConfigGen = useSelector(selectGenerationById('career-config'));
+
+  // Track whether this component instance is still mounted.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Generating, 5: Result
@@ -61,6 +78,7 @@ const CareerRoadmapBuilder = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [aiSuggestions, setAiSuggestions] = useState([]);
   const [validationErrors, setValidationErrors] = useState([]);
   const [validationWarnings, setValidationWarnings] = useState([]);
   const [suggestedFixes, setSuggestedFixes] = useState([]); // NEW: Auto-fix suggestions
@@ -69,6 +87,93 @@ const CareerRoadmapBuilder = () => {
   const [generationProgress, setGenerationProgress] = useState(null); // { phase, message, current, total, tool }
   const [generationError, setGenerationError] = useState(null); // { message, retryable, errorCode }
   const [existingEnrollment, setExistingEnrollment] = useState(null); // Already enrolled detection
+
+  const isInitialMount = useRef(true);
+
+  // ── Restore generation state on mount or when state arrives ──
+  useEffect(() => {
+    // 1. Restore Career Config (Step 1 -> Step 2)
+    // Handle both location state (clicked from navbar) and Redux (arrived via standard nav)
+    const restoreConfigGen = location.state?.restoreGeneration || activeCareerConfigGen;
+    if (!enrollmentId && restoreConfigGen) {
+      if (restoreConfigGen.status === 'generating') {
+        console.log('🔄 [Builder] Restoring active config generation state:', restoreConfigGen.label);
+        setCareerName(restoreConfigGen.context?.careerName || '');
+        if (!isAnalyzing) {
+            setIsAnalyzing(true);
+            setCurrentStep(1);
+        }
+      } else if (restoreConfigGen.status === 'error') {
+        console.log('🔄 [Builder] Restoring failed config generation state:', restoreConfigGen.label);
+        setCareerName(restoreConfigGen.context?.careerName || '');
+        setError(restoreConfigGen.progress?.message || 'Failed to analyze career.');
+        setCurrentStep(1);
+      } else if (restoreConfigGen.status === 'complete' && location.state?.restoreGeneration) {
+        // Only automatically restore complete data if it came via location state (Navbar click)
+        console.log('🔄 [Builder] Restoring completed config generation state from navbar:', restoreConfigGen.label);
+        setCareerName(restoreConfigGen.context?.correctedName || restoreConfigGen.context?.careerName || '');
+        setConfiguration(restoreConfigGen.context?.analysisData || null);
+        setSelectedTools(restoreConfigGen.context?.preselected || {});
+        setIsAnalyzing(false);
+        setCurrentStep(2);
+      }
+    }
+
+    // 2. Restore Career Roadmap (Step 4 -> Step 5)
+    if (!enrollmentId && activeCareerGen) {
+      if (activeCareerGen.status === 'generating') {
+        console.log('🔄 [Builder] Restoring active generation state:', activeCareerGen.label);
+        setCareerName(activeCareerGen.context?.careerName || '');
+        setConfiguration(activeCareerGen.context?.configuration || null);
+        setSelectedTools(activeCareerGen.context?.selectedTools || {});
+        if (!isGenerating) {
+            setIsGenerating(true);
+            setGenerationProgress(activeCareerGen.progress);
+            setCurrentStep(4);
+        }
+      } else if (activeCareerGen.status === 'error') {
+        console.log('🔄 [Builder] Restoring failed generation state:', activeCareerGen.label);
+        setCareerName(activeCareerGen.context?.careerName || '');
+        setConfiguration(activeCareerGen.context?.configuration || null);
+        setSelectedTools(activeCareerGen.context?.selectedTools || {});
+        setGenerationError({ message: activeCareerGen.progress?.message || 'Generation failed', retryable: true, errorCode: 'RESTORED' });
+        setCurrentStep(4);
+      }
+    }
+  }, [activeCareerGen?.status, enrollmentId]); // Listen to status changes
+
+  // ── Reactive: handle generation completing while component IS mounted ──
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
+    // Handle Career Roadmap generation completion
+    if (activeCareerGen?.status === 'complete') {
+      const resultEnrollmentId = activeCareerGen.context?.enrollmentId;
+      dispatch(clearGeneration({ id: 'career-roadmap' }));
+      setIsGenerating(false);
+      setGenerationProgress(null);
+      if (resultEnrollmentId) {
+        navigate(`/career-roadmap/${resultEnrollmentId}`);
+      }
+    }
+
+    // Handle Career Config generation completion
+    if (activeCareerConfigGen?.status === 'complete') {
+      const { analysisData, correctedName, preselected } = activeCareerConfigGen.context || {};
+      dispatch(clearGeneration({ id: 'career-config' }));
+      setIsAnalyzing(false);
+      if (analysisData) {
+        if (correctedName) setCareerName(correctedName);
+        setConfiguration(analysisData);
+        if (preselected) setSelectedTools(preselected);
+        setAmbiguousMatches(null);
+        setCurrentStep(2);
+      }
+    }
+  }, [activeCareerGen?.status, activeCareerConfigGen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadRoadmapFromEnrollment = useCallback(async (id) => {
     setIsLoadingFromURL(true);
@@ -139,8 +244,24 @@ const CareerRoadmapBuilder = () => {
       return;
     }
 
+    // ── DEDUP GUARD ──
+    if (activeCareerConfigGen && activeCareerConfigGen.status === 'generating') {
+      console.log('🛑 [Builder] Blocked duplicate analysis — generation already in-flight for:', activeCareerConfigGen.label);
+      return;
+    }
+
     setIsAnalyzing(true);
     setError(null);
+    setAiSuggestions([]);
+
+    // Register in global generation tracker
+    dispatch(startGeneration({
+      id: 'career-config',
+      type: 'career-config',
+      label: queryName,
+      route: '/career-roadmap/create',
+      context: { careerName: queryName, selectedCareer, forceNew }
+    }));
 
     try {
       const requestBody = { careerName: queryName };
@@ -169,7 +290,13 @@ const CareerRoadmapBuilder = () => {
           matches: response.data.ambiguous.matches,
           message: response.data.message
         });
-        setIsAnalyzing(false);
+
+        if (isMountedRef.current) {
+          setIsAnalyzing(false);
+          dispatch(clearGeneration({ id: 'career-config' }));
+        } else {
+          dispatch(failGeneration({ id: 'career-config', error: 'Ambiguous career name. Please confirm specific career role.' }));
+        }
         return; // Exit early - don't process data object
       }
 
@@ -199,12 +326,41 @@ const CareerRoadmapBuilder = () => {
       // Clear ambiguous matches if any
       setAmbiguousMatches(null);
 
-      setCurrentStep(2);
+      if (isMountedRef.current) {
+        setConfiguration(analysisData);
+        setSelectedTools(preselected);
+        setIsAnalyzing(false);
+        dispatch(clearGeneration({ id: 'career-config' }));
+        setCurrentStep(2);
+      } else {
+        dispatch(completeGeneration({
+          id: 'career-config',
+          context: { 
+            analysisData, 
+            correctedName: analysisData.correctedName,
+            preselected 
+          }
+        }));
+      }
     } catch (err) {
-      console.error('Analyze error:', err);
-      setError(err.response?.data?.error || 'Failed to analyze career. Please try again.');
-    } finally {
-      setIsAnalyzing(false);
+      console.error('Analyze error [Full err]:', err);
+      console.error('Analyze error [Response data]:', err.response?.data);
+      console.error('Analyze error [err.message]:', err.message);
+      
+      if (err.response?.data?.suggestions) {
+        setAiSuggestions(err.response.data.suggestions);
+      }
+      
+      // Priority: backend message → details → error field → generic Axios message
+      const displayMessage = err.response?.data?.message || err.response?.data?.details || err.response?.data?.error || err.message || 'Failed to analyze career. Please try again.';
+      
+      if (isMountedRef.current) {
+        setError(displayMessage);
+        setIsAnalyzing(false);
+        dispatch(clearGeneration({ id: 'career-config' }));
+      } else {
+        dispatch(failGeneration({ id: 'career-config', error: displayMessage }));
+      }
     }
   };
 
@@ -336,6 +492,15 @@ const CareerRoadmapBuilder = () => {
     setExistingEnrollment(null);
     setGenerationProgress({ phase: 'starting', message: 'Initializing roadmap generation...' });
 
+    // Register in global generation tracker
+    dispatch(startGeneration({
+      id: 'career-roadmap',
+      type: 'career-roadmap',
+      label: careerName.trim(),
+      route: '/career-roadmap/create',
+      context: { careerName: careerName.trim(), configuration, selectedTools }
+    }));
+
     try {
       // Get Clerk auth token for fetch (bypassing axios interceptor)
       const token = await getToken();
@@ -425,6 +590,8 @@ const CareerRoadmapBuilder = () => {
 
               if (event.type === 'progress') {
                 setGenerationProgress(event);
+                // Sync progress to global tracker
+                dispatch(updateGenerationProgress({ id: 'career-roadmap', progress: event }));
               } else if (event.type === 'complete') {
                 blueprintData = event.blueprint;
               } else if (event.type === 'error') {
@@ -436,6 +603,7 @@ const CareerRoadmapBuilder = () => {
                 });
                 setIsGenerating(false);
                 setGenerationProgress(null);
+                dispatch(failGeneration({ id: 'career-roadmap', error: event.error || 'Generation failed' }));
                 return; // Exit stream processing — user stays on step 4 viewing the error
               }
             }
@@ -502,9 +670,15 @@ const CareerRoadmapBuilder = () => {
       setBlueprintId(enrollmentData.enrollmentId);
 
       // Navigate to URL-based route for persistence
-      navigate(`/career-roadmap/${enrollmentData.enrollmentId}`);
-
-      setCurrentStep(5);
+      if (isMountedRef.current) {
+        navigate(`/career-roadmap/${enrollmentData.enrollmentId}`);
+        dispatch(clearGeneration({ id: 'career-roadmap' }));
+        setCurrentStep(5);
+      } else {
+        // Component unmounted — store enrollmentId in Redux for next mount to pick up.
+        // Navbar indicator stays visible until user returns.
+        dispatch(completeGeneration({ id: 'career-roadmap', context: { enrollmentId: enrollmentData.enrollmentId } }));
+      }
     } catch (err) {
       console.error('Generate error:', err);
       setGenerationError({
@@ -532,6 +706,7 @@ const CareerRoadmapBuilder = () => {
     setGenerationError(null);
     setExistingEnrollment(null);
     dispatch(clearAllContent()); // Clear cached roadmap content from Redux
+    dispatch(clearGeneration({ id: 'career-roadmap' })); // Clear from global tracker
   };
 
   return (
@@ -561,6 +736,9 @@ const CareerRoadmapBuilder = () => {
                 setCareerName={setCareerName}
                 isAnalyzing={isAnalyzing}
                 error={error}
+                suggestions={aiSuggestions}
+                setSuggestions={setAiSuggestions}
+                setError={setError}
                 handleAnalyzeCareer={handleAnalyzeCareer}
               />
             )}

@@ -216,6 +216,12 @@ const DEFAULT_CHAINS = {
     { provider: 'groq',       model: process.env.SKILL_CHAT_MODEL          || 'llama-3.1-8b-instant' },
     { provider: 'groq',       model: process.env.GROQ_ARCHITECT_MODEL      || 'llama-3.3-70b-versatile' },
   ],
+
+  // Input validation: quick Boolean classification → lightweight/fast model
+  INPUT_VALIDATION: [
+    { provider: 'groq',       model: process.env.INPUT_VALIDATION_MODEL    || 'llama-3.1-8b-instant' },
+    { provider: 'groq',       model: process.env.GROQ_ARCHITECT_MODEL      || 'llama-3.3-70b-versatile' },
+  ],
 };
 
 // ─── ENV VAR PARSER ───────────────────────────────────────────────────────────
