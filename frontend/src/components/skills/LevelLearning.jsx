@@ -56,7 +56,6 @@ const LevelLearning = () => {
   const hasRenderableRouteData = hasSkillForCurrentRoute && hasEnrollmentForCurrentRoute;
 
   const [activeTopicId, setActiveTopicId] = useState(null); // Track the opened topic
-  const [topicQuizState, setTopicQuizState] = useState({}); // { [topicId]: { loading, error, questions, answers, submitted, score, passed, moduleId, expanded } }
   const [topicUnitResources, setTopicUnitResources] = useState({}); // { [topicId]: { loading, error, source, units } }
   const [selectedUnitState, setSelectedUnitState] = useState(null); // { topicId, unitId, unitIndex, title, unit }
   const [expandedObjectivesByModule, setExpandedObjectivesByModule] = useState({});
@@ -133,7 +132,6 @@ const LevelLearning = () => {
     setSelectedUnitState(null);
     setIsSidebarOpen(false);
     setTopicUnitResources({});
-    setTopicQuizState({});
   }, [id, level]);
 
   useEffect(() => {
@@ -267,101 +265,6 @@ const LevelLearning = () => {
     navigate(`/skills/${id}/learn/quiz/${topicId}?level=${level}`);
   };
 
-  const handleSubmitQuiz = async (topic) => {
-    const topicId = getTopicId(topic);
-    if (!topicId) return;
-
-    const state = topicQuizState[topicId];
-    if (!state || !state.questions || state.submitted) return;
-
-    const gate = getTopicGate(topicId);
-    if (!gate.isUnlocked || !gate.quizUnlocked) {
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topicId]: {
-          ...(prev[topicId] || {}),
-          error: 'This quiz is locked. Complete the required topic progression first.',
-        },
-      }));
-      return;
-    }
-
-    const total = state.questions.length;
-    // Require an answer for every question before scoring
-    const hasUnanswered = state.questions.some((_, idx) =>
-      typeof state.answers?.[idx] !== 'number'
-    );
-
-    if (hasUnanswered) {
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topicId]: {
-          ...prev[topicId],
-          error: 'Please select an answer for every question before submitting the quiz.',
-        },
-      }));
-      return;
-    }
-
-    let correct = 0;
-
-    state.questions.forEach((q, idx) => {
-      const selected = state.answers?.[idx];
-      if (typeof selected === 'number' && selected === q.correctIndex) {
-        correct += 1;
-      }
-    });
-
-    const score = total > 0 ? Math.round((correct / total) * 100) : 0;
-    const passed = score >= 70;
-
-    setTopicQuizState((prev) => ({
-      ...prev,
-      [topicId]: {
-        ...prev[topicId],
-        submitted: true,
-        score,
-        passed,
-        correct,
-        total,
-      },
-    }));
-
-    const moduleId = state.moduleId || topicId;
-    try {
-      const response = await apiClient.post(`/skills/${id}/modules/${moduleId}/quiz-score`, {
-        level,
-        topicId,
-        score,
-        maxScore: 100,
-      });
-
-      const passedOnServer = Boolean(response.data?.assessment?.passed ?? passed);
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topicId]: {
-          ...prev[topicId],
-          passed: passedOnServer,
-          score: Number(response.data?.assessment?.score ?? score),
-        },
-      }));
-
-      dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
-      if (clerkUser?.id) {
-        dispatch(syncLearningProgress(clerkUser.id));
-      }
-    } catch (err) {
-      const errorMessage = err.response?.data?.message || err.message || 'Failed to record quiz score';
-      setTopicQuizState((prev) => ({
-        ...prev,
-        [topicId]: {
-          ...prev[topicId],
-          error: errorMessage,
-        },
-      }));
-      console.error('Failed to record quiz score:', err);
-    }
-  };
 
   const handleUnitToggle = async (topic, unit, unitIndex, event, explicitUnitId) => {
     event?.stopPropagation?.();
