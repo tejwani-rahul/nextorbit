@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw, Circle } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Trophy, XCircle, CheckCircle, Clock, RotateCcw, Circle, ChevronRight, History } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import apiClient from '../../api/axios';
 import { fetchSkillById, selectCurrentSkill, selectSkillsLoading } from '../../store/slices/skillsSlice';
@@ -46,6 +46,15 @@ const TopicQuizPage = () => {
   const [cooldownNow, setCooldownNow] = useState(Date.now());
   const [gateHydrating, setGateHydrating] = useState(true);
   const inFlightQuizKeyRef = useRef(null);
+  const quizStartedAtRef = useRef(null);
+  
+  // Quiz History State
+  const [pastAttempts, setPastAttempts] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [reviewingAttemptId, setReviewingAttemptId] = useState(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -203,6 +212,7 @@ const TopicQuizPage = () => {
             setCorrectCount(0);
             setQuizError('');
             setLoadingQuiz(false);
+            quizStartedAtRef.current = new Date().toISOString();
             return;
           }
         }
@@ -229,6 +239,7 @@ const TopicQuizPage = () => {
       setPassed(false);
       setCorrectCount(0);
       setLoadingQuiz(false);
+      quizStartedAtRef.current = new Date().toISOString();
       if (quizSessionKey) {
         sessionStorage.setItem(
           quizSessionKey,
@@ -251,6 +262,77 @@ const TopicQuizPage = () => {
     }
   };
 
+  const fetchQuizHistory = async (targetPage = 1) => {
+    if (!id || !topicId) return;
+    setLoadingHistory(true);
+    try {
+      const response = await apiClient.get(`/skills/${id}/topics/${topicId}/quiz-history`, {
+        params: { page: targetPage, limit: 5 }
+      });
+      if (response.data?.success) {
+        const { attempts, hasMore, page } = response.data.data;
+        if (targetPage === 1) {
+          setPastAttempts(attempts || []);
+        } else {
+          setPastAttempts(prev => [...prev, ...(attempts || [])]);
+        }
+        setHasMoreHistory(hasMore);
+        setHistoryPage(page);
+      }
+    } catch (err) {
+      console.error('Failed to fetch quiz history:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const handleLoadMoreHistory = () => {
+    if (!loadingHistory && hasMoreHistory) {
+      fetchQuizHistory(historyPage + 1);
+    }
+  };
+
+  const handleViewAttemptDetail = async (attemptId) => {
+    if (!id || !attemptId) return;
+    setLoadingQuiz(true);
+    setReviewingAttemptId(attemptId);
+    setQuizError('');
+    
+    try {
+      const response = await apiClient.get(`/skills/${id}/quiz-attempts/${attemptId}`);
+      if (response.data?.success) {
+        const attempt = response.data.data;
+        
+        // Map backend attempt structure to frontend quiz state
+        const mappedQuestions = (attempt.answers || []).map(a => ({
+          id: a.questionId,
+          question: a.questionText,
+          options: a.options,
+          correctIndex: a.correctIndex,
+          explanation: a.explanation
+        }));
+        
+        const mappedAnswers = {};
+        (attempt.answers || []).forEach((a, idx) => {
+          mappedAnswers[idx] = a.selectedIndex;
+        });
+
+        setQuestions(mappedQuestions);
+        setAnswers(mappedAnswers);
+        setScore(attempt.percentage);
+        setPassed(attempt.passed);
+        setCorrectCount(attempt.score);
+        setSubmitted(true);
+        setShowHistory(false);
+      }
+    } catch (err) {
+      console.error('Failed to fetch attempt detail:', err);
+      setQuizError('Failed to load attempt details.');
+    } finally {
+      setLoadingQuiz(false);
+    }
+  };
+
   useEffect(() => {
     setQuestions([]);
     setAnswers({});
@@ -260,6 +342,10 @@ const TopicQuizPage = () => {
     setCorrectCount(0);
     setQuizError('');
     setLoadingQuiz(true);
+    setHistoryPage(1);
+    setHasMoreHistory(false);
+    setPastAttempts([]);
+    setReviewingAttemptId(null);
   }, [quizSessionKey]);
 
   useEffect(() => {
@@ -272,6 +358,7 @@ const TopicQuizPage = () => {
       return;
     }
     fetchQuiz();
+    fetchQuizHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicEntry, enrollment, isTopicUnlocked, isTopicCompleted, topicId, level, id, cooldownActive, submitted, questions.length, skillLoading, enrollmentLoading]);
 
@@ -304,6 +391,15 @@ const TopicQuizPage = () => {
         topicId,
         score: calculatedScore,
         maxScore: 100,
+        startedAt: quizStartedAtRef.current || null,
+        questions: questions.map((q, idx) => ({
+          questionId: q.id,
+          questionText: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          selectedIndex: typeof answers[idx] === 'number' ? answers[idx] : -1,
+          explanation: q.explanation || '',
+        })),
       });
 
       const serverScore = Number(response.data?.assessment?.score ?? calculatedScore);
@@ -312,6 +408,7 @@ const TopicQuizPage = () => {
       setPassed(serverPassed);
 
       await dispatch(fetchSkillEnrollment({ skillId: id, forceRefresh: true }));
+      fetchQuizHistory();
       if (clerkUser?.id) {
         dispatch(syncLearningProgress(clerkUser.id));
       }
@@ -671,6 +768,74 @@ const TopicQuizPage = () => {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Recent Attempts Section */}
+        {!loadingQuiz && pastAttempts.length > 0 && (
+          <div className="mt-8">
+            <div className="flex items-center gap-2 mb-4 px-2">
+              <History className="w-5 h-5 text-slate-500" />
+              <h2 className="text-xl font-bold text-slate-900">Recent Attempts</h2>
+            </div>
+            
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+              <div className="divide-y divide-slate-100">
+                {pastAttempts.map((attempt) => (
+                  <div key={attempt._id} className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
+                    <div className="flex items-center gap-4">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${attempt.passed ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                        {attempt.passed ? <Trophy className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+                      </div>
+                      <div>
+                        <div className="font-bold text-slate-900">{attempt.percentage}% Score</div>
+                        <div className="text-xs font-medium text-slate-500 flex items-center gap-2">
+                          <Clock className="w-3 h-3" />
+                          {new Date(attempt.completedAt).toLocaleDateString()} at {new Date(attempt.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {attempt.durationSeconds && (
+                            <>
+                              <span className="w-1 h-1 rounded-full bg-slate-300"></span>
+                              {Math.floor(attempt.durationSeconds / 60)}m {attempt.durationSeconds % 60}s
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <button
+                      onClick={() => handleViewAttemptDetail(attempt._id)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${reviewingAttemptId === attempt._id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}`}
+                    >
+                      {reviewingAttemptId === attempt._id ? 'Reviewing' : 'Review'}
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              
+              {hasMoreHistory && (
+                <div className="p-4 text-center border-t border-slate-100 bg-slate-50/50">
+                  <button
+                    onClick={handleLoadMoreHistory}
+                    disabled={loadingHistory}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm disabled:opacity-50"
+                  >
+                    {loadingHistory ? (
+                      <div className="w-4 h-4 border-2 border-slate-200 border-t-slate-600 rounded-full animate-spin" />
+                    ) : (
+                      <RotateCcw className="w-4 h-4" />
+                    )}
+                    Load More Attempts
+                  </button>
+                </div>
+              )}
+              
+              {!hasMoreHistory && pastAttempts.length > 0 && (
+                <div className="bg-slate-50 p-3 text-center border-t border-slate-100">
+                  <p className="text-xs font-medium text-slate-500 italic">No more attempts to load.</p>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>

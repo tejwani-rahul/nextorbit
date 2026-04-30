@@ -1,5 +1,6 @@
 const Skill = require('../models/Skill');
 const SkillEnrollment = require('../models/SkillEnrollment');
+const QuizAttempt = require('../models/QuizAttempt');
 const User = require('../models/User');
 
 /**
@@ -219,7 +220,7 @@ const getQuizRetryInfo = (latestAttempt) => {
     return null;
   }
 
-  const attemptedAtMs = new Date(latestAttempt.attemptedAt || 0).getTime();
+  const attemptedAtMs = new Date(latestAttempt.attemptedAt || latestAttempt.completedAt || 0).getTime();
   if (!attemptedAtMs) return null;
 
   const retryAtMs = attemptedAtMs + QUIZ_RETRY_COOLDOWN_MS;
@@ -231,6 +232,33 @@ const getQuizRetryInfo = (latestAttempt) => {
     remainingMs,
     retryAfterSeconds: Math.ceil(remainingMs / 1000),
   };
+};
+
+/**
+ * Check quiz cooldown by querying QuizAttempt collection first (indexed),
+ * falling back to embedded quizScores[] for pre-migration data.
+ */
+const checkQuizCooldown = async (userId, skillId, enrollment, level, topicId) => {
+  const normalizedTopicId = normalizeId(topicId);
+
+  // Fast indexed query on QuizAttempt collection
+  const dbAttempt = await QuizAttempt.findOne({
+    userId,
+    skillId,
+    level,
+    topicId: normalizedTopicId,
+  }).sort({ completedAt: -1 }).lean();
+
+  if (dbAttempt) {
+    return getQuizRetryInfo({
+      percentage: dbAttempt.percentage,
+      attemptedAt: dbAttempt.completedAt,
+    });
+  }
+
+  // Fallback: scan embedded array (handles pre-migration attempts)
+  const embeddedAttempt = getLatestQuizAttemptForTopic(enrollment, level, normalizedTopicId);
+  return getQuizRetryInfo(embeddedAttempt);
 };
 
 // ═══════════════════════════════════════════════════════
@@ -1012,7 +1040,7 @@ const submitModuleFeedback = async (req, res) => {
 /** POST /api/skills/:id/modules/:moduleId/quiz-score */
 const submitQuizScore = async (req, res) => {
   try {
-    const { level, topicId, score, maxScore = 100 } = req.body;
+    const { level, topicId, score, maxScore = 100, questions: submittedQuestions, startedAt: clientStartedAt } = req.body;
     const { id: skillId, moduleId } = req.params;
 
     if (!VALID_LEVELS.includes(level)) {
@@ -1066,8 +1094,8 @@ const submitQuizScore = async (req, res) => {
       });
     }
 
-    const latestAttempt = getLatestQuizAttemptForTopic(enrollment, level, normalizedTopicId);
-    const retryInfo = getQuizRetryInfo(latestAttempt);
+    // Cooldown check — indexed query on QuizAttempt, fallback to embedded
+    const retryInfo = await checkQuizCooldown(req.user._id, skillId, enrollment, level, normalizedTopicId);
     if (retryInfo) {
       return res.status(429).json({
         success: false,
@@ -1077,9 +1105,77 @@ const submitQuizScore = async (req, res) => {
       });
     }
 
-    const percentage = Math.max(0, Math.min(100, Math.round((numericScore / numericMaxScore) * 100)));
-    const isPassed = percentage >= QUIZ_PASS_THRESHOLD;
+    // ── Build answers array & server-side score if questions provided ──
+    let percentage;
+    let isPassed;
+    let embeddedAnswers = [];
+    let rawCorrectCount = numericScore;
+    let rawTotalQuestions = numericMaxScore;
 
+    if (Array.isArray(submittedQuestions) && submittedQuestions.length > 0) {
+      // Server-side re-validation: compute score from submitted answers
+      embeddedAnswers = submittedQuestions.map((q, idx) => {
+        const selected = typeof q.selectedIndex === 'number' ? q.selectedIndex : -1;
+        const correct = typeof q.correctIndex === 'number' ? q.correctIndex : -1;
+        return {
+          questionId: q.questionId || `q${idx + 1}`,
+          questionText: String(q.questionText || '').slice(0, 2000),
+          options: (Array.isArray(q.options) ? q.options : []).map(String).slice(0, 6),
+          correctIndex: correct,
+          selectedIndex: selected,
+          isCorrect: selected >= 0 && selected === correct,
+          explanation: String(q.explanation || '').slice(0, 1000),
+          order: idx + 1,
+        };
+      });
+
+      rawCorrectCount = embeddedAnswers.filter((a) => a.isCorrect).length;
+      rawTotalQuestions = embeddedAnswers.length;
+      percentage = Math.max(0, Math.min(100, Math.round((rawCorrectCount / rawTotalQuestions) * 100)));
+      isPassed = percentage >= QUIZ_PASS_THRESHOLD;
+    } else {
+      // Backwards compat: trust client-provided score (no answer data)
+      percentage = Math.max(0, Math.min(100, Math.round((numericScore / numericMaxScore) * 100)));
+      isPassed = percentage >= QUIZ_PASS_THRESHOLD;
+    }
+
+    // ── Duration tracking ──
+    const completedAt = new Date();
+    let durationSeconds = null;
+    const parsedStartedAt = clientStartedAt ? new Date(clientStartedAt) : null;
+    if (parsedStartedAt && !isNaN(parsedStartedAt.getTime())) {
+      const diffMs = completedAt.getTime() - parsedStartedAt.getTime();
+      // Sanity: ignore durations < 0 or > 1 hour
+      if (diffMs > 0 && diffMs < 3600000) {
+        durationSeconds = Math.round(diffMs / 1000);
+      }
+    }
+
+    // ── 1. Write to QuizAttempt (source of truth) ──
+    let quizAttempt;
+    try {
+      quizAttempt = await QuizAttempt.create({
+        userId: req.user._id,
+        skillId,
+        enrollmentId: enrollment._id,
+        level,
+        moduleId: moduleId || null,
+        topicId: normalizedTopicId,
+        score: rawCorrectCount,
+        maxScore: rawTotalQuestions,
+        percentage,
+        passed: isPassed,
+        durationSeconds,
+        startedAt: parsedStartedAt,
+        completedAt,
+        answers: embeddedAnswers,
+      });
+    } catch (attemptError) {
+      console.error('❌ [Skill] QuizAttempt.create failed:', attemptError);
+      return res.status(500).json({ success: false, message: 'Failed to record quiz attempt' });
+    }
+
+    // ── 2. Update embedded cache (backwards compat, best-effort) ──
     enrollment.quizScores.push({
       level,
       moduleId,
@@ -1087,7 +1183,7 @@ const submitQuizScore = async (req, res) => {
       score: numericScore,
       maxScore: numericMaxScore,
       percentage,
-      attemptedAt: new Date()
+      attemptedAt: completedAt
     });
 
     targetTopicProgress.quizAttempts = Number(targetTopicProgress.quizAttempts || 0) + 1;
@@ -1095,7 +1191,7 @@ const submitQuizScore = async (req, res) => {
     targetTopicProgress.bestQuizScore = Math.max(Number(targetTopicProgress.bestQuizScore || 0), percentage);
     if (isPassed) {
       targetTopicProgress.quizPassed = true;
-      targetTopicProgress.quizPassedAt = targetTopicProgress.quizPassedAt || new Date();
+      targetTopicProgress.quizPassedAt = targetTopicProgress.quizPassedAt || completedAt;
     }
 
     let moduleEntry = enrollment.moduleProgress.find(m => m.level === level && m.moduleId === moduleId);
@@ -1104,11 +1200,11 @@ const submitQuizScore = async (req, res) => {
         level,
         moduleId,
         quizScore: percentage,
-        lastUpdatedAt: new Date()
+        lastUpdatedAt: completedAt
       });
     } else {
       moduleEntry.quizScore = percentage;
-      moduleEntry.lastUpdatedAt = new Date();
+      moduleEntry.lastUpdatedAt = completedAt;
     }
 
     enrollment.recalculateMasteryScore();
@@ -1118,10 +1214,13 @@ const submitQuizScore = async (req, res) => {
       success: true,
       data: enrollment,
       assessment: {
+        attemptId: quizAttempt._id,
         topicId: normalizedTopicId,
         score: percentage,
         passed: isPassed,
-        passingScore: QUIZ_PASS_THRESHOLD
+        passingScore: QUIZ_PASS_THRESHOLD,
+        correctCount: rawCorrectCount,
+        totalQuestions: rawTotalQuestions,
       },
       message: isPassed
         ? `Quiz passed! ${percentage}% achieved.`
@@ -1288,8 +1387,7 @@ const generateTopicQuiz = async (req, res) => {
       });
     }
 
-    const latestAttempt = getLatestQuizAttemptForTopic(enrollment, effectiveLevel, normalizedTopicId);
-    const retryInfo = getQuizRetryInfo(latestAttempt);
+    const retryInfo = await checkQuizCooldown(req.user._id, skillId, enrollment, effectiveLevel, normalizedTopicId);
     if (retryInfo) {
       return res.status(429).json({
         success: false,
@@ -1409,6 +1507,103 @@ const generateTopicQuiz = async (req, res) => {
 };
 
 // ═══════════════════════════════════════════════════════
+//  QUIZ HISTORY — New QuizAttempt-backed endpoints
+// ═══════════════════════════════════════════════════════
+
+/** GET /api/skills/:skillId/topics/:topicId/quiz-history */
+const getTopicQuizHistory = async (req, res) => {
+  try {
+    const { skillId, topicId } = req.params;
+    const { includeAnswers = 'false', page = 1, limit = 5 } = req.query;
+    const normalizedTopicId = normalizeId(topicId);
+
+    if (!normalizedTopicId) {
+      return res.status(400).json({ success: false, message: 'topicId is required' });
+    }
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const selectFields = includeAnswers === 'true' ? '' : '-answers';
+
+    const [attempts, totalCount] = await Promise.all([
+      QuizAttempt.find({
+        userId: req.user._id,
+        skillId,
+        topicId: normalizedTopicId,
+      })
+        .select(selectFields)
+        .sort({ completedAt: -1 })
+        .skip(skip)
+        .limit(Number(limit))
+        .lean(),
+      QuizAttempt.countDocuments({
+        userId: req.user._id,
+        skillId,
+        topicId: normalizedTopicId,
+      })
+    ]);
+
+    const bestAttempt = await QuizAttempt.findOne({
+      userId: req.user._id,
+      skillId,
+      topicId: normalizedTopicId,
+    }).sort({ percentage: -1 }).select('percentage').lean();
+
+    const lastAttempt = await QuizAttempt.findOne({
+      userId: req.user._id,
+      skillId,
+      topicId: normalizedTopicId,
+    }).sort({ completedAt: -1 }).select('percentage').lean();
+
+    const hasPassedAttempt = await QuizAttempt.exists({
+      userId: req.user._id,
+      skillId,
+      topicId: normalizedTopicId,
+      passed: true
+    });
+
+    res.json({
+      success: true,
+      data: {
+        topicId: normalizedTopicId,
+        totalAttempts: totalCount,
+        bestScore: bestAttempt?.percentage || 0,
+        lastScore: lastAttempt?.percentage || null,
+        hasPassed: !!hasPassedAttempt,
+        attempts,
+        hasMore: totalCount > (skip + attempts.length),
+        page: Number(page),
+        totalPages: Math.ceil(totalCount / Number(limit))
+      },
+    });
+  } catch (error) {
+    console.error('❌ [Skill] getTopicQuizHistory failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/** GET /api/skills/:skillId/quiz-attempts/:attemptId */
+const getQuizAttemptDetail = async (req, res) => {
+  try {
+    const { skillId, attemptId } = req.params;
+
+    const attempt = await QuizAttempt.findOne({
+      _id: attemptId,
+      userId: req.user._id,
+      skillId,
+    }).lean();
+
+    if (!attempt) {
+      return res.status(404).json({ success: false, message: 'Quiz attempt not found' });
+    }
+
+    res.json({ success: true, data: attempt });
+  } catch (error) {
+    console.error('❌ [Skill] getQuizAttemptDetail failed:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
 //  EXPORTS
 // ═══════════════════════════════════════════════════════
 module.exports = {
@@ -1452,5 +1647,9 @@ module.exports = {
   getSkillOverviewEnhanced,
   updateLearningProgress,
   getSkillAnalytics,
-  generateTopicQuiz
+  generateTopicQuiz,
+
+  // Quiz history (QuizAttempt-backed)
+  getTopicQuizHistory,
+  getQuizAttemptDetail,
 };
