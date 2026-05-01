@@ -111,7 +111,9 @@ const CareerRoadmapsList = () => {
 
     // Calculate percent based on units, fallback to static API progress if unit calc fails
     const percent = totalUnits > 0
-      ? Math.round((completedUnitsArr.length / totalUnits) * 100)
+      ? (completedUnitsArr.length >= totalUnits
+        ? 100
+        : Math.floor((completedUnitsArr.length / totalUnits) * 100))
       : (roadmap.progress || 0);
 
     return {
