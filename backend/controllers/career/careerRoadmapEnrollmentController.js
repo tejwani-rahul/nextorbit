@@ -249,6 +249,7 @@ exports.enrollUser = async (req, res) => {
       // Create new enrollment
       enrollment = await CareerRoadmapEnrollment.create({
         userId,
+        roadmapId: blueprint._id,
         roadmapHash,
         careerName: careerName.trim(),
         status: 'active',
@@ -296,26 +297,20 @@ exports.getUserRoadmap = async (req, res) => {
     }
 
     // Find most recent active enrollment
+    // Fetch enrollment with blueprint populated
     const enrollment = await CareerRoadmapEnrollment.findOne({
       userId,
       status: 'active'
     })
       .sort({ lastAccessedAt: -1 })
-      .limit(1);
+      .populate('roadmapId')
+      .lean();
 
-    if (!enrollment) {
+    if (!enrollment || !enrollment.roadmapId) {
       return res.json({ success: true, roadmap: null });
     }
 
-    // Fetch the blueprint
-    const blueprint = await CareerRoadmap.findOne({
-      requestHash: enrollment.roadmapHash
-    });
-
-    if (!blueprint) {
-      console.error(`❌ Blueprint not found for hash: ${enrollment.roadmapHash}`);
-      return res.status(404).json({ error: 'Roadmap blueprint not found' });
-    }
+    const blueprint = enrollment.roadmapId;
 
     res.json({
       success: true,
@@ -353,39 +348,38 @@ exports.getAllUserRoadmaps = async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    // Get all enrollments
+    // Get all enrollments with blueprint populated
     const enrollments = await CareerRoadmapEnrollment.find({ userId })
       .sort({ lastAccessedAt: -1 })
-      .select('roadmapHash careerName status progress completedUnits completedTopicIds startedAt lastAccessedAt completedAt');
-
-    // Fetch blueprints for each enrollment
-    const roadmaps = await Promise.all(
-      enrollments.map(async (enrollment) => {
-        const blueprint = await CareerRoadmap.findOne({
-          requestHash: enrollment.roadmapHash
-        }).select('selectedTools roadmapData usageCount');
-
-        if (!blueprint) {
-          console.warn(`⚠️ Blueprint missing for enrollment ${enrollment._id}`);
-          return null;
-        }
-
-        return {
-          enrollmentId: enrollment._id,
-          careerName: enrollment.careerName,
-          selectedTools: blueprint.selectedTools,
-          roadmapData: blueprint.roadmapData,
-          status: enrollment.status,
-          progress: enrollment.progress,
-          completedUnits: enrollment.completedUnits || [],
-          completedTopics: enrollment.completedTopicIds,
-          startedAt: enrollment.startedAt,
-          lastAccessedAt: enrollment.lastAccessedAt,
-          completedAt: enrollment.completedAt,
-          usedBy: blueprint.usageCount // Show popularity // Show popularity
-        };
+      .populate({
+        path: 'roadmapId',
+        select: 'selectedTools roadmapData usageCount'
       })
-    );
+      .lean();
+
+    const roadmaps = enrollments.map((enrollment) => {
+      const blueprint = enrollment.roadmapId;
+
+      if (!blueprint) {
+        console.warn(`⚠️ Blueprint missing for enrollment ${enrollment._id}`);
+        return null;
+      }
+
+      return {
+        enrollmentId: enrollment._id,
+        careerName: enrollment.careerName,
+        selectedTools: blueprint.selectedTools,
+        roadmapData: blueprint.roadmapData,
+        status: enrollment.status,
+        progress: enrollment.progress,
+        completedUnits: enrollment.completedUnits || [],
+        completedTopics: enrollment.completedTopicIds,
+        startedAt: enrollment.startedAt,
+        lastAccessedAt: enrollment.lastAccessedAt,
+        completedAt: enrollment.completedAt,
+        usedBy: blueprint.usageCount
+      };
+    });
 
     // Filter out null entries (missing blueprints)
     const validRoadmaps = roadmaps.filter(r => r !== null);
@@ -494,7 +488,7 @@ exports.updateProgress = async (req, res) => {
         }
         
         // Recalculate global percentage
-        const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+        const blueprint = await CareerRoadmap.findById(enrollment.roadmapId);
         if (blueprint?.roadmapData?.domains) {
           let totalUnits = 0;
           blueprint.roadmapData.domains.forEach(domain => {
@@ -654,7 +648,7 @@ exports.verifyProgressReport = async (req, res) => {
     }
 
     const [blueprint, user] = await Promise.all([
-      CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash }),
+      CareerRoadmap.findById(enrollment.roadmapId),
       User.findById(enrollment.userId).select('fullName')
     ]);
 
@@ -714,7 +708,7 @@ exports.generateProgressReport = async (req, res) => {
       });
     }
 
-    const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+    const blueprint = await CareerRoadmap.findById(enrollment.roadmapId);
     if (!blueprint) {
       return res.status(404).json({ error: 'Roadmap blueprint not found' });
     }

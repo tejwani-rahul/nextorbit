@@ -13,11 +13,18 @@ const careerRoadmapEnrollmentSchema = new mongoose.Schema({
     index: true
   },
   
-  // Reference to the Shared Blueprint
+  // Industry-Standard Reference to the Shared Blueprint
+  roadmapId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CareerRoadmap',
+    required: true,
+    index: true
+  },
+
+  // Legacy string reference (kept for hash lookups)
   roadmapHash: {
     type: String,
-    required: true,
-    ref: 'CareerRoadmap'
+    required: true
   },
   
   // Snapshot for faster dashboard loading (without population)
