@@ -61,7 +61,9 @@ const ProgressCard = () => {
     const total = allUnits.length;
     const completed = completedUnits.length;
     const progress = total > 0
-      ? Math.round((completed / total) * 100)
+      ? (completed >= total
+        ? 100
+        : Math.floor((completed / total) * 100))
       : Math.round(activeRoadmap.progress || 0);
 
     const nextUnit = allUnits.find((unit) => !completedUnits.includes(unit.id));

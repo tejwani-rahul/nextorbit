@@ -71,6 +71,43 @@ const buildCompletionSnapshot = (roadmapData, enrollment) => {
   };
 };
 
+const calculateRoadmapProgress = (blueprint, enrollment) => {
+  const completedUnits = new Set((enrollment.completedUnits || []).map(String));
+  const completedTopicIds = new Set((enrollment.completedTopicIds || []).map(String));
+  const domains = blueprint?.roadmapData?.domains || [];
+
+  let totalUnits = 0;
+  let completedUnitsCount = 0;
+
+  domains.forEach((domain) => {
+    (domain.topics || []).forEach((topic) => {
+      const units = topic.units || [];
+      totalUnits += units.length;
+
+      if (units.length === 0) return;
+
+      if (completedTopicIds.has(String(topic.id))) {
+        completedUnitsCount += units.length;
+        return;
+      }
+
+      units.forEach((unit) => {
+        if (unit?.id != null && completedUnits.has(String(unit.id))) {
+          completedUnitsCount += 1;
+        }
+      });
+    });
+  });
+
+  const percentage = totalUnits > 0
+    ? (completedUnitsCount >= totalUnits
+      ? 100
+      : Math.floor((completedUnitsCount / totalUnits) * 100))
+    : 0;
+
+  return { totalUnits, completedUnitsCount, percentage };
+};
+
 const buildSelectedDomainLabel = (blueprint) => {
   const selectedCategories = Object.entries(blueprint?.selectedTools || {})
     .filter(([, tools]) => Array.isArray(tools) && tools.length > 0)
@@ -456,6 +493,23 @@ exports.updateProgress = async (req, res) => {
       return res.status(404).json({ error: 'Enrollment not found' });
     }
 
+    let shouldRecalculate = false;
+    let cachedBlueprint = null;
+
+    const loadBlueprint = async () => {
+      if (cachedBlueprint) return cachedBlueprint;
+
+      if (enrollment.roadmapId) {
+        cachedBlueprint = await CareerRoadmap.findById(enrollment.roadmapId);
+      }
+
+      if (!cachedBlueprint && enrollment.roadmapHash) {
+        cachedBlueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
+      }
+
+      return cachedBlueprint;
+    };
+
     // Handle full progress reset
     if (resetAll) {
       enrollment.completedUnits = [];
@@ -486,20 +540,8 @@ exports.updateProgress = async (req, res) => {
         if (enrollment.completedUnits) {
            enrollment.completedUnits = enrollment.completedUnits.filter(u => !removeUnitIds.includes(u));
         }
-        
-        // Recalculate global percentage
-        const blueprint = await CareerRoadmap.findById(enrollment.roadmapId);
-        if (blueprint?.roadmapData?.domains) {
-          let totalUnits = 0;
-          blueprint.roadmapData.domains.forEach(domain => {
-            domain.topics.forEach(topic => {
-              totalUnits += topic.units?.length || 0;
-            });
-          });
-          if (totalUnits > 0) {
-            enrollment.progress = Math.round((enrollment.completedUnits.length / totalUnits) * 100);
-          }
-        }
+
+        shouldRecalculate = true;
     }
 
     // Handle unit-level progress updates
@@ -521,30 +563,28 @@ exports.updateProgress = async (req, res) => {
         console.log(`↩️ [Progress] Unit uncompleted: ${unitId}`);
       }
 
-      // Calculate progress percentage based on total units in blueprint
-      const blueprint = await CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash });
-      if (blueprint?.roadmapData?.domains) {
-        let totalUnits = 0;
-        blueprint.roadmapData.domains.forEach(domain => {
-          domain.topics.forEach(topic => {
-            totalUnits += topic.units?.length || 0;
-          });
-        });
-
-        if (totalUnits > 0) {
-          enrollment.progress = Math.round((enrollment.completedUnits.length / totalUnits) * 100);
-        }
-      }
+      shouldRecalculate = true;
     }
 
     // Handle legacy topic-level updates
     if (completedTopicIds !== undefined) {
       enrollment.completedTopicIds = completedTopicIds;
+      shouldRecalculate = true;
     }
 
     // Handle explicit progress override
     if (progress !== undefined && unitId === undefined) {
       enrollment.progress = Math.min(100, Math.max(0, progress));
+    }
+
+    if (shouldRecalculate) {
+      const blueprint = await loadBlueprint();
+      if (blueprint?.roadmapData?.domains) {
+        const progressSnapshot = calculateRoadmapProgress(blueprint, enrollment);
+        if (progressSnapshot.totalUnits > 0) {
+          enrollment.progress = progressSnapshot.percentage;
+        }
+      }
     }
 
     // Update completion status

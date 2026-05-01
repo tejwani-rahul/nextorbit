@@ -594,7 +594,11 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
   }, [roadmap, groupTopicsByModule]);
 
   const totalUnits = allUnitsLinear.length;
-  const progressPercent = totalUnits > 0 ? Math.round((completedUnits.size / totalUnits) * 100) : 0;
+  const calculatePercent = (done, total) => {
+    if (total <= 0) return 0;
+    return done >= total ? 100 : Math.floor((done / total) * 100);
+  };
+  const progressPercent = calculatePercent(completedUnits.size, totalUnits);
 
   // --- HELPER: Domain progress ---
   const getDomainProgress = (domain) => {
@@ -605,7 +609,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
         if (completedUnits.has(getUnitId(topic.id, idx))) done++;
       });
     });
-    return { total, done, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+    return { total, done, percent: calculatePercent(done, total) };
   };
 
   // --- HELPER: Topic progress ---
@@ -615,7 +619,7 @@ const InteractiveRoadmap = ({ roadmap, onReset, blueprintId }) => {
       total++;
       if (completedUnits.has(getUnitId(topic.id, idx))) done++;
     });
-    return { total, done, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+    return { total, done, percent: calculatePercent(done, total) };
   };
 
   // Color palette for categories (Clean, professional, solid colors)
