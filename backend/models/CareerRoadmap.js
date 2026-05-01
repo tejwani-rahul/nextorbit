@@ -53,7 +53,8 @@ const careerRoadmapSchema = new mongoose.Schema({
   }, 
   
   generatedByUserId: {
-    type: String
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
   }, 
   
   createdAt: {
