@@ -1174,7 +1174,8 @@ exports.analyzeCareer = async (req, res) => {
       meta: finalConfig.meta || {},
       reasoning: finalConfig.reasoning,
       archetype: finalArchetype,
-      usageCount: 1
+      usageCount: 1,
+      generatedByUserId: req.user?._id  // Audit: record which user first triggered this config
     });
 
     console.log(`💾 [Saved] ${newConfig.canonicalName} — Archetype: ${finalArchetype}, Aliases: ${newConfig.aliases.length}, Vector: ${intentVector ? 'Yes' : 'No'}`);

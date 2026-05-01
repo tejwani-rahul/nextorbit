@@ -221,7 +221,7 @@ const moduleSchema = new mongoose.Schema({
     title: String,
     description: String,
     requirements: [String],
-    estimatedTime: estimatedTimeSchema,  
+    estimatedTime: estimatedTimeSchema,
     difficulty: {
       type: String,
       enum: ['beginner', 'intermediate', 'advanced']
@@ -310,21 +310,21 @@ const skillSchema = new mongoose.Schema(
     },
     // Legacy roadmap for backward compatibility
     roadmap: [levelSchema],
-    
+
     // ─── Enhanced LLM-Generated Fields ───────────────
-    
+
     // Structured levels with detailed content (new system)
     levels: [levelSchema],
-    
+
     // Total estimated completion time
     totalEstimatedTime: estimatedTimeSchema,
-    
+
     // Key skill areas covered
     keySkillAreas: [{
       type: String,
       trim: true
     }],
-    
+
     // Real-world applications
     realWorldApplications: [{
       title: {
@@ -343,7 +343,7 @@ const skillSchema = new mongoose.Schema(
         enum: ['beginner', 'intermediate', 'advanced']
       }
     }],
-    
+
     // Skill dependencies (other skills that help with this one)
     skillDependencies: [{
       skillName: {
@@ -359,7 +359,7 @@ const skillSchema = new mongoose.Schema(
         required: true
       }
     }],
-    
+
     // Career paths this skill enables
     careerPaths: [{
       title: {
@@ -380,34 +380,34 @@ const skillSchema = new mongoose.Schema(
         enum: ['low', 'medium', 'high']
       }
     }],
-    
+
     // ─── Semantic Search & Embedding Fields ──────────
-    
+
     // Embedding vector for semantic search
     intentVector: [{
       type: Number
     }],
-    
+
     // Search tags for findability
     searchTags: [{
       type: String,
       trim: true
     }],
-    
+
     // Alternative names/aliases for this skill
     aliases: [{
       type: String,
       trim: true
     }],
-    
+
     // ─── Generation Metadata ──────────────────────────
-    
+
     // Whether this skill was LLM-generated or manually created
     isLLMGenerated: {
       type: Boolean,
       default: false
     },
-    
+
     // LLM generation metadata
     generationMetadata: {
       plannerModel: String,
@@ -419,9 +419,14 @@ const skillSchema = new mongoose.Schema(
         enum: ['pending', 'validated', 'failed'],
         default: 'pending'
       },
-      reasoning: String
+      reasoning: String,
+      createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
+      },
+      source: String  // e.g. 'analyze_auto_save', 'admin', 'manual'
     },
-    
+
     // Content enrichment status
     enrichmentStatus: {
       totalTopics: {
@@ -434,9 +439,9 @@ const skillSchema = new mongoose.Schema(
       },
       lastEnrichmentAt: Date
     },
-    
+
     // ─── Legacy & Platform Fields ─────────────────────
-    
+
     trending: {
       type: Boolean,
       default: false,
@@ -445,19 +450,19 @@ const skillSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    
+
     // Skill difficulty assessment
     difficulty: {
       type: String,
       enum: ['beginner-friendly', 'intermediate', 'advanced', 'expert'],
       default: 'beginner-friendly'
     },
-    
+
     // Platform features
     features: {
       hasChat: {
         type: Boolean,
-        default: true
+        default: false
       },
       hasCertificate: {
         type: Boolean,
@@ -469,10 +474,10 @@ const skillSchema = new mongoose.Schema(
       },
       hasQuizzes: {
         type: Boolean,
-        default: false
+        default: true
       }
     },
-    
+
     // Status and visibility
     status: {
       type: String,
@@ -488,9 +493,9 @@ const skillSchema = new mongoose.Schema(
 // ─── Indexes for Performance ──────────────────────────
 
 // Text search index
-skillSchema.index({ 
-  name: 'text', 
-  description: 'text', 
+skillSchema.index({
+  name: 'text',
+  description: 'text',
   category: 'text',
   keySkillAreas: 'text'
 });
@@ -501,7 +506,7 @@ skillSchema.index({ aliases: 1 });
 skillSchema.index({ searchTags: 1 });
 
 // Query optimization indexes
-skillSchema.index({ category: 1, trending: -1 });  
+skillSchema.index({ category: 1, trending: -1 });
 skillSchema.index({ status: 1 });
 skillSchema.index({ isLLMGenerated: 1 });
 skillSchema.index({ 'generationMetadata.validationStatus': 1 });
@@ -509,41 +514,41 @@ skillSchema.index({ 'generationMetadata.validationStatus': 1 });
 // ─── Virtual Fields ────────────────────────────────────
 
 // Get completion percentage of content enrichment
-skillSchema.virtual('enrichmentPercentage').get(function() {
+skillSchema.virtual('enrichmentPercentage').get(function () {
   if (!this.enrichmentStatus || this.enrichmentStatus.totalTopics === 0) return 0;
   return Math.round((this.enrichmentStatus.enrichedTopics / this.enrichmentStatus.totalTopics) * 100);
 });
 
 // Check if fully LLM generated and validated
-skillSchema.virtual('isFullyGenerated').get(function() {
-  return this.isLLMGenerated && 
-         this.generationMetadata?.validationStatus === 'validated' &&
-         (this.levels?.length > 0);
+skillSchema.virtual('isFullyGenerated').get(function () {
+  return this.isLLMGenerated &&
+    this.generationMetadata?.validationStatus === 'validated' &&
+    (this.levels?.length > 0);
 });
 
 // Total estimated hours across all levels
-skillSchema.virtual('totalHours').get(function() {
+skillSchema.virtual('totalHours').get(function () {
   if (this.totalEstimatedTime) {
     return this.totalEstimatedTime.hours + (this.totalEstimatedTime.minutes / 60);
   }
-  
+
   // Fallback: calculate from levels
   let total = 0;
   const levelsToCheck = Array.isArray(this.levels) ? this.levels : [];
-  
+
   levelsToCheck?.forEach(level => {
     if (level.estimatedTime) {
       total += level.estimatedTime.hours + (level.estimatedTime.minutes || 0) / 60;
     }
   });
-  
+
   return Math.round(total * 10) / 10; // Round to 1 decimal
 });
 
 // ─── Instance Methods ──────────────────────────────────
 
 // Generate slug from name
-skillSchema.methods.generateSlug = function() {
+skillSchema.methods.generateSlug = function () {
   this.slug = this.name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -552,13 +557,13 @@ skillSchema.methods.generateSlug = function() {
 };
 
 // Update enrichment status after content generation
-skillSchema.methods.updateEnrichmentStatus = function() {
+skillSchema.methods.updateEnrichmentStatus = function () {
   let totalTopics = 0;
   let enrichedTopics = 0;
   const seenTopicKeys = new Set();
-  
+
   const levelsToCheck = Array.isArray(this.levels) ? this.levels : [];
-  
+
   levelsToCheck.forEach((level, levelIndex) => {
     const directTopics = Array.isArray(level.topics) ? level.topics : [];
     const moduleTopics = (level.modules || []).flatMap((module) => module.topics || []);
@@ -581,7 +586,7 @@ skillSchema.methods.updateEnrichmentStatus = function() {
       }
     });
   });
-  
+
   this.enrichmentStatus = {
     totalTopics,
     enrichedTopics,
@@ -590,10 +595,10 @@ skillSchema.methods.updateEnrichmentStatus = function() {
 };
 
 // Check if user can access advanced level
-skillSchema.methods.canAccessLevel = function(level, userEnrollment) {
+skillSchema.methods.canAccessLevel = function (level, userEnrollment) {
   if (!userEnrollment) return level === 'beginner';
-  
-  switch(level) {
+
+  switch (level) {
     case 'beginner':
       return true;
     case 'intermediate':
@@ -608,7 +613,7 @@ skillSchema.methods.canAccessLevel = function(level, userEnrollment) {
 // ─── Static Methods ─────────────────────────────────────
 
 // Find skills by similarity threshold
-skillSchema.statics.findSimilar = function(skillName, threshold = 0.8) {
+skillSchema.statics.findSimilar = function (skillName, threshold = 0.8) {
   // This will be implemented when vector search is available
   return this.find({
     name: { $regex: skillName, $options: 'i' }
@@ -616,14 +621,14 @@ skillSchema.statics.findSimilar = function(skillName, threshold = 0.8) {
 };
 
 // Get trending skills with actual enrollment counts
-skillSchema.statics.getTrending = async function(limit = 10) {
+skillSchema.statics.getTrending = async function (limit = 10) {
   const SkillEnrollment = require('./SkillEnrollment');
-  
+
   // Get skills with enrollment counts
   const skills = await this.find({ status: 'active' })
     .sort({ enrollmentCount: -1, createdAt: -1 })
     .limit(limit);
-  
+
   // Update with actual counts
   for (const skill of skills) {
     const actualCount = await SkillEnrollment.countDocuments({ skillId: skill._id });
@@ -632,7 +637,7 @@ skillSchema.statics.getTrending = async function(limit = 10) {
       await skill.save();
     }
   }
-  
+
   return skills;
 };
 
