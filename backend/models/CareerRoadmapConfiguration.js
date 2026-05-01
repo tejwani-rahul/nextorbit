@@ -105,6 +105,12 @@ const careerRoadmapConfigurationSchema = new mongoose.Schema({
     default: Date.now
   },
   
+  // Audit: which user first triggered generation of this config
+  generatedByUserId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+
   // Metrics
   usageCount: {
     type: Number,
