@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const CareerRoadmap = require('../../models/CareerRoadmap');
+const CareerRoadmapConfiguration = require('../../models/CareerRoadmapConfiguration');
 const RawLLMResponse = require('../../models/RawLLMResponse');
 const MultiLLMRoadmapGenerator = require('../../services/roadmaps/MultiLLMRoadmapGenerator');
 const RoadmapGenerationError = require('../../errors/RoadmapGenerationError');
@@ -292,10 +293,22 @@ exports.createBlueprint = async (req, res) => {
         return;
       }
 
+      // Attempt to link back to the Tier 1 Configuration
+      let configId = null;
+      try {
+        const config = await CareerRoadmapConfiguration.findOne({ 
+          canonicalName: { $regex: new RegExp(`^${careerName.trim()}$`, 'i') } 
+        }).select('_id');
+        if (config) configId = config._id;
+      } catch (e) {
+        console.warn('⚠️ [Blueprint] Could not link configId:', e.message);
+      }
+
       // Create Database Entry
       blueprint = await CareerRoadmap.create({
         requestHash,
         careerName: careerName.trim(),
+        configId,
         selectedTools,
         roadmapData,
         generatedByUserId: req.user?._id,

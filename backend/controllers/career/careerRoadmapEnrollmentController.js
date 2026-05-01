@@ -244,7 +244,7 @@ exports.enrollUser = async (req, res) => {
       enrollment.lastAccessedAt = Date.now();
       await enrollment.save();
 
-      console.log(`♻️ [Enrollment] Reactivated existing enrollment for user ${userId.substring(0, 8)}`);
+      console.log(`♻️ [Enrollment] Reactivated existing enrollment for user ${userId.toString().substring(0, 8)}`);
     } else {
       // Create new enrollment
       enrollment = await CareerRoadmapEnrollment.create({
@@ -258,7 +258,7 @@ exports.enrollUser = async (req, res) => {
         lastAccessedAt: Date.now()
       });
 
-      console.log(`📝 [Enrollment] Created for user ${userId.substring(0, 8)} - ${careerName}`);
+      console.log(`📝 [Enrollment] Created for user ${userId.toString().substring(0, 8)} - ${careerName}`);
     }
 
     res.json({
@@ -426,7 +426,7 @@ exports.deleteEnrollment = async (req, res) => {
 
     // Delete the enrollment (blueprint remains for other users)
     await CareerRoadmapEnrollment.deleteOne({ _id: id, userId });
-    console.log(`🗑️ [Enrollment] Deleted enrollment ${id} for user ${userId.substring(0, 8)}`);
+    console.log(`🗑️ [Enrollment] Deleted enrollment ${id} for user ${userId.toString().substring(0, 8)}`);
 
     res.json({
       success: true,

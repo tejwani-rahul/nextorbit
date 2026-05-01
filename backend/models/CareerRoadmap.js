@@ -14,18 +14,25 @@ const careerRoadmapSchema = new mongoose.Schema({
     unique: true,
     index: true
   },
+
+  // Reference to the Tier 1 Configuration this roadmap was generated from
+  configId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'CareerRoadmapConfiguration',
+    index: true
+  },
   
   // Meta Data
   careerName: {
     type: String,
     required: true
   },
-  
+
   selectedTools: {
-    type: mongoose.Schema.Types.Mixed, 
+    type: mongoose.Schema.Types.Mixed,
     required: true
   },
-  
+
   // The Content (Domains, Topics, Prerequisites, Resources)
   // STRUCTURE:
   // {
@@ -45,18 +52,18 @@ const careerRoadmapSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.Mixed,
     required: true
   },
-  
+
   // Analytics
   usageCount: {
     type: Number,
     default: 0
-  }, 
-  
+  },
+
   generatedByUserId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
-  }, 
-  
+  },
+
   createdAt: {
     type: Date,
     default: Date.now
