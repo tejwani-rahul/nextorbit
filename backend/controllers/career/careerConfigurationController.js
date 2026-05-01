@@ -1184,6 +1184,7 @@ exports.analyzeCareer = async (req, res) => {
     res.json({
       success: true,
       data: {
+        configId: newConfig._id, // <-- explicitly returned
         correctedName: finalConfig.canonicalName,
         description: finalConfig.description || '',
         fundamentals: finalConfig.fundamentals,
