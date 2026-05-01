@@ -44,7 +44,7 @@ PHASE 3: RECOMMENDATION (The Output)
 exports.sendMessage = async (req, res) => {
   try {
     const { message, chatId, messageId, isRetry } = req.body;
-    const userId = req.userId;
+    const userId = req.user._id;
 
     if (!message || !message.trim()) {
       return res.status(400).json({ error: 'Message is required' });
@@ -177,7 +177,7 @@ ${message}
 exports.getChatHistory = async (req, res) => {
   try {
     const { chatId } = req.params;
-    const userId = req.userId;
+    const userId = req.user._id;
 
     if (!chatId) {
       return res.status(400).json({ error: 'Chat ID is required' });
@@ -206,7 +206,7 @@ exports.getChatHistory = async (req, res) => {
 // Get all chat sessions for a user
 exports.getAllChats = async (req, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.user._id;
     const { limit = 10, skip = 0 } = req.query;
 
     // Get unique chat IDs with their latest message
@@ -273,7 +273,7 @@ exports.createNewChat = async (req, res) => {
 exports.deleteChat = async (req, res) => {
   try {
     const { chatId } = req.params;
-    const userId = req.userId;
+    const userId = req.user._id;
 
     if (!chatId) {
       return res.status(400).json({ error: 'Chat ID is required' });
@@ -299,7 +299,7 @@ exports.deleteChat = async (req, res) => {
 // Delete all chats for a user
 exports.deleteAllChats = async (req, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.user._id;
 
     const result = await ChatMessage.deleteMany({ userId });
 
@@ -323,7 +323,7 @@ exports.deleteAllChats = async (req, res) => {
 exports.simulateSendMessage = async (req, res) => {
   try {
     const { message, chatId } = req.body;
-    const userId = req.userId; // Assumes auth middleware is running
+    const userId = req.user._id; // Assumes auth middleware is running
 
     const currentChatId = chatId || uuidv4();
 

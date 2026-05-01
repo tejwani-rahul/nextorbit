@@ -298,7 +298,7 @@ exports.createBlueprint = async (req, res) => {
         careerName: careerName.trim(),
         selectedTools,
         roadmapData,
-        generatedByUserId: req.clerkUser?.id,
+        generatedByUserId: req.user?._id,
         usageCount: 1
       });
 

@@ -215,7 +215,7 @@ const drawCertificateFooter = (doc, verificationLink) => {
  */
 exports.enrollUser = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
     const { roadmapHash, careerName } = req.body;
 
     if (!userId) {
@@ -289,7 +289,7 @@ exports.enrollUser = async (req, res) => {
  */
 exports.getUserRoadmap = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -347,7 +347,7 @@ exports.getUserRoadmap = async (req, res) => {
  */
 exports.getAllUserRoadmaps = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -410,7 +410,7 @@ exports.getAllUserRoadmaps = async (req, res) => {
  */
 exports.deleteEnrollment = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
     const { id } = req.params; // This is enrollmentId
 
     if (!userId) {
@@ -448,7 +448,7 @@ exports.deleteEnrollment = async (req, res) => {
  */
 exports.updateProgress = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
     const { id } = req.params;
     const { completedTopicIds, progress, unitId, isCompleted, resetAll, removeUnitIds } = req.body;
 
@@ -593,7 +593,7 @@ exports.updateProgress = async (req, res) => {
  */
 exports.getEnrollmentById = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
     const { id } = req.params;
 
     if (!userId) {
@@ -655,7 +655,7 @@ exports.verifyProgressReport = async (req, res) => {
 
     const [blueprint, user] = await Promise.all([
       CareerRoadmap.findOne({ requestHash: enrollment.roadmapHash }),
-      User.findOne({ clerkUserId: enrollment.userId }).select('fullName')
+      User.findById(enrollment.userId).select('fullName')
     ]);
 
     const selectedDomain = buildSelectedDomainLabel(blueprint || {});
@@ -692,7 +692,7 @@ exports.verifyProgressReport = async (req, res) => {
  */
 exports.generateProgressReport = async (req, res) => {
   try {
-    const userId = req.clerkUser?.id;
+    const userId = req.user?._id;
     const { id } = req.params;
 
     if (!userId) {
@@ -701,7 +701,7 @@ exports.generateProgressReport = async (req, res) => {
 
     const [enrollment, user] = await Promise.all([
       CareerRoadmapEnrollment.findOne({ _id: id, userId }),
-      User.findOne({ clerkUserId: userId }).select('fullName email')
+      User.findById(userId).select('fullName email')
     ]);
 
     if (!enrollment) {
