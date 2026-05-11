@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MessageSquare, Share, Repeat2, MoreHorizontal, Trash2, TrendingUp, ArrowBigUp, ArrowBigDown } from 'lucide-react';
+import { MessageSquare, Share, Repeat2, MoreHorizontal, Trash2, TrendingUp, ArrowBigUp, ArrowBigDown, Copy, Check, Twitter, Linkedin } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { likePost, deletePost } from '../../store/slices/forumSlice';
 import RepostModal from './RepostModal';
@@ -26,12 +26,15 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [lightboxState, setLightboxState] = useState({ isOpen: false, images: [], index: 0 });
   const [voteState, setVoteState] = useState({
     upvotes: post?.upvotes || post?.likes || [],
     downvotes: post?.downvotes || [],
   });
   const dropdownRef = useRef(null);
+  const shareMenuRef = useRef(null);
 
   useEffect(() => {
     setVoteState({
@@ -50,12 +53,15 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setShowDropdown(false);
       }
+      if (shareMenuRef.current && !shareMenuRef.current.contains(event.target)) {
+        setShareMenuOpen(false);
+      }
     };
-    if (showDropdown) {
+    if (showDropdown || shareMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showDropdown]);
+  }, [showDropdown, shareMenuOpen]);
 
   if (!post) return null;
 
@@ -190,6 +196,51 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
       }
     };
 
+    const sharePostId = post._id || post.id || post.repostOriginal?._id || post.repostOriginal?.id;
+    const getShareUrl = () => `${window.location.origin}/forum/post/${sharePostId}`;
+
+    const handleCopyShareLink = async (e) => {
+      e.stopPropagation();
+      if (!sharePostId) return;
+      const url = getShareUrl();
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch (err) {
+        const textArea = document.createElement('textarea');
+        textArea.value = url;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+      setShareMenuOpen(false);
+    };
+
+    const handleShareTwitter = (e) => {
+      e.stopPropagation();
+      if (!sharePostId) return;
+      const url = getShareUrl();
+      const text = `Check out this post on NextOrbit!`;
+      window.open(
+        `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+        '_blank'
+      );
+      setShareMenuOpen(false);
+    };
+
+    const handleShareLinkedIn = (e) => {
+      e.stopPropagation();
+      if (!sharePostId) return;
+      const url = getShareUrl();
+      window.open(
+        `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+        '_blank'
+      );
+      setShareMenuOpen(false);
+    };
+
     const formatDate = (dateString) => {
       const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
       return new Date(dateString).toLocaleDateString(undefined, options);
@@ -265,7 +316,7 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
               </button>
           </div>
 
-          <div className="flex-1 p-2 sm:p-3 overflow-hidden flex flex-col">
+          <div className="flex-1 p-2 sm:p-3 overflow-visible flex flex-col">
             <div className="flex justify-between items-start mb-2">
               <div className="flex items-center gap-1.5 text-xs text-slate-500 z-10 flex-wrap">
                 {/* Community context */}
@@ -486,10 +537,57 @@ export default function PostCard({ post, isRepostVariant = false, communityCreat
                 <span>Repost</span>
               </button>
 
-              <button className="flex items-center gap-1.5 px-2 py-1.5 hover:bg-slate-100 rounded transition-colors z-10">
-                <Share className="w-4 h-4" />
-                <span>Share</span>
-              </button>
+              <div className="relative" ref={shareMenuRef}>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShareMenuOpen((prev) => !prev);
+                  }}
+                  className="flex items-center gap-1.5 px-2 py-1.5 hover:bg-slate-100 rounded transition-colors z-10"
+                  disabled={!sharePostId}
+                >
+                  <Share className="w-4 h-4" />
+                  <span>Share</span>
+                </button>
+                {shareMenuOpen && (
+                  <div
+                    className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-2 z-50 overflow-hidden"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      onClick={handleCopyShareLink}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
+                    >
+                      {shareCopied ? (
+                        <>
+                          <Check className="w-[18px] h-[18px] text-green-600" />
+                          <span className="text-green-700 font-medium">Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-[18px] h-[18px] text-gray-500" />
+                          <span>Copy Link</span>
+                        </>
+                      )}
+                    </button>
+                    <div className="h-[1px] bg-slate-100 my-0"></div>
+                    <button
+                      onClick={handleShareTwitter}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Twitter className="w-[18px] h-[18px] text-gray-500" />
+                      <span>Share on Twitter</span>
+                    </button>
+                    <button
+                      onClick={handleShareLinkedIn}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-[14px] text-gray-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Linkedin className="w-[18px] h-[18px] text-gray-500" />
+                      <span>Share on LinkedIn</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

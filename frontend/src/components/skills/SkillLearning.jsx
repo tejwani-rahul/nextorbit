@@ -1,15 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award, RefreshCw, Clock, Layers, Code2, Database, Shield, Palette, BarChart3, Globe, Briefcase, Cpu } from 'lucide-react';
+import { Search, TrendingUp, BookOpen, Users, ArrowRight, Award, RefreshCw, Clock, Layers, Code2, Database, Shield, Palette, BarChart3, Globe, Briefcase, Cpu, Check } from 'lucide-react';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import DownloadCertificate from '../certificates/DownloadCertificate';
 import apiClient from '../../api/axios';
 import {
   fetchSkills,
-  selectSkills,
   selectSkillsLoading,
   selectSkillsError,
+  makeSelectSkillListByKey,
 } from '../../store/slices/skillsSlice';
 import {
   selectEnrollments,
@@ -25,10 +25,13 @@ const SkillLearning = () => {
   const [aiResult, setAiResult] = useState(null);
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [catalogView, setCatalogView] = useState('trending');
+  const [selectedCategories, setSelectedCategories] = useState([]);
   const itemsPerPage = 6;
 
   useAuth();
-  const skills = useSelector(selectSkills);
+  const trendingSkills = useSelector(makeSelectSkillListByKey('trending'));
+  const catalogSkills = useSelector(makeSelectSkillListByKey('all'));
   const loading = useSelector(selectSkillsLoading);
   const error = useSelector(selectSkillsError);
   const enrollments = useSelector(selectEnrollments);
@@ -36,6 +39,22 @@ const SkillLearning = () => {
   useEffect(() => {
     dispatch(fetchSkills({ trending: true }));
   }, [dispatch]);
+
+  useEffect(() => {
+    if (catalogView === 'catalog') {
+      dispatch(fetchSkills({ trending: false }));
+    }
+  }, [catalogView, dispatch]);
+
+  useEffect(() => {
+    if (catalogView !== 'catalog' && selectedCategories.length > 0) {
+      setSelectedCategories([]);
+    }
+  }, [catalogView, selectedCategories.length]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategories, catalogView]);
 
   // Helper function to check if a skill is completed
   const isSkillCompleted = (skillId) => {
@@ -111,19 +130,59 @@ const SkillLearning = () => {
 
   const resolveMatchId = (match) => match?._id || match?.id || match?.skillId;
 
-  const filteredSkills = searchQuery.trim()
-    ? skills.filter((skill) =>
-      skill.name.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-    : skills;
+  const activeSkills = catalogView === 'catalog' ? catalogSkills : trendingSkills;
 
-  const hasMatchingCourse = searchQuery.trim() ? filteredSkills.length > 0 : true;
+  const availableCategories = useMemo(() => {
+    const categorySet = new Set();
+    catalogSkills.forEach((skill) => {
+      const category = (skill?.category || 'Uncategorized').trim();
+      if (category) categorySet.add(category);
+    });
+    return Array.from(categorySet).sort((a, b) => a.localeCompare(b));
+  }, [catalogSkills]);
+
+  const filteredSkills = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    let next = activeSkills;
+
+    if (query) {
+      next = next.filter((skill) => skill.name.toLowerCase().includes(query));
+    }
+
+    if (catalogView === 'catalog' && selectedCategories.length > 0) {
+      const selected = new Set(selectedCategories.map((cat) => cat.toLowerCase()));
+      next = next.filter((skill) => {
+        const category = (skill?.category || 'Uncategorized').toLowerCase();
+        return selected.has(category);
+      });
+    }
+
+    return next;
+  }, [activeSkills, catalogView, searchQuery, selectedCategories]);
+
+  const matchingSkills = useMemo(() => {
+    const source = catalogSkills.length > 0 ? catalogSkills : activeSkills;
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return source;
+    return source.filter((skill) => skill.name.toLowerCase().includes(query));
+  }, [activeSkills, catalogSkills, searchQuery]);
+
+  const hasMatchingCourse = searchQuery.trim() ? matchingSkills.length > 0 : true;
 
   const totalPages = Math.ceil(filteredSkills.length / itemsPerPage);
   const paginatedSkills = filteredSkills.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
+
+  const toggleCategory = (category) => {
+    setSelectedCategories((prev) => {
+      if (prev.includes(category)) {
+        return prev.filter((item) => item !== category);
+      }
+      return [...prev, category];
+    });
+  };
 
   const getAiResultLevels = (skill) => {
     if (!skill) return [];
@@ -435,17 +494,65 @@ const SkillLearning = () => {
           {/* Trending / Catalog Grid Section (Hidden during AI generation/search processing) */}
           {!(aiLoading || aiError || aiResult) && (
             <div className="mb-8 animate-in fade-in duration-500 slide-in-from-bottom-4">
-              <div className="flex items-center justify-between bg-white rounded-t-2xl px-6 py-5 border-b border-slate-100">
-                <h2 className="text-xl font-bold text-slate-800">
-                  {searchQuery.trim() ? "Search Results" : "Trending Courses"}
-                </h2>
-                {/* <button
-                  onClick={() => navigate('/skills/catalog')}
-                  className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
-                >
-                  Browse catalog <ArrowRight className="w-4 h-4" />
-                </button> */}
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-t-2xl px-6 py-5 border-b border-slate-100">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-800">
+                    {searchQuery.trim() ? 'Search Results' : catalogView === 'catalog' ? 'Browse Catalog' : 'Trending Courses'}
+                  </h2>
+                  {catalogView === 'catalog' && (
+                    <p className="text-xs text-slate-500 mt-1">Browse verified courses and filter by category.</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogView(catalogView === 'catalog' ? 'trending' : 'catalog')}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      catalogView === 'catalog'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-indigo-600 text-white border-indigo-600'
+                    }`}
+                  >
+                    {catalogView === 'catalog' ? 'Back to Highlights' : 'Browse Catalog'}
+                  </button>
+                </div>
               </div>
+
+              {catalogView === 'catalog' && availableCategories.length > 0 && (
+                <div className="bg-white border-x border-slate-200 px-6 py-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {availableCategories.map((category) => {
+                      const isSelected = selectedCategories.includes(category);
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() => toggleCategory(category)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                            isSelected
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            {isSelected && <Check className="w-3.5 h-3.5" />}
+                            {category}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {selectedCategories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategories([])}
+                        className="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-colors"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {loading && (
                 <div className="bg-white border border-t-0 border-slate-200 rounded-b-2xl p-6 shadow-sm">
