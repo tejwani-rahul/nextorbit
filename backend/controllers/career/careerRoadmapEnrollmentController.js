@@ -1,5 +1,6 @@
 const CareerRoadmapEnrollment = require('../../models/CareerRoadmapEnrollment');
 const CareerRoadmap = require('../../models/CareerRoadmap');
+const Report = require('../../models/Report');
 const User = require('../../models/User');
 const PDFDocument = require('pdfkit');
 const path = require('path');
@@ -115,6 +116,18 @@ const buildSelectedSkillsLabel = (blueprint) => {
   const limited = selectedSkills.slice(0, 6);
   const remainder = selectedSkills.length - limited.length;
   return remainder > 0 ? `${limited.join(', ')} +${remainder} more` : limited.join(', ');
+};
+
+const buildReportSummary = ({ enrollment, snapshot, selectedDomainLabel, completedSkillsText }) => {
+  const completedUnits = Number(snapshot?.completedUnits || 0);
+  const totalUnits = Number(snapshot?.totalUnits || 0);
+  const moduleCount = Array.isArray(snapshot?.completedModules)
+    ? snapshot.completedModules.length
+    : 0;
+  const domainLabel = selectedDomainLabel || snapshot?.domainLabel || 'Career Roadmap';
+  const skillsLabel = completedSkillsText || 'Selected roadmap skills';
+
+  return `Completed ${completedUnits}/${totalUnits} units across ${moduleCount} modules in ${domainLabel}. Skills focus: ${skillsLabel}. Status: ${enrollment?.status || 'completed'}.`;
 };
 
 const getFrontendBaseUrl = () => {
@@ -708,6 +721,10 @@ exports.generateProgressReport = async (req, res) => {
       return res.status(404).json({ error: 'Enrollment not found' });
     }
 
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     if (enrollment.progress < 100) {
       return res.status(400).json({
         error: 'Report can only be generated when roadmap progress reaches 100%'
@@ -726,6 +743,27 @@ exports.generateProgressReport = async (req, res) => {
     const snapshot = buildCompletionSnapshot(blueprint.roadmapData, enrollment);
     const selectedDomainLabel = buildSelectedDomainLabel(blueprint);
     const completedSkillsText = buildSelectedSkillsLabel(blueprint);
+    const summary = buildReportSummary({
+      enrollment,
+      snapshot,
+      selectedDomainLabel,
+      completedSkillsText
+    });
+
+    await Report.findOneAndUpdate(
+      { enrollmentId: enrollment._id },
+      {
+        $set: {
+          userId: user._id,
+          roadmapId: blueprint._id,
+          enrollmentId: enrollment._id,
+          summary,
+          status: 'generated'
+        },
+        $setOnInsert: { generatedDate: new Date() }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     const verificationLink = `${getFrontendBaseUrl()}/roadmap-reports/verify/${enrollment._id}`;
 

@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Award, Download, Calendar, ExternalLink, Loader2, FileText, Share2, Copy, Check, Twitter, Linkedin } from 'lucide-react';
+import { useEffect, useState, useMemo } from 'react';
+import { Award, Download, Calendar, Loader2, Share2, Copy, Check, Twitter, Linkedin, FileText as ReportIcon } from 'lucide-react';
+import { useDispatch, useSelector } from 'react-redux';
 import DashboardNavbar from '../dashboard/DashboardNavbar';
 import useAuth from '../../hooks/useAuth';
 import apiClient from '../../api/axios';
+import DownloadRoadmapReportButton from '../career/DownloadRoadmapReportButton';
+import {
+  fetchCareerRoadmaps,
+  selectCareerRoadmaps,
+  selectCareerRoadmapsLoading,
+  selectCareerRoadmapsError
+} from '../../store/slices/careerRoadmapSlice';
 
 // Smooth skeleton for certificates
 const CertificateSkeleton = () => (
@@ -68,12 +76,18 @@ const getLevelColors = (level) => {
  * Allows downloading and sharing certificates for completed courses.
  */
 const CertificatesPage = () => {
+  const dispatch = useDispatch();
   const { dataLoaded } = useAuth();
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [shareMenuOpen, setShareMenuOpen] = useState(null);
+  const [activeTab, setActiveTab] = useState('certificates');
+
+  const roadmaps = useSelector(selectCareerRoadmaps);
+  const reportsLoading = useSelector(selectCareerRoadmapsLoading);
+  const reportsError = useSelector(selectCareerRoadmapsError);
 
   useEffect(() => {
     const fetchCertificates = async () => {
@@ -94,6 +108,11 @@ const CertificatesPage = () => {
 
     fetchCertificates();
   }, [dataLoaded]);
+
+  useEffect(() => {
+    if (!dataLoaded) return;
+    dispatch(fetchCareerRoadmaps());
+  }, [dataLoaded, dispatch]);
 
   const handleDownload = async (skillId, skillName, level = null) => {
     try {
@@ -181,6 +200,46 @@ const CertificatesPage = () => {
     });
   };
 
+  const formatShortDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  };
+
+  const getRoadmapProgress = (roadmap) => {
+    const completedUnitsArr = roadmap.completedUnits || [];
+    let totalUnits = 0;
+
+    if (roadmap.roadmapData?.domains) {
+      roadmap.roadmapData.domains.forEach((domain) => {
+        domain.topics?.forEach((topic) => {
+          totalUnits += topic.units?.length || 0;
+        });
+      });
+    }
+
+    const percent = totalUnits > 0
+      ? Math.round((completedUnitsArr.length / totalUnits) * 100)
+      : (roadmap.progress || 0);
+
+    return {
+      completed: completedUnitsArr.length,
+      total: totalUnits,
+      percent: Math.min(100, Math.max(0, percent))
+    };
+  };
+
+  const reportItems = useMemo(() => {
+    if (!Array.isArray(roadmaps)) return [];
+    return roadmaps.filter((roadmap) => {
+      const progress = getRoadmapProgress(roadmap);
+      return progress.percent === 100;
+    });
+  }, [roadmaps]);
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <DashboardNavbar mobileTitle="Certificates" />
@@ -210,51 +269,76 @@ const CertificatesPage = () => {
             )}
           </div>
 
-          {/* Loading State */}
-          {loading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              <CertificateSkeleton />
-              <CertificateSkeleton />
-              <CertificateSkeleton />
+          {/* Slider Tabs */}
+          <div className="mb-6 sm:mb-8 flex justify-center sm:justify-start">
+            <div className="relative inline-flex p-1 bg-slate-100/80 rounded-xl shadow-inner border border-slate-200 w-full sm:w-auto min-w-[260px] sm:min-w-[280px]">
+              <div
+                className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-sm border border-slate-200/50 transition-transform duration-300 ease-out"
+                style={{
+                  transform: activeTab === 'certificates' ? 'translateX(0)' : 'translateX(100%)'
+                }}
+              />
+              <button
+                onClick={() => setActiveTab('certificates')}
+                className={`relative z-10 flex-1 px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold transition-colors duration-300 focus:outline-none ${activeTab === 'certificates' ? 'text-indigo-700' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                Certificates ({certificates.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('reports')}
+                className={`relative z-10 flex-1 px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold transition-colors duration-300 focus:outline-none ${activeTab === 'reports' ? 'text-emerald-700' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                Reports ({reportItems.length})
+              </button>
             </div>
-          )}
+          </div>
 
-          {/* Error State */}
-          {error && !loading && (
-            <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-center max-w-2xl mx-auto">
-              <p className="text-red-600 font-medium">{error}</p>
-            </div>
-          )}
+          {activeTab === 'certificates' && (
+            <>
+              {/* Loading State */}
+              {loading && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <CertificateSkeleton />
+                  <CertificateSkeleton />
+                  <CertificateSkeleton />
+                </div>
+              )}
 
-          {/* Empty State */}
-          {!loading && !error && certificates.length === 0 && (
-            <div className="bg-gradient-to-b from-white to-slate-50 rounded-3xl border border-slate-100 p-12 text-center shadow-sm max-w-2xl mx-auto mt-8">
-              <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-6 text-3xl">
-                📜
-              </div>
-              <h3 className="text-2xl font-semibold text-gray-900 mb-3">
-                No Certificates Yet
-              </h3>
-              <p className="text-gray-600 max-w-md mx-auto">
-                Complete all levels of your career paths to earn your first certificate!
-              </p>
-            </div>
-          )}
+              {/* Error State */}
+              {error && !loading && (
+                <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-center max-w-2xl mx-auto">
+                  <p className="text-red-600 font-medium">{error}</p>
+                </div>
+              )}
 
-          {/* Certificates Grid */}
-          {!loading && !error && certificates.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {certificates.map((cert) => {
-                // Use level color for badge/button, but neutral for preview borders
-                const colors = getLevelColors(cert.level);
-                const previewBorder = 'border-[#222]';
-                const previewInnerBorder = 'border-[#444]';
+              {/* Empty State */}
+              {!loading && !error && certificates.length === 0 && (
+                <div className="bg-gradient-to-b from-white to-slate-50 rounded-3xl border border-slate-100 p-12 text-center shadow-sm max-w-2xl mx-auto mt-8">
+                  <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-6 text-3xl">
+                    📜
+                  </div>
+                  <h3 className="text-2xl font-semibold text-gray-900 mb-3">
+                    No Certificates Yet
+                  </h3>
+                  <p className="text-gray-600 max-w-md mx-auto">
+                    Complete all levels of your career paths to earn your first certificate!
+                  </p>
+                </div>
+              )}
 
-                return (
-                <div
-                  key={cert.id || cert._id || cert.certificateId}
-                  className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-visible flex flex-col hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-all duration-300"
-                >
+              {/* Certificates Grid */}
+              {!loading && !error && certificates.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {certificates.map((cert) => {
+                    const colors = getLevelColors(cert.level);
+                    const previewBorder = 'border-[#222]';
+                    const previewInnerBorder = 'border-[#444]';
+
+                    return (
+                      <div
+                        key={cert.id || cert._id || cert.certificateId}
+                        className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-visible flex flex-col hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-all duration-300"
+                      >
                   {/* Top Preview Section */}
                   <div className="h-[200px] bg-[#F4F7FB] relative flex items-center justify-center rounded-t-[24px] border-b border-slate-50 overflow-hidden group">
                     {/* Level / Specialization Badge overlaying preview area */}
@@ -381,10 +465,97 @@ const CertificatesPage = () => {
                       </div>
                     </div>
                   </div>
+                    </div>
+                    );
+                  })}
                 </div>
-                );
-              })}
-            </div>
+              )}
+            </>
+          )}
+
+          {activeTab === 'reports' && (
+            <>
+              {reportsLoading && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <CertificateSkeleton />
+                  <CertificateSkeleton />
+                  <CertificateSkeleton />
+                </div>
+              )}
+
+              {reportsError && !reportsLoading && (
+                <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-center max-w-2xl mx-auto">
+                  <p className="text-red-600 font-medium">{reportsError}</p>
+                </div>
+              )}
+
+              {!reportsLoading && !reportsError && reportItems.length === 0 && (
+                <div className="bg-gradient-to-b from-white to-slate-50 rounded-3xl border border-slate-100 p-12 text-center shadow-sm max-w-2xl mx-auto mt-8">
+                  <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-6">
+                    <ReportIcon className="w-8 h-8 text-slate-500" />
+                  </div>
+                  <h3 className="text-2xl font-semibold text-gray-900 mb-3">
+                    No Reports Yet
+                  </h3>
+                  <p className="text-gray-600 max-w-md mx-auto">
+                    Complete a roadmap to unlock your verified progress report.
+                  </p>
+                </div>
+              )}
+
+              {!reportsLoading && !reportsError && reportItems.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {reportItems.map((roadmap) => {
+                    const progress = getRoadmapProgress(roadmap);
+                    return (
+                      <div
+                        key={roadmap.enrollmentId}
+                        className="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 overflow-visible flex flex-col hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-all duration-300"
+                      >
+                        <div className="p-6 border-b border-slate-100">
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center">
+                              <ReportIcon className="w-5 h-5 text-emerald-600" />
+                            </div>
+                            <span className="text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-200 text-emerald-700 bg-emerald-50">
+                              Completed
+                            </span>
+                          </div>
+                          <h3 className="text-lg font-semibold text-slate-900 leading-tight line-clamp-2">
+                            {roadmap.careerName || 'Career Roadmap'}
+                          </h3>
+                          <p className="text-slate-500 text-sm mt-2">
+                            Completed on {formatShortDate(roadmap.completedAt || roadmap.lastAccessedAt || roadmap.createdAt || new Date())}
+                          </p>
+                        </div>
+                        <div className="p-6 flex flex-col flex-1">
+                          <div className="flex items-center justify-between text-xs text-slate-600 mb-5">
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                              <Calendar className="w-3.5 h-3.5" />
+                              {progress.completed}/{progress.total} units
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                              <Award className="w-3.5 h-3.5" />
+                              {progress.percent}%
+                            </span>
+                          </div>
+
+                          <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-gray-500">
+                              {roadmap.roadmapData?.domains?.length || 0} Domains
+                            </span>
+                            <DownloadRoadmapReportButton
+                              enrollmentId={roadmap.enrollmentId}
+                              careerName={roadmap.careerName}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
 
         </div>

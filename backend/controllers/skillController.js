@@ -245,6 +245,16 @@ const getSkills = async (req, res) => {
     const isTrending = trending === 'true';
     const filter = { status: 'active' };
 
+    if (typeof req.query.categories === 'string') {
+      const categories = req.query.categories
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      if (categories.length > 0) {
+        filter.category = { $in: categories };
+      }
+    }
+
     // Basic pagination support – defaults keep existing behaviour but limit
     // trending results to 20 per page as requested.
     const page = Math.max(parseInt(req.query.page || '1', 10), 1);
