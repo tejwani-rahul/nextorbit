@@ -146,7 +146,7 @@ export default function SignUpPage() {
         </AuthCard>
       </div>
 
-      <div className="p-6 text-center"><p className="text-xs text-slate-500">By signing up, you agree to our Terms of Service and Privacy Policy</p></div>
+      <div className="p-6 text-center"><p className="text-xs text-slate-500">By signing up, you agree to our <Link to="/terms" className="text-slate-600 hover:underline">Terms of Service</Link> and <Link to="/privacy" className="text-slate-600 hover:underline">Privacy Policy</Link></p></div>
     </div>
   );
 }
