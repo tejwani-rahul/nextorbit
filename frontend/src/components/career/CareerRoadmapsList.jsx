@@ -301,7 +301,12 @@ const CareerRoadmapsList = () => {
                                       style={{ width: `${prog.percent}%` }}
                                     />
                                   </div>
-                                  <span className="text-[10px] text-gray-400 mt-0.5 block">{prog.percent}% complete</span>
+                                  <div className="flex justify-between items-center mt-1">
+                                    <span className="text-[10px] text-gray-400">{prog.percent}% complete</span>
+                                    {prog.percent === 100 && (
+                                      <span className="text-[10px] font-bold text-emerald-600">Completed 🎉</span>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })()}
@@ -335,13 +340,18 @@ const CareerRoadmapsList = () => {
                         {/* Card Header */}
                         <div className="p-4 pb-3 border-b border-slate-100 transition-colors group-hover:border-gray-200">
                           <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3 w-full">
                               <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors bg-slate-100">
                                 <Map className="w-5 h-5 transition-colors text-gray-600" />
                               </div>
-                              <h3 className="text-lg font-bold text-gray-900 line-clamp-1 transition-colors">
-                                {roadmap.careerName}
-                              </h3>
+                              <div className="flex flex-col">
+                                <h3 className="text-lg font-bold text-gray-900 line-clamp-1 transition-colors">
+                                  {roadmap.careerName}
+                                </h3>
+                                {prog.percent === 100 && (
+                                  <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-0.5">Completed 🎉</span>
+                                )}
+                              </div>
                             </div>
                             <button
                               onClick={(e) => handleDelete(e, roadmap.enrollmentId)}

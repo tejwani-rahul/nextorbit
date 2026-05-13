@@ -20,49 +20,41 @@ const SkillLearning = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiResult, setAiResult] = useState(null);
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [catalogView, setCatalogView] = useState('trending');
   const [selectedCategories, setSelectedCategories] = useState([]);
   const itemsPerPage = 6;
 
   useAuth();
-  const trendingSkills = useSelector(makeSelectSkillListByKey('trending'));
   const catalogSkills = useSelector(makeSelectSkillListByKey('all'));
   const loading = useSelector(selectSkillsLoading);
   const error = useSelector(selectSkillsError);
   const enrollments = useSelector(selectEnrollments);
 
   useEffect(() => {
-    dispatch(fetchSkills({ trending: true }));
+    dispatch(fetchSkills({ trending: false }));
   }, [dispatch]);
 
   useEffect(() => {
-    if (catalogView === 'catalog') {
-      dispatch(fetchSkills({ trending: false }));
-    }
-  }, [catalogView, dispatch]);
-
-  useEffect(() => {
-    if (catalogView !== 'catalog' && selectedCategories.length > 0) {
-      setSelectedCategories([]);
-    }
-  }, [catalogView, selectedCategories.length]);
-
-  useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedCategories, catalogView]);
+  }, [searchQuery, selectedCategories]);
 
   // Helper function to check if a skill is completed
   const isSkillCompleted = (skillId) => {
-    // Find specialization for this skill (means all 3 levels completed)
-    const specialization = enrollments.find(
-      e => e.isSpecialization && (e.skillId === skillId || e.skill?._id === skillId)
+    return enrollments.some(
+      e => (e.isSpecialization || e.status === 'COMPLETED') && (e.skillId === skillId || e.skill?._id === skillId || e.skill === skillId)
     );
-    return !!specialization;
+  };
+
+  // Helper function to check if a user is enrolled in a skill
+  const isSkillEnrolled = (skillId) => {
+    return enrollments.some(
+      e => (!e.isSpecialization && e.status !== 'COMPLETED') && (e.skillId === skillId || e.skill?._id === skillId || e.skill === skillId)
+    );
   };
 
   const handleCourseClick = (skillId) => {
@@ -130,7 +122,7 @@ const SkillLearning = () => {
 
   const resolveMatchId = (match) => match?._id || match?.id || match?.skillId;
 
-  const activeSkills = catalogView === 'catalog' ? catalogSkills : trendingSkills;
+  const activeSkills = catalogSkills;
 
   const availableCategories = useMemo(() => {
     const categorySet = new Set();
@@ -149,7 +141,7 @@ const SkillLearning = () => {
       next = next.filter((skill) => skill.name.toLowerCase().includes(query));
     }
 
-    if (catalogView === 'catalog' && selectedCategories.length > 0) {
+    if (selectedCategories.length > 0) {
       const selected = new Set(selectedCategories.map((cat) => cat.toLowerCase()));
       next = next.filter((skill) => {
         const category = (skill?.category || 'Uncategorized').toLowerCase();
@@ -158,7 +150,7 @@ const SkillLearning = () => {
     }
 
     return next;
-  }, [activeSkills, catalogView, searchQuery, selectedCategories]);
+  }, [activeSkills, searchQuery, selectedCategories]);
 
   const matchingSkills = useMemo(() => {
     const source = catalogSkills.length > 0 ? catalogSkills : activeSkills;
@@ -497,30 +489,39 @@ const SkillLearning = () => {
               <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-t-2xl px-6 py-5 border-b border-slate-100">
                 <div>
                   <h2 className="text-xl font-bold text-slate-800">
-                    {searchQuery.trim() ? 'Search Results' : catalogView === 'catalog' ? 'Browse Catalog' : 'Trending Courses'}
+                    {searchQuery.trim() ? 'Search Results' : 'Browse Catalog'}
                   </h2>
-                  {catalogView === 'catalog' && (
-                    <p className="text-xs text-slate-500 mt-1">Browse verified courses and filter by category.</p>
-                  )}
+                  <p className="text-xs text-slate-500 mt-1">Browse verified courses and filter by category.</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCatalogView(catalogView === 'catalog' ? 'trending' : 'catalog')}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                      catalogView === 'catalog'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-indigo-600 text-white border-indigo-600'
-                    }`}
-                  >
-                    {catalogView === 'catalog' ? 'Back to Highlights' : 'Browse Catalog'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFilters(!showFilters)}
+                  className={`px-4 py-2 text-sm font-semibold border rounded-xl transition-all duration-200 flex items-center gap-2 ${
+                    showFilters 
+                      ? 'bg-slate-100 border-slate-200 text-slate-700 shadow-inner' 
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:shadow-sm'
+                  }`}
+                >
+                  <Layers className={`w-4 h-4 ${showFilters ? 'text-indigo-500' : 'text-slate-400'}`} />
+                  {showFilters ? 'Hide Filters' : 'Filters'}
+                </button>
               </div>
 
-              {catalogView === 'catalog' && availableCategories.length > 0 && (
-                <div className="bg-white border-x border-slate-200 px-6 py-4">
-                  <div className="flex flex-wrap items-center gap-2">
+              {showFilters && availableCategories.length > 0 && (
+                <div className="bg-slate-50/50 border-x border-b border-slate-200 px-6 py-6 transition-all duration-300 animate-in slide-in-from-top-2 fade-in">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500">Categories</h3>
+                    {selectedCategories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategories([])}
+                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
+                      >
+                        Clear All
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
                     {availableCategories.map((category) => {
                       const isSelected = selectedCategories.includes(category);
                       return (
@@ -528,28 +529,17 @@ const SkillLearning = () => {
                           key={category}
                           type="button"
                           onClick={() => toggleCategory(category)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                          className={`px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 border flex items-center gap-2 ${
                             isSelected
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                              ? 'bg-transparent border-indigo-400 text-indigo-700 shadow-sm'
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700 hover:shadow-sm'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-1.5">
-                            {isSelected && <Check className="w-3.5 h-3.5" />}
-                            {category}
-                          </span>
+                          {isSelected && <Check className="w-4 h-4" />}
+                          {category}
                         </button>
                       );
                     })}
-                    {selectedCategories.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedCategories([])}
-                        className="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-colors"
-                      >
-                        Clear filters
-                      </button>
-                    )}
                   </div>
                 </div>
               )}
@@ -594,6 +584,7 @@ const SkillLearning = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {paginatedSkills.map((skill, idx) => {
                       const completed = isSkillCompleted(skill._id);
+                      const enrolled = isSkillEnrolled(skill._id);
                       const SkillIcon = getSkillIcon(skill);
                       const levels = Array.isArray(skill.levels) ? skill.levels : [];
                       const levelCount = levels.length || 3;
@@ -642,10 +633,14 @@ const SkillLearning = () => {
                                 <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
                                   <Award className="w-3.5 h-3.5" /> Completed
                                 </div>
+                              ) : enrolled ? (
+                                <div className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
+                                  <BookOpen className="w-3.5 h-3.5" /> Enrolled
+                                </div>
                               ) : (
                                 <div className="text-xs font-medium px-2.5 py-1 rounded-full flex items-center gap-1 border border-slate-200 text-slate-600 bg-slate-50">
                                   <Users className="w-3.5 h-3.5" />
-                                  {skill.enrollmentCount ? `${skill.enrollmentCount} enrolled` : 'Trending'}
+                                  {skill.enrollmentCount ? `${skill.enrollmentCount} enrolled` : 'Course'}
                                 </div>
                               )}
                             </div>
@@ -692,6 +687,11 @@ const SkillLearning = () => {
                                     progress={100}
                                     compact={true}
                                   />
+                                </div>
+                              ) : enrolled ? (
+                                <div className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl border border-indigo-200 text-indigo-700 font-semibold text-sm bg-indigo-50 group-hover:bg-indigo-100 transition-colors">
+                                  <span>Continue Learning</span>
+                                  <ArrowRight className="w-4 h-4" />
                                 </div>
                               ) : (
                                 <div className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl border border-slate-300 text-slate-800 font-semibold text-sm bg-white group-hover:bg-slate-50 transition-colors">
