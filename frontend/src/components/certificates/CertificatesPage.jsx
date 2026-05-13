@@ -249,10 +249,10 @@ const CertificatesPage = () => {
           {/* Header */}
           <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
-              <p className="text-xs uppercase tracking-[0.4em] text-gray-500 mb-2">Achievements</p>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">My Certificates</h1>
+              <p className="text-xs uppercase tracking-[0.4em] text-gray-500 mb-2">Achievements & Reports</p>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 mb-2">My Certificates & Reports</h1>
               <p className="text-gray-600 mt-2">
-                View, download, and share your verified career accomplishments.
+                View, download, and share your verified career accomplishments and roadmap progress reports.
               </p>
             </div>
 
