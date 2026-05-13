@@ -165,7 +165,7 @@ const Dashboard = () => {
         {/* Dashboard Footer */}
         <footer className="mt-12 pt-6 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-500">
           <div className="flex items-center flex-wrap gap-4 md:gap-6">
-            <Link to="/docs" className="hover:text-emerald-600 transition-colors"><Docs></Docs></Link>
+            <Link to="/docs" className="hover:text-emerald-600 transition-colors">Docs</Link>
             <Link to="/privacy" className="hover:text-emerald-600 transition-colors">Privacy Policy</Link>
             <Link to="/terms" className="hover:text-emerald-600 transition-colors">Terms of Use</Link>
             <Link to="/contact" className="hover:text-emerald-600 transition-colors">Contact</Link>
