@@ -78,20 +78,20 @@ const NextOrbitLogo = ({ size = 'md', className = '' }) => {
 
 const BrandWordmark = ({ variant = 'default' }) => {
   const nameDesktop = (
-    <span className="inline-flex min-w-0 items-baseline gap-0 whitespace-nowrap">
-      <span className="text-xl font-medium tracking-tight text-slate-400">Next</span>
-      <span className="text-xl font-bold tracking-tight text-slate-900">Orbit</span>
+    <span className="inline-flex min-w-0 items-center gap-[1px] whitespace-nowrap">
+      <span className="text-[22px] font-semibold tracking-tight text-slate-500">Next</span>
+      <span className="text-[22px] font-extrabold tracking-tighter text-gray-950">Orbit</span>
     </span>
   );
 
   const nameMobile = (
-    <span className="inline-flex min-w-0 items-baseline gap-0 whitespace-nowrap">
-      <span className="text-lg font-medium tracking-tight text-slate-400">Next</span>
-      <span className="text-lg font-bold tracking-tight text-slate-900">Orbit</span>
+    <span className="inline-flex min-w-0 items-center gap-[1px] whitespace-nowrap">
+      <span className="text-[20px] font-semibold tracking-tight text-slate-500">Next</span>
+      <span className="text-[20px] font-extrabold tracking-tighter text-indigo-950">Orbit</span>
     </span>
   );
 
-  const containerClass = "flex items-center gap-2 group cursor-pointer";
+  const containerClass = "flex items-center gap-2.5 group cursor-pointer";
 
   if (variant === 'mobile') {
     return (

@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
 import useAuth from '../../hooks/useAuth';
@@ -165,9 +165,10 @@ const Dashboard = () => {
         {/* Dashboard Footer */}
         <footer className="mt-12 pt-6 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-500">
           <div className="flex items-center flex-wrap gap-4 md:gap-6">
-            <a href="#" className="hover:text-emerald-600 transition-colors">Privacy Policy</a>
-            <a href="#" className="hover:text-emerald-600 transition-colors">Terms of Use</a>
-            <a href="#" className="hover:text-emerald-600 transition-colors">Contact</a>
+            <Link to="/docs" className="hover:text-emerald-600 transition-colors"><Docs></Docs></Link>
+            <Link to="/privacy" className="hover:text-emerald-600 transition-colors">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-emerald-600 transition-colors">Terms of Use</Link>
+            <Link to="/contact" className="hover:text-emerald-600 transition-colors">Contact</Link>
             <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 transition-colors flex items-center gap-1">
               GitHub
             </a>

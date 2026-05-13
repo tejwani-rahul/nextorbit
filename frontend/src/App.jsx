@@ -45,6 +45,9 @@ import NotificationCenter from './pages/NotificationCenter';
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';
 
+// Legal Pages
+import LegalDocsPage from './pages/legal/LegalDocsPage';
+
 /**
  * NextOrbit App Routing
  * 
@@ -302,6 +305,13 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+
+        {/* Legal and Docs Pages */}
+        <Route path="/terms" element={<LegalDocsPage initialTab="terms" />} />
+        <Route path="/privacy" element={<LegalDocsPage initialTab="privacy" />} />
+        <Route path="/contact" element={<LegalDocsPage initialTab="contact" />} />
+        <Route path="/docs" element={<LegalDocsPage initialTab="about" />} />
+        <Route path="/docs/:section" element={<LegalDocsPage />} />
 
         {/* 
         Catch-all 404 Route 
