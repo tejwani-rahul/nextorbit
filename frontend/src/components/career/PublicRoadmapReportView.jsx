@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { CheckCircle, XCircle, Loader2, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { XCircle, Loader2, ArrowLeft, ShieldCheck } from 'lucide-react';
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
@@ -47,6 +47,11 @@ const PublicRoadmapReportView = () => {
     });
   };
 
+  const formatStatus = (value) => {
+    if (!value) return 'Completed';
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
@@ -79,51 +84,88 @@ const PublicRoadmapReportView = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 py-10 px-4">
-      <div className="max-w-3xl mx-auto">
-        <div className="flex justify-center mb-6">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
-            <CheckCircle className="w-4 h-4" />
-            Verified Report
-          </div>
-        </div>
+    <div className="min-h-screen bg-slate-100 py-8 px-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+          <div className="px-6 sm:px-10 pt-8 pb-4">
+            <div className="flex flex-col items-center text-center">
+              <img
+                src="/NextOrbit-Logo.png"
+                alt="NextOrbit"
+                className="h-12 w-auto"
+              />
+              <p className="mt-3 text-sm font-semibold text-slate-900">NextOrbit</p>
+              <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-slate-800 font-serif">
+                Career Roadmap Completion Report
+              </h1>
+            </div>
 
-        <div className="bg-white border border-slate-200 rounded-3xl shadow-xl p-8 md:p-10">
-          <div className="text-center mb-8">
-            <ShieldCheck className="w-10 h-10 text-slate-700 mx-auto mb-3" />
-            <h1 className="text-3xl font-bold text-slate-900">NextOrbit</h1>
-            <p className="text-slate-600 mt-1">Career Roadmap Report Verification</p>
-          </div>
-
-          <div className="space-y-4 text-sm md:text-base">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 border-b border-slate-100 pb-3">
-              <span className="font-semibold text-slate-600">Full Name</span>
-              <span className="md:col-span-2 text-slate-900">{report.userName}</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 border-b border-slate-100 pb-3">
-              <span className="font-semibold text-slate-600">Career Title</span>
-              <span className="md:col-span-2 text-slate-900">{report.careerTitle}</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 border-b border-slate-100 pb-3">
-              <span className="font-semibold text-slate-600">Selected Domain</span>
-              <span className="md:col-span-2 text-slate-900">{report.selectedDomain}</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 border-b border-slate-100 pb-3">
-              <span className="font-semibold text-slate-600">Completed Skills</span>
-              <span className="md:col-span-2 text-slate-900">{report.selectedSkills}</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 border-b border-slate-100 pb-3">
-              <span className="font-semibold text-slate-600">Status</span>
-              <span className="md:col-span-2 text-emerald-700 font-semibold">{report.status} ({report.progress}%)</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4">
-              <span className="font-semibold text-slate-600">Completion Date</span>
-              <span className="md:col-span-2 text-slate-900">{formatDate(report.completedAt)}</span>
+            <div className="mt-5 flex items-center justify-center gap-4 text-slate-300">
+              <span className="h-px w-28 bg-slate-300" />
+              <span className="h-2 w-2 rotate-45 border border-slate-400" />
+              <span className="h-px w-28 bg-slate-300" />
             </div>
           </div>
 
-          <div className="mt-8 pt-5 border-t border-slate-100 text-center text-xs text-slate-500">
-            Verified on {formatDate(report.verifiedAt)} • Ref {report.enrollmentId}
+          <div className="px-6 sm:px-10 py-8">
+            <div className="border border-slate-200 rounded-xl">
+              <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-800">Official Completion Record</h2>
+                <div className="text-xs text-slate-500 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-slate-400" />
+                  Verified: {formatDate(report.verifiedAt)}
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-200 text-sm sm:text-base">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 px-6 py-4">
+                  <span className="font-semibold text-slate-600">Full Name</span>
+                  <span className="md:col-span-2 text-slate-900">{report.userName}</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 px-6 py-4">
+                  <span className="font-semibold text-slate-600">Career Interest / Title</span>
+                  <span className="md:col-span-2 text-slate-900">{report.careerTitle}</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 px-6 py-4">
+                  <span className="font-semibold text-slate-600">Completion Status</span>
+                  <span className="md:col-span-2 text-slate-900">{formatStatus(report.status)}</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-4 px-6 py-4">
+                  <span className="font-semibold text-slate-600">Completion Date</span>
+                  <span className="md:col-span-2 text-slate-900">{formatDate(report.completedAt)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 border border-slate-200 rounded-xl">
+              <div className="px-6 py-4 border-b border-slate-200">
+                <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-600">Completed Skills</h2>
+              </div>
+              <div className="px-6 py-5 space-y-6 text-sm sm:text-base">
+                {report.fullSkills && Object.keys(report.fullSkills).length > 0 ? (
+                  Object.entries(report.fullSkills).map(([category, skills]) => (
+                    skills && skills.length > 0 && (
+                      <div key={category} className="space-y-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                          {category.charAt(0).toUpperCase() + category.slice(1)}
+                        </h3>
+                        <p className="text-slate-800">
+                          <span className="mr-2">&bull;</span>
+                          {skills.join(', ')}
+                        </p>
+                      </div>
+                    )
+                  ))
+                ) : (
+                  <span className="text-slate-900">{report.selectedSkills}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-8 pt-4 border-t border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <span>Verification reference: {report.enrollmentId}</span>
+              <span>Verified on {formatDate(report.verifiedAt)}</span>
+            </div>
           </div>
         </div>
       </div>
