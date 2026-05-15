@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronRight } from 'lucide-react';
 
-const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading }) => {
+const SkillLearningPreview = ({ inProgressCourses, isLearningLoading }) => {
   const navigate = useNavigate();
 
     // Level badge color styles matching LEVEL_CONFIG in CourseOverview
@@ -69,6 +69,7 @@ const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading
             const levelDisplayName = levelItem.levelDisplayName || levelItem.level; // 'Beginner', 'Intermediate', 'Advanced'
             const progressPercentage = levelItem.progressPercentage || 0;
             const skillId = skill._id || skill.id;
+            const targetLevel = String(levelItem.level || levelDisplayName || 'beginner').toLowerCase();
             
             return (
               <div key={levelItem._id} className="bg-white rounded-2xl shadow-sm p-5 space-y-3 border border-slate-100">
@@ -97,7 +98,7 @@ const SkillLearningPreview = ({ inProgressCourses, statistics, isLearningLoading
                     {levelItem.completedTopics} / {levelItem.totalTopics} topics completed
                   </span>
                   <button 
-                    onClick={() => navigate(`/skills/${skillId}?level=${levelItem.level}`)}
+                    onClick={() => navigate(`/skills/${skillId}/learn?level=${targetLevel}`)}
                     className="px-3 py-2 rounded-full text-sm text-gray-900 bg-slate-100 hover:bg-slate-200 transition"
                   >
                     Resume Course
