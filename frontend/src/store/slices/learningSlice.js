@@ -364,7 +364,10 @@ const learningSlice = createSlice({
         state.loading = false;
         const { skillId } = action.payload;
         // Remove all enrollments for this skill (all levels)
-        state.enrollments = state.enrollments.filter(e => e.skill._id !== skillId);
+        state.enrollments = state.enrollments.filter(e => {
+          const currentSkillId = e.skillId || e.skill?._id || e.skill;
+          return currentSkillId !== skillId;
+        });
         // Recalculate statistics
         state.statistics = calculateStatistics(state.enrollments);
       })

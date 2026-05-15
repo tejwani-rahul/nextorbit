@@ -352,7 +352,12 @@ const unenrollFromSkill = async (req, res) => {
     });
     if (!enrollment) return res.status(404).json({ success: false, message: 'Not enrolled' });
 
-    await Skill.findByIdAndUpdate(req.params.id, { $inc: { enrollmentCount: -1 } });
+    const skill = await Skill.findById(req.params.id);
+    if (skill && skill.enrollmentCount > 0) {
+      skill.enrollmentCount -= 1;
+      await skill.save();
+    }
+    
     res.json({ success: true, message: 'Unenrolled successfully' });
   } catch (error) {
     console.error('❌ [Skill] unenrollFromSkill failed:', error);
@@ -454,6 +459,8 @@ const enrollInLevel = async (req, res) => {
       return res.json({ success: true, data: enrollment, message: 'Already enrolled in this level' });
     }
 
+    const isNewBeginnerEnrollment = level === 'beginner' && (!enrollment.levels || !enrollment.levels.beginner || !enrollment.levels.beginner.enrolledAt);
+
     enrollment.levels[level] = { enrolled: true, enrolledAt: new Date(), completed: false };
 
     const levelTopics = getOrderedTopicsForLevel(skill, level);
@@ -463,7 +470,7 @@ const enrollInLevel = async (req, res) => {
       completedUnitIds: [],
     }));
 
-    if (level === 'beginner') {
+    if (isNewBeginnerEnrollment) {
       skill.enrollmentCount = (skill.enrollmentCount || 0) + 1;
       await skill.save();
     }
@@ -667,6 +674,14 @@ const unenrollFromLevel = async (req, res) => {
     enrollment.progress[level] = [];
     await enrollment.save();
     await enrollment.populate('skillId');
+
+    if (level === 'beginner') {
+      const skill = await Skill.findById(req.params.id);
+      if (skill && skill.enrollmentCount > 0) {
+        skill.enrollmentCount -= 1;
+        await skill.save();
+      }
+    }
 
     res.json({ success: true, data: enrollment, message: `Unenrolled from ${level} level` });
   } catch (error) {

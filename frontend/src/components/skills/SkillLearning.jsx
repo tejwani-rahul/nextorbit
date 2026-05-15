@@ -12,6 +12,7 @@ import {
   makeSelectSkillListByKey,
 } from '../../store/slices/skillsSlice';
 import {
+  fetchEnrollments,
   selectEnrollments,
 } from '../../store/slices/learningSlice';
 import useAuth from '../../hooks/useAuth';
@@ -29,7 +30,7 @@ const SkillLearning = () => {
   const [selectedCategories, setSelectedCategories] = useState([]);
   const itemsPerPage = 6;
 
-  useAuth();
+  const { clerkUser } = useAuth();
   const catalogSkills = useSelector(makeSelectSkillListByKey('all'));
   const loading = useSelector(selectSkillsLoading);
   const error = useSelector(selectSkillsError);
@@ -38,6 +39,13 @@ const SkillLearning = () => {
   useEffect(() => {
     dispatch(fetchSkills({ trending: false }));
   }, [dispatch]);
+
+  useEffect(() => {
+    const clerkUserId = clerkUser?.id;
+    if (!clerkUserId) return;
+
+    dispatch(fetchEnrollments({ clerkUserId, forceRefresh: true }));
+  }, [dispatch, clerkUser?.id]);
 
   useEffect(() => {
     setCurrentPage(1);
