@@ -855,6 +855,9 @@ const LevelLearning = () => {
   };
 
   const theme = getTheme();
+  const isSidebarLoading = Boolean(
+    selectedUnitState?.topicId && topicUnitResources[selectedUnitState.topicId]?.loading
+  );
 
   return (
     <div className="min-h-screen bg-[#FDFDFD] text-slate-800 font-sans selection:bg-slate-200 antialiased flex flex-col lg:flex-row">
@@ -1262,110 +1265,116 @@ const LevelLearning = () => {
 
             {/* Content Area */}
             <div className="flex-1 overflow-y-auto bg-white p-6 sm:p-8 lg:p-10 custom-scrollbar overscroll-contain">
-              <div className="max-w-3xl space-y-6 mx-auto pb-20 prose prose-slate prose-headings:font-medium prose-h2:text-2xl prose-h3:text-xl prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
+              {isSidebarLoading ? (
+               <SidebarUnitSkeleton />
+              ) : (
+               <div className="max-w-3xl space-y-6 mx-auto pb-20 prose prose-slate prose-headings:font-medium prose-h2:text-2xl prose-h3:text-xl prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
                 {selectedUnitState.unit.description && (
-                   <p className="text-slate-600 leading-relaxed text-[15px]">{selectedUnitState.unit.description}</p>
+                  <p className="text-slate-600 leading-relaxed text-[15px]">{selectedUnitState.unit.description}</p>
                 )}
-                
+                  
                 {/* Key Points */}
                 {selectedUnitState.unit.keyPoints && selectedUnitState.unit.keyPoints.length > 0 && (
-                   <div className="mt-8">
-                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Key Takeaways</h4>
-                      <ul className="space-y-3 p-0 list-none">
-                         {selectedUnitState.unit.keyPoints.map((point, index) => (
-                            <li key={index} className="flex items-start gap-3 p-0 m-0">
-                               <div className={`w-1.5 h-1.5 rounded-full ${theme.dot} mt-2 shrink-0`}></div>
-                               <span className="text-[15px] text-slate-700 leading-relaxed">{point}</span>
-                            </li>
-                         ))}
-                      </ul>
-                   </div>
+                  <div className="mt-8">
+                    <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Key Takeaways</h4>
+                    <ul className="space-y-3 p-0 list-none">
+                      {selectedUnitState.unit.keyPoints.map((point, index) => (
+                        <li key={index} className="flex items-start gap-3 p-0 m-0">
+                          <div className={`w-1.5 h-1.5 rounded-full ${theme.dot} mt-2 shrink-0`}></div>
+                          <span className="text-[15px] text-slate-700 leading-relaxed">{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {/* Practical Tasks */}
                 {selectedUnitState.unit.tasks && selectedUnitState.unit.tasks.length > 0 && (
-                   <div className="mt-8">
-                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Practical Tasks</h4>
-                      <ul className="space-y-3 p-0 list-none">
-                         {selectedUnitState.unit.tasks.map((task, index) => (
-                            <li key={index} className={`flex items-start gap-4 p-4 rounded-xl ${theme.lightBg} border ${theme.border} p-0 m-0`}>
-                               <Terminal className={`w-5 h-5 ${theme.text} mt-0.5 shrink-0`} />
-                               <span className={`text-[14px] ${theme.badgeText} leading-relaxed font-medium`}>{task}</span>
-                            </li>
-                         ))}
-                      </ul>
-                   </div>
+                  <div className="mt-8">
+                    <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-4">Practical Tasks</h4>
+                    <ul className="space-y-3 p-0 list-none">
+                      {selectedUnitState.unit.tasks.map((task, index) => (
+                        <li key={index} className={`flex items-start gap-4 p-4 rounded-xl ${theme.lightBg} border ${theme.border} p-0 m-0`}>
+                          <Terminal className={`w-5 h-5 ${theme.text} mt-0.5 shrink-0`} />
+                          <span className={`text-[14px] ${theme.badgeText} leading-relaxed font-medium`}>{task}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {/* Documentation / Tutorials */}
                 {selectedUnitState.unit.resources && (selectedUnitState.unit.resources.documentation?.length > 0 || selectedUnitState.unit.resources.tutorials?.length > 0 || selectedUnitState.unit.resources.videos?.length > 0) && (
-                   <div className="mt-10 pt-8 border-t border-slate-100">
-                      <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-6">Learning Resources</h4>
-                      
-                      <div className="space-y-6">
-                        {/* Videos */}
-                        {selectedUnitState.unit.resources.videos && selectedUnitState.unit.resources.videos.length > 0 && (
-                           <div>
-                              <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Videos</h5>
-                              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-0 list-none m-0">
-                                 {selectedUnitState.unit.resources.videos.map((vid, index) => (
-                                    <li key={index} className="p-0 m-0">
-                                       <a href={vid.url} target="_blank" rel="noopener noreferrer" className="group flex flex-col gap-2 p-3 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all text-slate-700 hover:text-slate-900 no-underline h-full">
-                                          {vid.thumbnail && <img src={vid.thumbnail} alt={vid.title} className="w-full h-32 object-cover rounded-xl bg-slate-100 mb-1" />}
-                                          <div className="flex items-start gap-2">
-                                             <div className="p-1.5 rounded-lg bg-red-50 text-red-500 shrink-0 mt-0.5">
-                                                <PlayCircle className="w-4 h-4" />
-                                             </div>
-                                             <span className="block font-medium leading-snug no-underline text-sm line-clamp-2">{vid.title || vid.url}</span>
-                                          </div>
-                                       </a>
-                                    </li>
-                                 ))}
-                              </ul>
-                           </div>
-                        )}
+                  <div className="mt-10 pt-8 border-t border-slate-100">
+                    <h4 className="text-sm font-bold text-slate-800 uppercase tracking-widest mb-6">Learning Resources</h4>
+                        
+                    <div className="space-y-6">
+                      {/* Videos */}
+                      {selectedUnitState.unit.resources.videos && selectedUnitState.unit.resources.videos.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Videos</h5>
+                          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-0 list-none m-0">
+                            {selectedUnitState.unit.resources.videos.map((vid, index) => (
+                              <li key={index} className="p-0 m-0">
+                                <a href={vid.url} target="_blank" rel="noopener noreferrer" className="group flex flex-col gap-2 p-3 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all text-slate-700 hover:text-slate-900 no-underline h-full">
+                                  {vid.thumbnail && <img src={vid.thumbnail} alt={vid.title} className="w-full h-32 object-cover rounded-xl bg-slate-100 mb-1" />}
+                                  <div className="flex items-start gap-2">
+                                    <div className="p-1.5 rounded-lg bg-red-50 text-red-500 shrink-0 mt-0.5">
+                                      <PlayCircle className="w-4 h-4" />
+                                    </div>
+                                    <span className="block font-medium leading-snug no-underline text-sm line-clamp-2">{vid.title || vid.url}</span>
+                                  </div>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
-                        {/* Read/Documentation */}
-                        {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().length > 0 && (
-                           <div>
-                              <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
-                              <ul className="space-y-3 p-0 list-none m-0">
-                                 {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().map((link, index) => (
-                                    <li key={index} className="p-0 m-0">
-                                       <a href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:shadow-sm transition-all text-slate-700 hover:text-slate-900 no-underline">
-                                          <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-600 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
-                                             <ExternalLink className="w-4 h-4" />
-                                          </div>
-                                          <div className="flex-1 min-w-0">
-                                             <span className="block font-medium mb-1 leading-snug no-underline text-[15px] truncate">{link.title || link.url}</span>
-                                             {link.description && <span className="block text-[13px] text-slate-600 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
-                                          </div>
-                                       </a>
-                                    </li>
-                                 ))}
-                              </ul>
-                           </div>
-                        )}
-                      </div>
-                   </div>
+                      {/* Read/Documentation */}
+                      {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-3">Reading & Tutorials</h5>
+                          <ul className="space-y-3 p-0 list-none m-0">
+                            {[(selectedUnitState.unit.resources.documentation || []), (selectedUnitState.unit.resources.tutorials || [])].flat().map((link, index) => (
+                              <li key={index} className="p-0 m-0">
+                                <a href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-300 hover:shadow-sm transition-all text-slate-700 hover:text-slate-900 no-underline">
+                                  <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-slate-600 group-hover:text-slate-600 transition-colors mt-0.5 shrink-0">
+                                    <ExternalLink className="w-4 h-4" />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <span className="block font-medium mb-1 leading-snug no-underline text-[15px] truncate">{link.title || link.url}</span>
+                                    {link.description && <span className="block text-[13px] text-slate-600 leading-relaxed font-normal no-underline line-clamp-2">{link.description}</span>}
+                                  </div>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </div>
+               </div>
+              )}
             </div>
 
             <div className="border-t border-slate-100 bg-[#FDFDFD] px-6 py-4">
               <div className="flex items-center gap-3">
                 <button
                   onClick={handleSidebarCompleteCurrentUnit}
-                  disabled={progressLoading}
+                  disabled={progressLoading || isSidebarLoading}
                   className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition ${
                     isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId)
                       ? `${theme.lightBg} ${theme.text} border ${theme.border} hover:opacity-90`
                       : `${theme.bg} text-white hover:opacity-90 shadow-sm`
                   }`}
                 >
-                  {isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) ? 'Completed' : 'Mark as Complete'}
+                  {isSidebarLoading
+                    ? 'Loading...'
+                    : (isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) ? 'Completed' : 'Mark as Complete')}
                 </button>
-                {isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) && selectedTopicUnits[selectedUnitState.unitIndex + 1] && (
+                {!isSidebarLoading && isUnitCompleted(selectedUnitState.topicId, selectedUnitState.unitId) && selectedTopicUnits[selectedUnitState.unitIndex + 1] && (
                   <button
                     onClick={handleSidebarNextUnit}
                     className="flex-1 py-3 px-4 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
@@ -1457,6 +1466,36 @@ export const LevelLearningSkeleton = () => (
 
       </div>
     </main>
+  </div>
+);
+
+const SidebarUnitSkeleton = () => (
+  <div className="max-w-3xl space-y-6 mx-auto pb-20 animate-pulse">
+    <div className="h-4 w-2/3 bg-slate-200 rounded"></div>
+    <div className="space-y-2">
+      <div className="h-3 w-full bg-slate-100 rounded"></div>
+      <div className="h-3 w-5/6 bg-slate-100 rounded"></div>
+      <div className="h-3 w-2/3 bg-slate-100 rounded"></div>
+    </div>
+
+    <div className="mt-6 space-y-3">
+      <div className="h-4 w-40 bg-slate-200 rounded"></div>
+      {[1, 2, 3].map((row) => (
+        <div key={row} className="h-10 w-full bg-slate-100 rounded-xl"></div>
+      ))}
+    </div>
+
+    <div className="mt-6 space-y-3">
+      <div className="h-4 w-44 bg-slate-200 rounded"></div>
+      <div className="h-20 w-full bg-slate-100 rounded-xl"></div>
+    </div>
+
+    <div className="mt-6 space-y-3">
+      <div className="h-4 w-48 bg-slate-200 rounded"></div>
+      {[1, 2].map((row) => (
+        <div key={row} className="h-16 w-full bg-slate-100 rounded-2xl"></div>
+      ))}
+    </div>
   </div>
 );
 
