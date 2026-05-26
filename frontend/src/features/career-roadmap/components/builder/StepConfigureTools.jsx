@@ -13,16 +13,32 @@ const StepConfigureTools = ({
   error,
   setCurrentStep,
   handlePreview
-}) => (
-  <div className="max-w-5xl mx-auto px-2 sm:px-0">
-    <div className="text-center mb-6 sm:mb-8">
-      <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 tracking-tight">
-        Customize Your {careerName} Tech Stack
-      </h2>
-      <p className="text-sm sm:text-base text-slate-500 px-2 sm:px-0 font-medium">
-        {configuration.description}
-      </p>
-    </div>
+}) => {
+  if (!configuration) {
+    return (
+      <div className="max-w-5xl mx-auto px-2 sm:px-0 text-center py-12">
+        <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+        <p className="text-slate-500 font-semibold mb-4">Loading configuration...</p>
+        <button
+          onClick={() => setCurrentStep(1)}
+          className="px-6 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition"
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto px-2 sm:px-0">
+      <div className="text-center mb-6 sm:mb-8">
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 tracking-tight">
+          Customize Your {careerName} Tech Stack
+        </h2>
+        <p className="text-sm sm:text-base text-slate-500 px-2 sm:px-0 font-medium">
+          {configuration.description}
+        </p>
+      </div>
 
     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow p-5 sm:p-8">
       {/* NEW: Recommended Career Archetypes Quick Select */}
@@ -190,6 +206,7 @@ const StepConfigureTools = ({
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export default StepConfigureTools;

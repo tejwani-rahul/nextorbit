@@ -9,6 +9,13 @@ import InteractiveRoadmap, { InteractiveRoadmapSkeleton } from './InteractiveRoa
 import { validateStackSelection, formatValidationErrors, getSuggestedFixes, applyFixes } from '../../../utils/stackValidator';
 import { clearAllContent } from '../store/roadmapContentSlice';
 import {
+  startGeneration,
+  completeGeneration,
+  failGeneration,
+  clearGeneration,
+  selectGenerationById,
+} from '../../../store/slices/generationSlice';
+import {
   fetchCareerRoadmaps,
   selectCareerRoadmaps,
   selectRoadmapGeneration,
@@ -52,6 +59,8 @@ const CareerRoadmapBuilder = () => {
 
   const roadmaps = useSelector(selectCareerRoadmaps);
   const roadmapGeneration = useSelector(selectRoadmapGeneration);
+  const activeCareerConfigGen = useSelector(selectGenerationById('career-config'));
+  const activeCareerRoadmapGen = useSelector(selectGenerationById('career-roadmap'));
 
   // Step management
   const [currentStep, setCurrentStep] = useState(1); // 1: Input, 2: Configure, 3: Preview, 4: Generating, 5: Result
@@ -146,6 +155,16 @@ const CareerRoadmapBuilder = () => {
       setGenerationProgress(roadmapGeneration.progress);
       setCurrentStep(4);
       setIsGenerating(true);
+
+      // Restore configuration and selectedTools from global tracker context if available
+      if (activeCareerRoadmapGen?.context) {
+        if (activeCareerRoadmapGen.context.configuration) {
+          setConfiguration(activeCareerRoadmapGen.context.configuration);
+        }
+        if (activeCareerRoadmapGen.context.selectedTools) {
+          setSelectedTools(activeCareerRoadmapGen.context.selectedTools);
+        }
+      }
       return;
     }
 
@@ -155,6 +174,17 @@ const CareerRoadmapBuilder = () => {
       setGenerationError(roadmapGeneration.error);
       setCurrentStep(4);
       setIsGenerating(false);
+
+      // Restore configuration and selectedTools from global tracker context if available
+      if (activeCareerRoadmapGen?.context) {
+        if (activeCareerRoadmapGen.context.configuration) {
+          setConfiguration(activeCareerRoadmapGen.context.configuration);
+        }
+        if (activeCareerRoadmapGen.context.selectedTools) {
+          setSelectedTools(activeCareerRoadmapGen.context.selectedTools);
+        }
+      }
+
       dispatch(dismissRoadmapGeneration());
       return;
     }
@@ -172,6 +202,7 @@ const CareerRoadmapBuilder = () => {
     roadmapGeneration?.careerName,
     roadmapGeneration?.error,
     roadmapGeneration?.enrollmentId,
+    activeCareerRoadmapGen?.context,
     dispatch,
     navigate,
   ]);

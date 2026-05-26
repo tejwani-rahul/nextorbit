@@ -15,6 +15,7 @@ import forumReducer from '../features/community-forum/store/forumSlice';
 import communityReducer from '../features/community-forum/store/communitySlice';
 import notificationReducer from '../features/community-forum/store/notificationSlice';
 import communityActivityReducer from '../features/community-forum/store/communityActivitySlice';
+import generationReducer from './slices/generationSlice';
 
 export const store = configureStore({
   reducer: {
