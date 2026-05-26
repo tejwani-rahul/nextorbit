@@ -1,5 +1,6 @@
 const CareerRoadmapEnrollment = require('../../models/CareerRoadmapEnrollment');
 const CareerRoadmap = require('../../models/CareerRoadmap');
+const Report = require('../../models/Report');
 const User = require('../../models/User');
 const PDFDocument = require('pdfkit');
 const path = require('path');
@@ -154,6 +155,18 @@ const buildSelectedSkillsLabel = (blueprint) => {
   return remainder > 0 ? `${limited.join(', ')} +${remainder} more` : limited.join(', ');
 };
 
+const buildReportSummary = ({ enrollment, snapshot, selectedDomainLabel, completedSkillsText }) => {
+  const completedUnits = Number(snapshot?.completedUnits || 0);
+  const totalUnits = Number(snapshot?.totalUnits || 0);
+  const moduleCount = Array.isArray(snapshot?.completedModules)
+    ? snapshot.completedModules.length
+    : 0;
+  const domainLabel = selectedDomainLabel || snapshot?.domainLabel || 'Career Roadmap';
+  const skillsLabel = completedSkillsText || 'Selected roadmap skills';
+
+  return `Completed ${completedUnits}/${totalUnits} units across ${moduleCount} modules in ${domainLabel}. Skills focus: ${skillsLabel}. Status: ${enrollment?.status || 'completed'}.`;
+};
+
 const getFrontendBaseUrl = () => {
   if (process.env.FRONTEND_URL) {
     return process.env.FRONTEND_URL.replace(/\/$/, '');
@@ -168,41 +181,68 @@ const getFrontendBaseUrl = () => {
 
 const drawCertificateHeader = (doc) => {
   const pageWidth = doc.page.width;
+  const pageHeight = doc.page.height;
+  const outerX = 36;
+  const outerY = 36;
+  const outerW = pageWidth - 72;
+  const outerH = pageHeight - 72;
+  const innerX = outerX + 12;
+  const innerY = outerY + 12;
+  const innerW = outerW - 24;
+  const innerH = outerH - 24;
+  const centerX = pageWidth / 2;
+  const logoY = innerY + 8;
+  const nameY = innerY + 54;
+  const titleY = innerY + 82;
+  const dividerY = innerY + 114;
 
   doc
-    .roundedRect(36, 36, pageWidth - 72, doc.page.height - 72, 10)
-    .lineWidth(1.5)
-    .strokeColor('#0f172a')
+    .roundedRect(outerX, outerY, outerW, outerH, 10)
+    .lineWidth(0.9)
+    .strokeColor('#94a3b8')
     .stroke();
 
   doc
-    .roundedRect(48, 48, pageWidth - 96, doc.page.height - 96, 8)
-    .lineWidth(0.8)
-    .strokeColor('#cbd5e1')
+    .roundedRect(innerX, innerY, innerW, innerH, 8)
+    .lineWidth(0.6)
+    .strokeColor('#e2e8f0')
     .stroke();
 
   if (fs.existsSync(REPORT_LOGO_PATH)) {
-    doc.image(REPORT_LOGO_PATH, (pageWidth / 2) - 58, 72, { fit: [116, 40], align: 'center' });
+    doc.image(REPORT_LOGO_PATH, centerX - 58, logoY, { fit: [116, 40], align: 'center' });
   }
 
   doc
     .font('Helvetica-Bold')
-    .fontSize(18)
+    .fontSize(17)
     .fillColor('#0f172a')
-    .text('NextOrbit', 0, 128, { align: 'center', width: pageWidth });
+    .text('NextOrbit', 0, nameY, { align: 'center', width: pageWidth });
 
   doc
-    .font('Helvetica')
-    .fontSize(12)
-    .fillColor('#334155')
-    .text('Career Roadmap Completion Report', 0, 152, { align: 'center', width: pageWidth });
+    .font('Times-Bold')
+    .fontSize(18)
+    .fillColor('#1f2937')
+    .text('Career Roadmap Completion Report', 0, titleY, { align: 'center', width: pageWidth });
 
   doc
-    .moveTo(120, 182)
-    .lineTo(pageWidth - 120, 182)
-    .lineWidth(1)
-    .strokeColor('#d1d5db')
+    .moveTo(innerX + 96, dividerY)
+    .lineTo(centerX - 16, dividerY)
+    .lineWidth(0.8)
+    .strokeColor('#cbd5e1')
     .stroke();
+
+  doc
+    .moveTo(centerX + 16, dividerY)
+    .lineTo(innerX + innerW - 96, dividerY)
+    .lineWidth(0.8)
+    .strokeColor('#cbd5e1')
+    .stroke();
+
+  doc.save();
+  doc.translate(centerX, dividerY);
+  doc.rotate(45);
+  doc.rect(-3, -3, 6, 6).lineWidth(0.8).strokeColor('#94a3b8').stroke();
+  doc.restore();
 };
 
 const drawCertificateFooter = (doc, verificationLink) => {
@@ -695,6 +735,24 @@ exports.verifyProgressReport = async (req, res) => {
     const selectedDomain = buildSelectedDomainLabel(blueprint || {});
     const selectedSkills = buildSelectedSkillsLabel(blueprint || {});
 
+    // For the full report UI specifically
+    const rawDomains = Object.keys(blueprint?.selectedTools || {})
+      .filter((k) => Array.isArray(blueprint.selectedTools[k]) && blueprint.selectedTools[k].length > 0)
+      .map((k) => String(k).trim())
+      .map((k) => k.charAt(0).toUpperCase() + k.slice(1));
+
+    let fullDomains = rawDomains;
+    if (fullDomains.length === 0) {
+      fullDomains = Array.from(new Set(
+        (blueprint?.roadmapData?.domains || [])
+          .map((domain) => domain.category || domain.tool || domain.name)
+          .filter(Boolean)
+          .map((name) => String(name).trim())
+      ));
+    }
+
+    const fullSkills = blueprint?.selectedTools || {};
+
     return res.status(200).json({
       success: true,
       valid: true,
@@ -704,6 +762,8 @@ exports.verifyProgressReport = async (req, res) => {
         careerTitle: enrollment.careerName,
         selectedDomain,
         selectedSkills,
+        fullDomains,
+        fullSkills,
         progress: enrollment.progress,
         status: enrollment.status,
         completedAt: enrollment.completedAt,
@@ -742,6 +802,10 @@ exports.generateProgressReport = async (req, res) => {
       return res.status(404).json({ error: 'Enrollment not found' });
     }
 
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     if (enrollment.progress < 100) {
       return res.status(400).json({
         error: 'Report can only be generated when roadmap progress reaches 100%'
@@ -756,10 +820,37 @@ exports.generateProgressReport = async (req, res) => {
     const learnerName = user?.fullName || 'NextOrbit Learner';
     const reportDate = formatDate(new Date());
     const completionDate = formatDate(enrollment.completedAt || enrollment.lastAccessedAt || new Date());
+    const statusLabel = enrollment.status
+      ? enrollment.status.charAt(0).toUpperCase() + enrollment.status.slice(1)
+      : 'Completed';
 
     const snapshot = buildCompletionSnapshot(blueprint.roadmapData, enrollment);
     const selectedDomainLabel = buildSelectedDomainLabel(blueprint);
     const completedSkillsText = buildSelectedSkillsLabel(blueprint);
+    const summary = buildReportSummary({
+      enrollment,
+      snapshot,
+      selectedDomainLabel,
+      completedSkillsText
+    });
+
+    const toolsMap = blueprint?.selectedTools || {};
+    const skillCategories = Object.keys(toolsMap).filter(k => Array.isArray(toolsMap[k]) && toolsMap[k].length > 0);
+
+    await Report.findOneAndUpdate(
+      { enrollmentId: enrollment._id },
+      {
+        $set: {
+          userId: user._id,
+          roadmapId: blueprint._id,
+          enrollmentId: enrollment._id,
+          summary,
+          status: 'generated'
+        },
+        $setOnInsert: { generatedDate: new Date() }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     const verificationLink = `${getFrontendBaseUrl()}/roadmap-reports/verify/${enrollment._id}`;
 
@@ -788,68 +879,112 @@ exports.generateProgressReport = async (req, res) => {
     const contentX = 92;
     const contentW = pageWidth - 184;
 
+    const baseRows = [
+      ['Full Name', learnerName],
+      ['Career Interest / Title', enrollment.careerName],
+      ['Completion Status', statusLabel],
+      ['Completion Date', completionDate]
+    ];
+
+    const recordBoxY = 200;
+    const recordHeaderY = recordBoxY + 18;
+    const rowY = recordBoxY + 52;
+    const labelW = 150;
+    const valueX = contentX + 160;
+    const valueW = contentW - 160;
+    const rowGap = 12;
+
+    let currentY = rowY;
+    baseRows.forEach(([, value]) => {
+      doc.font('Helvetica').fontSize(10.5);
+      const measuredHeight = doc.heightOfString(String(value || '-'), { width: valueW });
+      currentY += Math.max(20, measuredHeight) + rowGap;
+    });
+
+    currentY += 15;
+
+    doc.font('Helvetica-Bold').fontSize(11);
+    currentY += doc.heightOfString('Completed Skills', { width: contentW }) + 10;
+
+    skillCategories.forEach(category => {
+      doc.font('Helvetica-Bold').fontSize(10);
+      currentY += doc.heightOfString(category.toUpperCase(), { width: contentW }) + 4;
+      
+      const skillsLine = (toolsMap[category] || []).join(', ');
+      doc.font('Helvetica').fontSize(10);
+      currentY += doc.heightOfString(skillsLine, { width: contentW }) + 12;
+    });
+
+    const boxHeight = Math.max(300, currentY - recordBoxY + 10);
+
     doc
-      .roundedRect(contentX - 14, 214, contentW + 28, 320, 10)
-      .lineWidth(0.8)
-      .strokeColor('#cbd5e1')
+      .roundedRect(contentX - 14, recordBoxY, contentW + 28, boxHeight, 10)
+      .lineWidth(0.6)
+      .strokeColor('#dbe2ea')
       .stroke();
 
     doc
       .font('Helvetica-Bold')
       .fontSize(11)
       .fillColor('#0f172a')
-      .text('Official Completion Record', 0, 232, { align: 'center', width: pageWidth });
+      .text('Official Completion Record', contentX, recordHeaderY, { width: contentW, align: 'left' });
 
     doc
       .font('Helvetica')
-      .fontSize(11)
-      .fillColor('#334155')
-      .text(`Date Issued: ${reportDate}`, contentX, 264, { width: contentW, align: 'right' });
+      .fontSize(10.5)
+      .fillColor('#475569')
+      .text(`Date Issued: ${reportDate}`, contentX, recordHeaderY, { width: contentW, align: 'right' });
 
-    const fieldRows = [
-      ['Full Name', learnerName],
-      ['Career Interest / Title', enrollment.careerName],
-      ['Selected Domain', selectedDomainLabel || snapshot.domainLabel],
-      ['Completed Skills', completedSkillsText],
-      ['Completion Status', 'Completed (100%)'],
-      ['Completion Date', completionDate]
-    ];
-
-    let rowY = 294;
-    const labelW = 180;
-    const valueX = contentX + 190;
-    const valueW = contentW - 190;
-    const rowGap = 12;
-    const minRowHeight = 24;
-
-    fieldRows.forEach(([label, value], index) => {
+    let drawY = rowY;
+    baseRows.forEach(([label, value]) => {
       doc
         .font('Helvetica-Bold')
         .fontSize(10.5)
         .fillColor('#1e293b')
-        .text(label, contentX, rowY, { width: labelW });
+        .text(label, contentX, drawY, { width: labelW });
 
       const valueText = String(value || '-');
-      doc.font('Helvetica').fontSize(10.5);
-      const measuredHeight = doc.heightOfString(valueText, { width: valueW });
-      const rowHeight = Math.max(minRowHeight, measuredHeight);
+      const valueColor = label === 'Completion Status' ? '#15803d' : '#0f172a';
+      doc.font('Helvetica').fontSize(10.5).fillColor(valueColor);
+      const ht = doc.heightOfString(valueText, { width: valueW });
+      const rh = Math.max(20, ht);
+
+      doc.text(valueText, valueX, drawY, { width: valueW });
 
       doc
+        .moveTo(contentX, drawY + rh + 6)
+        .lineTo(contentX + contentW, drawY + rh + 6)
+        .lineWidth(0.5)
+        .strokeColor('#e5e7eb')
+        .stroke();
+
+      drawY += rh + rowGap;
+    });
+
+    drawY += 15;
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor('#1e2a4a')
+      .text('Completed Skills', contentX, drawY, { width: contentW });
+    drawY += doc.heightOfString('Completed Skills', { width: contentW }) + 10;
+
+    skillCategories.forEach(category => {
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(10)
+        .fillColor('#334155')
+        .text(category.toUpperCase(), contentX, drawY, { width: contentW });
+      drawY += doc.heightOfString(category.toUpperCase(), { width: contentW }) + 4;
+      
+      const skillsLine = (toolsMap[category] || []).join(', ');
+      doc
         .font('Helvetica')
-        .fontSize(10.5)
+        .fontSize(10)
         .fillColor('#0f172a')
-        .text(valueText, valueX, rowY, { width: valueW });
-
-      if (index < fieldRows.length - 1) {
-        doc
-          .moveTo(contentX, rowY + rowHeight + 8)
-          .lineTo(contentX + contentW, rowY + rowHeight + 8)
-          .lineWidth(0.6)
-          .strokeColor('#e2e8f0')
-          .stroke();
-      }
-
-      rowY += rowHeight + rowGap;
+        .text(skillsLine, contentX, drawY, { width: contentW, lineGap: 2 });
+      drawY += doc.heightOfString(skillsLine, { width: contentW, lineGap: 2 }) + 12;
     });
 
     drawCertificateFooter(doc, verificationLink);

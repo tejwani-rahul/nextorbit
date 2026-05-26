@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Source+Sans+3:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 
@@ -106,4 +107,13 @@ html {
 
 .animate-pulse {
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Report typography helpers */
+.report-serif {
+  font-family: "Playfair Display", "Georgia", serif;
+}
+
+.report-sans {
+  font-family: "Source Sans 3", "Noto Sans", "Helvetica Neue", sans-serif;
 }

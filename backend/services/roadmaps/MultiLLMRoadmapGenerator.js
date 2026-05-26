@@ -91,6 +91,68 @@ function validateToolOutput(parsed, expectedTool, expectedCategory) {
 }
 
 // -------------------------------------------------------
+// TOOL NAME MATCHING
+// -------------------------------------------------------
+
+const TOOL_NAME_ALIASES = {
+  'pl pgsql': ['plpgsql', 'postgres procedural language', 'postgresql procedural language'],
+  't sql': ['tsql', 'transact sql', 'transact-sql', 'transactsql']
+};
+
+function normalizeToolForComparison(toolName) {
+  return String(toolName || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/\+/g, ' plus ')
+    .replace(/#/g, ' sharp ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function compactToolKey(normalizedName) {
+  return normalizedName.replace(/\s+/g, '');
+}
+
+const TOOL_ALIAS_LOOKUP = (() => {
+  const lookup = new Map();
+
+  Object.entries(TOOL_NAME_ALIASES).forEach(([canonical, aliases]) => {
+    const canonicalNormalized = normalizeToolForComparison(canonical);
+    if (!canonicalNormalized) return;
+
+    [canonical, ...aliases].forEach((variant) => {
+      const normalizedVariant = normalizeToolForComparison(variant);
+      if (!normalizedVariant) return;
+
+      lookup.set(normalizedVariant, canonicalNormalized);
+      lookup.set(compactToolKey(normalizedVariant), canonicalNormalized);
+    });
+  });
+
+  return lookup;
+})();
+
+function getToolMatchKeys(toolName) {
+  const normalized = normalizeToolForComparison(toolName);
+  if (!normalized) return [];
+
+  const compact = compactToolKey(normalized);
+  const canonical = TOOL_ALIAS_LOOKUP.get(normalized) || TOOL_ALIAS_LOOKUP.get(compact);
+
+  const keys = new Set([normalized, compact]);
+
+  if (canonical) {
+    keys.add(canonical);
+    keys.add(compactToolKey(canonical));
+  }
+
+  return [...keys];
+}
+
+// -------------------------------------------------------
 // MAIN CLASS
 // -------------------------------------------------------
 
@@ -165,22 +227,54 @@ class MultiLLMRoadmapGenerator {
     let blueprintStructure = await this.runArchitectPhase();
 
     // FILTER: Match architect output against user's actual tool selection
-    const allowedTools = new Set(
-      nonFundamentalTools.map(t => t.toLowerCase().trim())
+    const expectedToolByKey = new Map();
+    nonFundamentalTools.forEach((tool) => {
+      getToolMatchKeys(tool).forEach((key) => {
+        if (!expectedToolByKey.has(key)) {
+          expectedToolByKey.set(key, tool);
+        }
+      });
+    });
+
+    const selectedToolLookup = new Map(
+      [...Object.values(this.selectedTools).flat(), ...fundamentalsList].map((tool) => [
+        tool.toLowerCase().trim(),
+        tool
+      ])
     );
 
-    blueprintStructure = blueprintStructure.map(planItem => {
-      const normalizedPlanTool = planItem.tool.toLowerCase().trim();
+    const resolveExpectedToolName = (candidateTool) => {
+      const candidateKeys = getToolMatchKeys(candidateTool);
+      for (const key of candidateKeys) {
+        const matched = expectedToolByKey.get(key);
+        if (matched) return matched;
+      }
 
-      const matchedTool = [...allowedTools].find(userTool =>
-        normalizedPlanTool === userTool ||
-        normalizedPlanTool.includes(userTool) ||
-        userTool.includes(normalizedPlanTool)
-      );
+      // Last-resort fuzzy comparison (kept strict enough to avoid broad false positives)
+      const normalizedCandidate = normalizeToolForComparison(candidateTool);
+      const compactCandidate = compactToolKey(normalizedCandidate);
+
+      return nonFundamentalTools.find((expectedTool) => {
+        const normalizedExpected = normalizeToolForComparison(expectedTool);
+        const compactExpected = compactToolKey(normalizedExpected);
+
+        return (
+          normalizedCandidate === normalizedExpected ||
+          compactCandidate === compactExpected ||
+          normalizedCandidate.includes(normalizedExpected) ||
+          normalizedExpected.includes(normalizedCandidate) ||
+          compactCandidate.includes(compactExpected) ||
+          compactExpected.includes(compactCandidate)
+        );
+      });
+    };
+
+    blueprintStructure = blueprintStructure.map(planItem => {
+      const matchedTool = resolveExpectedToolName(planItem.tool);
 
       if (!matchedTool) {
         const isFundamental = fundamentalsList.some(
-          (fundamental) => fundamental.toLowerCase().trim() === normalizedPlanTool
+          (fundamental) => normalizeToolForComparison(fundamental) === normalizeToolForComparison(planItem.tool)
         );
         if (!isFundamental) {
           console.log(`\u{1F6AB} [Filter] Architect hallucinated: "${planItem.tool}"`);
@@ -189,10 +283,11 @@ class MultiLLMRoadmapGenerator {
       }
 
       // Normalize back to user's original casing
-      const originalTool = [
-        ...Object.values(this.selectedTools).flat(),
-        ...(this.fundamentals || [])
-      ].find(t => t.toLowerCase().trim() === matchedTool) || matchedTool;
+      const originalTool = selectedToolLookup.get(matchedTool.toLowerCase().trim()) || matchedTool;
+
+      if (normalizeToolForComparison(planItem.tool) !== normalizeToolForComparison(originalTool)) {
+        console.log(`\u{1F527} [Filter] Normalized architect tool "${planItem.tool}" -> "${originalTool}"`);
+      }
 
       planItem.tool = originalTool;
       return planItem;
@@ -200,9 +295,28 @@ class MultiLLMRoadmapGenerator {
 
     // Check for missing tools that the Architect didn't include
     const architectTools = new Set(blueprintStructure.map(p => p.tool.toLowerCase()));
-    const missingTools = nonFundamentalTools.filter(t =>
+    let missingTools = nonFundamentalTools.filter(t =>
       !architectTools.has(t.toLowerCase())
     );
+
+    // Root-cause guard: models sometimes omit near-duplicate tools (e.g., SQL dialect pairs).
+    // Run one targeted architect repair pass before hard-failing.
+    if (missingTools.length > 0) {
+      console.warn(`\u26A0\uFE0F [Architect] Initial plan missing ${missingTools.length} tools: ${missingTools.join(', ')}`);
+      this.onProgress({
+        phase: 'architect',
+        message: `Recovering plans for missing tools: ${missingTools.join(', ')}`
+      });
+
+      const repairedItems = await this.runArchitectRepairPhase(missingTools);
+      if (repairedItems.length > 0) {
+        blueprintStructure.push(...repairedItems);
+        console.log(`\u2705 [Architect-Repair] Recovered ${repairedItems.length} missing tool track(s)`);
+      }
+
+      const repairedArchitectTools = new Set(blueprintStructure.map(p => p.tool.toLowerCase()));
+      missingTools = nonFundamentalTools.filter(t => !repairedArchitectTools.has(t.toLowerCase()));
+    }
 
     if (missingTools.length > 0) {
       throw new RoadmapGenerationError(
@@ -419,6 +533,122 @@ IMPORTANT: The content below is just an illustrative example. You MUST generate 
         'Failed to design the curriculum structure. Both primary and fallback models were unavailable. Please try again.',
         { retryable: true, details: error.message }
       );
+    }
+  }
+
+  // -------------------------------------------------
+  // ARCHITECT REPAIR PHASE (MISSING TOOLS ONLY)
+  // -------------------------------------------------
+
+  findCategoryForTool(toolName) {
+    const targetKeys = new Set(getToolMatchKeys(toolName));
+
+    for (const [category, tools] of Object.entries(this.selectedTools)) {
+      if (category === 'Prerequisites') continue;
+
+      for (const tool of (tools || [])) {
+        const keys = getToolMatchKeys(tool);
+        if (keys.some((k) => targetKeys.has(k))) {
+          return category;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  async runArchitectRepairPhase(missingTools) {
+    if (!Array.isArray(missingTools) || missingTools.length === 0) return [];
+
+    const missingToolContext = missingTools
+      .map((tool) => `CATEGORY "${this.findCategoryForTool(tool) || 'General'}": ${tool}`)
+      .join('\n');
+
+    const prompt = `You are a meticulous Curriculum Architect designing a career roadmap for "${this.careerName}".
+
+Your previous output omitted some required tools. Generate plans ONLY for the missing tools below.
+
+MISSING TOOLS (must all appear, exact names):
+${missingToolContext}
+
+RULES:
+1. Return each "tool" EXACTLY as listed above.
+2. Include every missing tool exactly once.
+3. Do not include any tool outside the missing tools list.
+4. Each tool needs 6-10 specific module titles in logical learning order.
+5. Module titles must be specific and technical, not generic placeholders.
+
+OUTPUT FORMAT (strict JSON only):
+{
+  "plan": [
+    {
+      "category": "<Category Name>",
+      "tool": "<Exact Missing Tool Name>",
+      "proposedModules": [
+        "<Specific Module 1>",
+        "<Specific Module 2>"
+      ]
+    }
+  ]
+}`;
+
+    try {
+      const response = await callWithCascade('CAREER_ROADMAP_ARCHITECT', prompt, {
+        systemPrompt: `You are a strict JSON curriculum architect API. Repair coverage gaps for missing tools only. Output strict JSON only.`,
+        maxTokens: Math.min(3200, 1200 + (missingTools.length * 600)),
+        temperature: 0.1,
+        _label: 'Architect-Repair'
+      });
+
+      const parsed = parseJSONResponse(response);
+      if (!parsed.plan || !Array.isArray(parsed.plan)) {
+        console.warn('\u26A0\uFE0F [Architect-Repair] Missing or invalid plan array');
+        return [];
+      }
+
+      const missingByKey = new Map();
+      missingTools.forEach((tool) => {
+        getToolMatchKeys(tool).forEach((key) => {
+          if (!missingByKey.has(key)) {
+            missingByKey.set(key, tool);
+          }
+        });
+      });
+
+      const repaired = [];
+      const seen = new Set();
+
+      parsed.plan.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+
+        const matched = getToolMatchKeys(item.tool)
+          .map((key) => missingByKey.get(key))
+          .find(Boolean);
+
+        if (!matched || seen.has(matched)) return;
+
+        const proposedModules = Array.isArray(item.proposedModules)
+          ? item.proposedModules.map((m) => String(m || '').trim()).filter(Boolean)
+          : [];
+
+        if (proposedModules.length === 0) {
+          console.warn(`\u26A0\uFE0F [Architect-Repair] Skipping "${matched}" - no modules returned`);
+          return;
+        }
+
+        repaired.push({
+          category: this.findCategoryForTool(matched) || item.category || 'General',
+          tool: matched,
+          proposedModules
+        });
+
+        seen.add(matched);
+      });
+
+      return repaired;
+    } catch (error) {
+      console.warn(`\u26A0\uFE0F [Architect-Repair] Failed: ${error.message}`);
+      return [];
     }
   }
 

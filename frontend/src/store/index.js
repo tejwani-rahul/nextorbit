@@ -1,21 +1,20 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './slices/authSlice';
-import userMetadataReducer from './slices/userMetadataSlice';
-import skillsReducer from './slices/skillsSlice';
-import enrollmentReducer from './slices/enrollmentSlice';
-import progressReducer from './slices/progressSlice';
-import levelEnrollmentReducer from './slices/levelEnrollmentSlice';
-import learningReducer from './slices/learningSlice';
-import userProfileReducer from './slices/userProfileSlice';
+import userMetadataReducer from '../features/auth/store/userMetadataSlice';
+import skillsReducer from '../features/skill-learning/store/skillsSlice';
+import enrollmentReducer from '../features/skill-learning/store/enrollmentSlice';
+import progressReducer from '../features/skill-learning/store/progressSlice';
+import levelEnrollmentReducer from '../features/skill-learning/store/levelEnrollmentSlice';
+import learningReducer from '../features/skill-learning/store/learningSlice';
+import userProfileReducer from '../features/auth/store/userProfileSlice';
 import settingsReducer from './slices/settingsSlice';
-import chatReducer from './slices/chatSlice';
-import roadmapContentReducer from './slices/roadmapContentSlice';
-import careerRoadmapReducer from './slices/careerRoadmapSlice';
-import forumReducer from './slices/forumSlice';
-import communityReducer from './slices/communitySlice';
-import notificationReducer from './slices/notificationSlice';
-import communityActivityReducer from './slices/communityActivitySlice';
-import generationReducer from './slices/generationSlice';
+import chatReducer from '../features/career-counseling/store/chatSlice';
+import roadmapContentReducer from '../features/career-roadmap/store/roadmapContentSlice';
+import careerRoadmapReducer from '../features/career-roadmap/store/careerRoadmapSlice';
+import forumReducer from '../features/community-forum/store/forumSlice';
+import communityReducer from '../features/community-forum/store/communitySlice';
+import notificationReducer from '../features/community-forum/store/notificationSlice';
+import communityActivityReducer from '../features/community-forum/store/communityActivitySlice';
 
 export const store = configureStore({
   reducer: {
