@@ -6,7 +6,7 @@ import {
   fetchCareerRoadmaps,
   selectCareerRoadmaps,
   selectCareerRoadmapsLoading
-} from '../../store/slices/careerRoadmapSlice';
+} from '../../features/career-roadmap/store/careerRoadmapSlice';
 
 const ProgressCard = () => {
   const dispatch = useDispatch();
