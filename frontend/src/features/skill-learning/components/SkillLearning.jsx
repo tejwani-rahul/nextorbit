@@ -12,6 +12,7 @@ import {
   makeSelectSkillListByKey,
   startSkillGeneration,
   finishSkillGeneration,
+  failSkillGeneration,
   dismissSkillGeneration,
   selectSkillGeneration,
 } from '../store/skillsSlice';
@@ -73,6 +74,24 @@ const SkillLearning = () => {
     }
   }, [isGlobalSkillGenerating]);
 
+  useEffect(() => {
+    if (skillGeneration?.status !== 'failed' || !skillGeneration?.error) return;
+
+    // Sync Redux failed state into local component state so the error UI displays correctly
+    setAiError(skillGeneration.error.message || 'Skill generation failed. Please try again.');
+    if (skillGeneration.skillName) {
+      setSearchQuery(skillGeneration.skillName);
+    }
+    
+    // Clear Redux state so the navbar card is dismissed
+    dispatch(dismissSkillGeneration());
+  }, [
+    skillGeneration?.status,
+    skillGeneration?.error,
+    skillGeneration?.skillName,
+    dispatch,
+  ]);
+
   // Helper function to check if a skill is completed
   const isSkillCompleted = (skillId) => {
     return enrollments.some(
@@ -104,6 +123,11 @@ const SkillLearning = () => {
       message: 'Analyzing skill',
     }));
 
+    // Track whether this handler already dispatched a terminal generation action.
+    // The finally block uses this to avoid a redundant dismiss that would wipe
+    // a DONE or FAILED indicator from the navbar before the user sees it.
+    let generationHandled = false;
+
     try {
       const response = await apiClient.post('/skills/analyze', {
         skillName: query,
@@ -115,15 +139,15 @@ const SkillLearning = () => {
 
       const skillId = result?.skill?._id || result?.savedSkillId;
       if (skillId && (result.status === 'EXISTING' || result.status === 'GENERATED' || result.status === 'GENERATED_AND_SAVED')) {
+        generationHandled = true;
         if (isMountedRef.current) {
-          // User is still on the /skills page — navigate immediately.
-          navigate(`/skills/${skillId}`);
+          // User is still on the /skills page — navigate immediately and clear tracking.
           dispatch(dismissSkillGeneration());
+          navigate(`/skills/${skillId}`);
         } else {
-          // User navigated away — store the target and show DONE in navbar.
+          // User navigated away — store the target url and show DONE in navbar.
           dispatch(finishSkillGeneration({ targetUrl: `/skills/${skillId}` }));
         }
-        return; // dispatch inside the branch handles the generation state
       }
     } catch (err) {
       const message = err.response?.data?.message
@@ -131,13 +155,15 @@ const SkillLearning = () => {
         || err.message
         || 'Skill analysis failed. Please try again.';
       setAiError(message);
+      // Always dispatch failSkillGeneration so the navbar shows FAILED regardless
+      // of whether the user is still on this page or has navigated away.
+      generationHandled = true;
+      dispatch(failSkillGeneration({ message }));
     } finally {
       setAiLoading(false);
-      // Only dismiss if we haven't already dispatched finishSkillGeneration above.
-      // finishSkillGeneration/dismissSkillGeneration both set a terminal state;
-      // calling dismiss after finish is harmless but calling it when navigating
-      // away would wipe the DONE indicator before the user sees it.
-      if (isMountedRef.current) {
+      // Only dismiss if the try/catch block didn't already dispatch a terminal action.
+      // Calling dismiss after finish/fail would wipe the navbar indicator immediately.
+      if (!generationHandled) {
         dispatch(dismissSkillGeneration());
       }
     }
@@ -154,6 +180,8 @@ const SkillLearning = () => {
       message: 'Publishing roadmap',
     }));
 
+    let generationHandled = false;
+
     try {
       const response = await apiClient.post('/skills/create-generated', {
         skillData: aiResult.skill,
@@ -165,19 +193,22 @@ const SkillLearning = () => {
       const createdSkill = response.data?.data;
       if (createdSkill?._id) {
         dispatch(fetchSkills({ trending: true, forceRefresh: true }));
+        generationHandled = true;
         if (isMountedRef.current) {
-          navigate(`/skills/${createdSkill._id}`);
           dispatch(dismissSkillGeneration());
+          navigate(`/skills/${createdSkill._id}`);
         } else {
           dispatch(finishSkillGeneration({ targetUrl: `/skills/${createdSkill._id}` }));
         }
-        return;
       }
     } catch (err) {
-      setAiError(err.message || 'Failed to create generated skill');
+      const message = err.message || 'Failed to create generated skill';
+      setAiError(message);
+      generationHandled = true;
+      dispatch(failSkillGeneration({ message }));
     } finally {
       setCreatingSkill(false);
-      if (isMountedRef.current) {
+      if (!generationHandled) {
         dispatch(dismissSkillGeneration());
       }
     }
