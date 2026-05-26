@@ -237,13 +237,16 @@ const skillsSlice = createSlice({
   initialState,
   reducers: {
     startSkillGeneration: (state, action) => {
-      state.generation.isGenerating = true;
-      state.generation.status = 'generating';
-      state.generation.skillName = action.payload?.skillName || '';
-      state.generation.phase = action.payload?.phase || '';
-      state.generation.message = action.payload?.message || '';
-      state.generation.error = null;
-      state.generation.startedAt = Date.now();
+      // Full reset first so no stale fields (e.g. targetUrl from a previous run) bleed in
+      state.generation = {
+        ...emptyGenerationState,
+        isGenerating: true,
+        status: 'generating',
+        skillName: action.payload?.skillName || '',
+        phase: action.payload?.phase || '',
+        message: action.payload?.message || '',
+        startedAt: Date.now(),
+      };
     },
     updateSkillGeneration: (state, action) => {
       state.generation = {

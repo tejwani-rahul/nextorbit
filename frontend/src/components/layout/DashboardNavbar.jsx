@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, useCallback } from 'react';
 import {
   Gauge,
   GraduationCap,
@@ -12,14 +12,14 @@ import {
   X,
   TrendingUp,
   Map,
-  AlertTriangle,
-  CheckCircle2,
 } from 'lucide-react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { useSelector, useDispatch } from 'react-redux';
+import { NavLink } from 'react-router-dom';
 import MyUserMenu from '../dashboard/MyUserMenu';
-import { selectRoadmapGeneration, dismissRoadmapGeneration } from '../../features/career-roadmap/store/careerRoadmapSlice';
-import { selectSkillGeneration, dismissSkillGeneration } from '../../features/skill-learning/store/skillsSlice';
+import {
+  useGenerationTracking,
+  GenerationTrackerCard,
+  GenerationTrackerDot,
+} from './GenerationTracker';
 
 /** gray-900 tile + nested Cs same direction (both bulge left); node on outer bottom tip. */
 const NextOrbitLogo = ({ size = 'md', className = '' }) => {
@@ -131,122 +131,15 @@ const navItems = [
   { label: 'Settings', icon: Settings, to: '/settings' },
 ];
 
-const getGenerationPhaseLabel = (phase) => {
-  switch (phase) {
-    case 'architect':
-      return 'Phase 1: Architecture';
-    case 'builder':
-      return 'Phase 2: Curriculum';
-    case 'integration':
-      return 'Phase 3: Integration';
-    case 'complete':
-      return 'Status: Complete';
-    case 'starting':
-      return 'Status: Initializing';
-    default:
-      return 'Generating Roadmap';
-  }
-};
-
-const getGenerationProgressPercent = (progress) => {
-  if (!progress || progress.phase !== 'builder') return null;
-  if (!progress.total || progress.total <= 0) return null;
-  return Math.round((progress.current / progress.total) * 100);
-};
-
-const getSkillGenerationBadge = (phase) => {
-  switch (phase) {
-    case 'publishing':
-      return 'PUBLISH';
-    case 'analyzing':
-      return 'ANALYZE';
-    default:
-      return 'AI';
-  }
-};
 
 const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileActions = null }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const dispatch = useDispatch();
-  const roadmapGeneration = useSelector(selectRoadmapGeneration);
-  const skillGeneration = useSelector(selectSkillGeneration);
-
-  // Determine if user is currently on the generation page
-  const isOnRoadmapGenerationPage = location.pathname === '/career-roadmap/create';
-  const isOnSkillGenerationPage = location.pathname === '/skills';
-
-  // Roadmap generation visibility:
-  // - Active generation: ALWAYS show in navbar (user can see progress and navigate away)
-  // - Terminal states (completed/failed): show ONLY when user is NOT on the generation page
-  const roadmapGenStatus = roadmapGeneration?.status || 'idle';
-  const isRoadmapActive = roadmapGenStatus !== 'idle';
-  const isRoadmapGenerating = roadmapGenStatus === 'generating';
-  const isRoadmapCompleted = roadmapGenStatus === 'completed';
-  const isRoadmapFailed = roadmapGenStatus === 'failed';
-  const showRoadmapInNavbar = isRoadmapGenerating || ((isRoadmapCompleted || isRoadmapFailed) && !isOnRoadmapGenerationPage);
-
-  // Skill generation visibility: same logic as roadmap
-  const skillGenStatus = skillGeneration?.status || 'idle';
-  const isSkillActive = skillGenStatus !== 'idle';
-  const isSkillGenerating = skillGenStatus === 'generating';
-  const isSkillCompleted = skillGenStatus === 'completed';
-  const isSkillFailed = skillGenStatus === 'failed';
-  const showSkillInNavbar = isSkillGenerating || ((isSkillCompleted || isSkillFailed) && !isOnSkillGenerationPage);
-
-  const progressPercent = (isRoadmapGenerating && roadmapGeneration?.progress)
-    ? getGenerationProgressPercent(roadmapGeneration.progress)
-    : null;
-  const phaseLabel = (isRoadmapGenerating && roadmapGeneration?.progress)
-    ? getGenerationPhaseLabel(roadmapGeneration.progress?.phase)
-    : '';
-  const progressLabel = (isRoadmapGenerating && roadmapGeneration?.progress)
-    ? (roadmapGeneration.progress?.tool || roadmapGeneration.progress?.message || phaseLabel)
-    : '';
-  const careerLabel = isRoadmapActive
-    ? (roadmapGeneration.careerName || 'Career Roadmap')
-    : '';
-
-  const skillLabel = isSkillActive
-    ? (skillGeneration.skillName || 'Skill Learning')
-    : '';
-  const skillProgressLabel = isSkillGenerating
-    ? (skillGeneration.message || skillGeneration.phase || 'Generating skill path...')
-    : '';
-  const skillBadge = isSkillGenerating
-    ? getSkillGenerationBadge(skillGeneration.phase)
-    : '';
-
-  // Compute where clicking the navbar card navigates the user.
-  // - Generating: takes them to the generation page so they can see live progress
-  // - Completed (user was away): takes them directly to the result
-  // - Failed: takes them back to the generation page to see the error
-  const roadmapNavTarget = isRoadmapGenerating || isRoadmapFailed
-    ? '/career-roadmap/create'
-    : (roadmapGeneration?.enrollmentId
-        ? `/career-roadmap/${roadmapGeneration.enrollmentId}`
-        : '/career-roadmap/create');
-
-  const skillNavTarget = isSkillGenerating || isSkillFailed
-    ? '/skills'
-    : (skillGeneration?.targetUrl || '/skills');
+  const closeMobile = useCallback(() => setIsMobileOpen(false), []);
+  const { roadmap, skill, hasAny } = useGenerationTracking(closeMobile);
 
   const toggleCollapse = () => setIsCollapsed(!isCollapsed);
   const toggleMobile = () => setIsMobileOpen(!isMobileOpen);
-  const handleTrackingNavigate = (path) => {
-    navigate(path);
-    setIsMobileOpen(false);
-  };
-  const handleDismissRoadmap = (e) => {
-    e.stopPropagation();
-    dispatch(dismissRoadmapGeneration());
-  };
-  const handleDismissSkill = (e) => {
-    e.stopPropagation();
-    dispatch(dismissSkillGeneration());
-  };
 
   return (
     <>
@@ -285,107 +178,14 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
           </div>
         </div>
 
-        {(showRoadmapInNavbar || showSkillInNavbar) && (
+        {/* Mobile generation trackers */}
+        {hasAny && (
           <div className="mt-2 space-y-2">
-            {showRoadmapInNavbar && (
-              <button
-                type="button"
-                onClick={() => handleTrackingNavigate(roadmapNavTarget)}
-                className={`w-full rounded-xl border px-3 py-2 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 ${
-                  isRoadmapFailed
-                    ? 'border-red-200 bg-red-50/90 hover:bg-red-50 focus-visible:ring-red-300'
-                    : isRoadmapCompleted
-                      ? 'border-emerald-200 bg-emerald-50/90 hover:bg-emerald-50 focus-visible:ring-emerald-300'
-                      : 'border-indigo-100 bg-white/90 hover:bg-white focus-visible:ring-indigo-300'
-                }`}
-                aria-label="View roadmap generation"
-              >
-                <div className={`flex items-center justify-between text-[10px] font-medium mb-1.5 ${
-                  isRoadmapFailed ? 'text-red-900' : isRoadmapCompleted ? 'text-emerald-900' : 'text-indigo-900'
-                }`}>
-                  <span className="truncate">{careerLabel}</span>
-                  {isRoadmapFailed ? (
-                    <span className="flex items-center gap-1 bg-red-100 text-red-700 px-1.5 rounded font-bold">
-                      <AlertTriangle className="w-3 h-3" /> FAILED
-                    </span>
-                  ) : isRoadmapCompleted ? (
-                    <span className="flex items-center gap-1 bg-emerald-100 text-emerald-700 px-1.5 rounded font-bold">
-                      <CheckCircle2 className="w-3 h-3" /> DONE
-                    </span>
-                  ) : (
-                    <span className="tabular-nums font-bold bg-indigo-100 text-indigo-700 px-1.5 rounded">
-                      {progressPercent != null ? `${progressPercent}%` : '...'}
-                    </span>
-                  )}
-                </div>
-                {isRoadmapGenerating && (
-                  <div className="h-1 w-full rounded-full bg-indigo-100 overflow-hidden">
-                    {progressPercent != null ? (
-                      <div
-                        className="h-full bg-indigo-600 transition-all duration-500"
-                        style={{ width: `${progressPercent}%` }}
-                      />
-                    ) : (
-                      <div className="h-full w-1/3 bg-indigo-500 rounded-full animate-[slide-right_1.5s_ease-in-out_infinite_alternate]" />
-                    )}
-                  </div>
-                )}
-                {isRoadmapFailed && (
-                  <div className="h-1 w-full rounded-full bg-red-200" />
-                )}
-                {isRoadmapCompleted && (
-                  <div className="h-1 w-full rounded-full bg-emerald-400" />
-                )}
-              </button>
+            {roadmap.show && (
+              <GenerationTrackerCard tracker={roadmap} colorScheme="indigo" variant="mobile" />
             )}
-            {showSkillInNavbar && (
-              <button
-                type="button"
-                onClick={() => handleTrackingNavigate(skillNavTarget)}
-                className={`w-full rounded-xl border px-3 py-2 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 ${
-                  isSkillFailed
-                    ? 'border-red-200 bg-red-50/90 hover:bg-red-50 focus-visible:ring-red-300'
-                    : isSkillCompleted
-                      ? 'border-emerald-200 bg-emerald-50/90 hover:bg-emerald-50 focus-visible:ring-emerald-300'
-                      : 'border-emerald-100 bg-white/90 hover:bg-white focus-visible:ring-emerald-300'
-                }`}
-                aria-label="View skill generation"
-              >
-                <div className={`flex items-center justify-between text-[10px] font-medium mb-1.5 ${
-                  isSkillFailed ? 'text-red-900' : isSkillCompleted ? 'text-emerald-900' : 'text-emerald-900'
-                }`}>
-                  <span className="truncate">{skillLabel}</span>
-                  {isSkillFailed ? (
-                    <span className="flex items-center gap-1 bg-red-100 text-red-700 px-1.5 rounded font-bold">
-                      <AlertTriangle className="w-3 h-3" /> FAILED
-                    </span>
-                  ) : isSkillCompleted ? (
-                    <span className="flex items-center gap-1 bg-emerald-100 text-emerald-700 px-1.5 rounded font-bold">
-                      <CheckCircle2 className="w-3 h-3" /> DONE
-                    </span>
-                  ) : (
-                    <span className="tabular-nums font-bold bg-emerald-100 text-emerald-700 px-1.5 rounded">
-                      {skillBadge}
-                    </span>
-                  )}
-                </div>
-                {isSkillGenerating && (
-                  <>
-                    <div className="h-1 w-full rounded-full bg-emerald-100 overflow-hidden">
-                      <div className="h-full w-1/3 bg-emerald-500 rounded-full animate-[slide-right_1.5s_ease-in-out_infinite_alternate]" />
-                    </div>
-                    <div className="mt-1 text-[10px] text-emerald-700 truncate">
-                      {skillProgressLabel}
-                    </div>
-                  </>
-                )}
-                {isSkillFailed && (
-                  <div className="h-1 w-full rounded-full bg-red-200" />
-                )}
-                {isSkillCompleted && (
-                  <div className="h-1 w-full rounded-full bg-emerald-400" />
-                )}
-              </button>
+            {skill.show && (
+              <GenerationTrackerCard tracker={skill} colorScheme="emerald" variant="mobile" />
             )}
           </div>
         )}
@@ -491,214 +291,54 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
           ))}
         </nav>
 
-        {(showRoadmapInNavbar || showSkillInNavbar) && (
+        {/* Generation Trackers — sidebar section */}
+        {hasAny && (
           <div className={`px-6 pb-2 ${isCollapsed ? 'lg:px-2' : ''}`}>
             {isCollapsed ? (
+              /* Collapsed sidebar: icon dots only */
               <div className="flex flex-col items-center gap-2">
-                {showRoadmapInNavbar && (
-                  <button
-                    type="button"
-                    onClick={() => handleTrackingNavigate(roadmapNavTarget)}
-                    className={`flex items-center justify-center p-2 rounded-2xl border ${
-                      isRoadmapFailed
-                        ? 'bg-red-50 border-red-200'
-                        : isRoadmapCompleted
-                          ? 'bg-emerald-50 border-emerald-200'
-                          : 'bg-indigo-50 border-indigo-100'
-                    }`}
-                    aria-label={isRoadmapFailed ? 'Roadmap generation failed' : isRoadmapCompleted ? 'Roadmap generation complete' : 'Roadmap generation in progress'}
-                  >
-                    {isRoadmapFailed ? (
-                      <AlertTriangle className="h-3.5 w-3.5 text-red-600 flex-shrink-0" />
-                    ) : isRoadmapCompleted ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
-                    ) : (
-                      <span className="h-2 w-2 rounded-full bg-indigo-600 flex-shrink-0 animate-pulse" />
-                    )}
-                  </button>
+                {roadmap.show && (
+                  <GenerationTrackerDot
+                    tracker={roadmap}
+                    colorScheme="indigo"
+                    ariaLabel={
+                      roadmap.isFailed
+                        ? 'Roadmap generation failed'
+                        : roadmap.isCompleted
+                        ? 'Roadmap ready'
+                        : 'Roadmap generation in progress'
+                    }
+                  />
                 )}
-                {showSkillInNavbar && (
-                  <button
-                    type="button"
-                    onClick={() => handleTrackingNavigate(skillNavTarget)}
-                    className={`flex items-center justify-center p-2 rounded-2xl border ${
-                      isSkillFailed
-                        ? 'bg-red-50 border-red-200'
-                        : isSkillCompleted
-                          ? 'bg-emerald-50 border-emerald-200'
-                          : 'bg-emerald-50 border-emerald-100'
-                    }`}
-                    aria-label={isSkillFailed ? 'Skill generation failed' : isSkillCompleted ? 'Skill generation complete' : 'Skill generation in progress'}
-                  >
-                    {isSkillFailed ? (
-                      <AlertTriangle className="h-3.5 w-3.5 text-red-600 flex-shrink-0" />
-                    ) : isSkillCompleted ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
-                    ) : (
-                      <span className="h-2 w-2 rounded-full bg-emerald-600 flex-shrink-0 animate-pulse" />
-                    )}
-                  </button>
+                {skill.show && (
+                  <GenerationTrackerDot
+                    tracker={skill}
+                    colorScheme="emerald"
+                    ariaLabel={
+                      skill.isFailed
+                        ? 'Skill generation failed'
+                        : skill.isCompleted
+                        ? 'Skill ready'
+                        : 'Skill generation in progress'
+                    }
+                  />
                 )}
               </div>
             ) : (
+              /* Expanded sidebar: full cards */
               <div className="space-y-2">
-                {showRoadmapInNavbar && (
-                  <button
-                    type="button"
-                    onClick={() => handleTrackingNavigate(roadmapNavTarget)}
-                    className={`w-full rounded-2xl border px-3 py-2.5 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 ${
-                      isRoadmapFailed
-                        ? 'border-red-200 bg-red-50/50 hover:bg-red-50 focus-visible:ring-red-300'
-                        : isRoadmapCompleted
-                          ? 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 focus-visible:ring-emerald-300'
-                          : 'border-indigo-100 bg-indigo-50/50 hover:bg-indigo-50 focus-visible:ring-indigo-300'
-                    }`}
-                    aria-label="View roadmap generation"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className={`text-xs font-semibold truncate ${
-                        isRoadmapFailed ? 'text-red-900' : isRoadmapCompleted ? 'text-emerald-900' : 'text-indigo-900'
-                      }`}>
-                        {careerLabel}
-                      </span>
-                      {isRoadmapFailed ? (
-                        <span className="text-[10px] font-bold text-red-700 bg-red-100/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 flex-shrink-0">
-                          <AlertTriangle className="w-3 h-3" /> FAILED
-                        </span>
-                      ) : isRoadmapCompleted ? (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 flex-shrink-0">
-                          <CheckCircle2 className="w-3 h-3" /> DONE
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-indigo-700 tabular-nums bg-indigo-100/50 px-1.5 py-0.5 rounded-md flex-shrink-0">
-                          {progressPercent != null ? `${progressPercent}%` : '...'}
-                        </span>
-                      )}
-                    </div>
-
-                    {isRoadmapGenerating && (
-                      <div className="h-1.5 w-full rounded-full bg-indigo-200/50 overflow-hidden mb-1.5">
-                        {progressPercent != null ? (
-                          <div
-                            className="h-full bg-indigo-600 rounded-full transition-all duration-500"
-                            style={{ width: `${progressPercent}%` }}
-                          />
-                        ) : (
-                          <div className="h-full w-1/3 bg-indigo-500 rounded-full animate-[slide-right_1.5s_ease-in-out_infinite_alternate]" />
-                        )}
-                      </div>
-                    )}
-                    {isRoadmapFailed && (
-                      <div className="h-1.5 w-full rounded-full bg-red-200 mb-1.5" />
-                    )}
-                    {isRoadmapCompleted && (
-                      <div className="h-1.5 w-full rounded-full bg-emerald-400 mb-1.5" />
-                    )}
-
-                    <div className={`text-[10px] font-medium truncate flex items-center justify-between ${
-                      isRoadmapFailed ? 'text-red-600/80' : isRoadmapCompleted ? 'text-emerald-600/80' : 'text-indigo-600/80'
-                    }`}>
-                      <span>
-                        {isRoadmapFailed
-                          ? 'Click to view error details'
-                          : isRoadmapCompleted
-                            ? 'Click to view your roadmap'
-                            : (progressLabel || phaseLabel || 'Generating roadmap...')
-                        }
-                      </span>
-                      {(isRoadmapFailed || isRoadmapCompleted) && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={handleDismissRoadmap}
-                          onKeyDown={(e) => e.key === 'Enter' && handleDismissRoadmap(e)}
-                          className="ml-1 text-[10px] underline opacity-60 hover:opacity-100 cursor-pointer flex-shrink-0"
-                        >
-                          dismiss
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                {roadmap.show && (
+                  <GenerationTrackerCard tracker={roadmap} colorScheme="indigo" variant="sidebar" />
                 )}
-                {showSkillInNavbar && (
-                  <button
-                    type="button"
-                    onClick={() => handleTrackingNavigate(skillNavTarget)}
-                    className={`w-full rounded-2xl border px-3 py-2.5 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 ${
-                      isSkillFailed
-                        ? 'border-red-200 bg-red-50/50 hover:bg-red-50 focus-visible:ring-red-300'
-                        : isSkillCompleted
-                          ? 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 focus-visible:ring-emerald-300'
-                          : 'border-emerald-100 bg-emerald-50/50 hover:bg-emerald-50 focus-visible:ring-emerald-300'
-                    }`}
-                    aria-label="View skill generation"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className={`text-xs font-semibold truncate ${
-                        isSkillFailed ? 'text-red-900' : isSkillCompleted ? 'text-emerald-900' : 'text-emerald-900'
-                      }`}>
-                        {skillLabel}
-                      </span>
-                      {isSkillFailed ? (
-                        <span className="text-[10px] font-bold text-red-700 bg-red-100/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 flex-shrink-0">
-                          <AlertTriangle className="w-3 h-3" /> FAILED
-                        </span>
-                      ) : isSkillCompleted ? (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 flex-shrink-0">
-                          <CheckCircle2 className="w-3 h-3" /> DONE
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-emerald-700 tabular-nums bg-emerald-100/60 px-1.5 py-0.5 rounded-md flex-shrink-0">
-                          {skillBadge}
-                        </span>
-                      )}
-                    </div>
-
-                    {isSkillGenerating && (
-                      <>
-                        <div className="h-1.5 w-full rounded-full bg-emerald-200/50 overflow-hidden mb-1.5">
-                          <div className="h-full w-1/3 bg-emerald-500 rounded-full animate-[slide-right_1.5s_ease-in-out_infinite_alternate]" />
-                        </div>
-                        <div className="text-[10px] font-medium text-emerald-700/80 truncate">
-                          {skillProgressLabel}
-                        </div>
-                      </>
-                    )}
-                    {isSkillFailed && (
-                      <div className="h-1.5 w-full rounded-full bg-red-200 mb-1.5" />
-                    )}
-                    {isSkillCompleted && (
-                      <div className="h-1.5 w-full rounded-full bg-emerald-400 mb-1.5" />
-                    )}
-
-                    <div className={`text-[10px] font-medium truncate flex items-center justify-between ${
-                      isSkillFailed ? 'text-red-600/80' : isSkillCompleted ? 'text-emerald-600/80' : 'text-emerald-700/80'
-                    }`}>
-                      {(isSkillFailed || isSkillCompleted) && (
-                        <>
-                          <span>
-                            {isSkillFailed ? 'Click to view error details' : 'Click to view your result'}
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={handleDismissSkill}
-                            onKeyDown={(e) => e.key === 'Enter' && handleDismissSkill(e)}
-                            className="ml-1 text-[10px] underline opacity-60 hover:opacity-100 cursor-pointer flex-shrink-0"
-                          >
-                            dismiss
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </button>
+                {skill.show && (
+                  <GenerationTrackerCard tracker={skill} colorScheme="emerald" variant="sidebar" />
                 )}
               </div>
             )}
           </div>
         )}
 
-        {/* User Profile - Custom Menu */}
+        {/* User Profile */}
         <div className={`mt-auto px-6 pt-2 pb-2 border-t border-slate-200 ${isCollapsed ? 'lg:px-2' : ''}`}>
           <MyUserMenu isCollapsed={isCollapsed} />
         </div>
@@ -714,3 +354,4 @@ const DashboardNavbar = ({ mobileTitle, mobileCenterContent = null, mobileAction
 };
 
 export default DashboardNavbar;
+

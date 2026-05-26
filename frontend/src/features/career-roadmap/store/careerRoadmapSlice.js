@@ -86,12 +86,15 @@ const careerRoadmapSlice = createSlice({
             state.generation = { ...emptyGenerationState };
         },
         startRoadmapGeneration: (state, action) => {
-            state.generation.isGenerating = true;
-            state.generation.status = 'generating';
-            state.generation.careerName = action.payload?.careerName || '';
-            state.generation.progress = action.payload?.progress || null;
-            state.generation.error = null;
-            state.generation.startedAt = Date.now();
+            // Full reset first so no stale fields (e.g. enrollmentId from a previous run) bleed in
+            state.generation = {
+                ...emptyGenerationState,
+                isGenerating: true,
+                status: 'generating',
+                careerName: action.payload?.careerName || '',
+                progress: action.payload?.progress || null,
+                startedAt: Date.now(),
+            };
         },
         updateRoadmapGenerationProgress: (state, action) => {
             state.generation.progress = action.payload;
