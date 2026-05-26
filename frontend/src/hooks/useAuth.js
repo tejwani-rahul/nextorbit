@@ -13,7 +13,7 @@ import {
   selectDataLoaded,
 } from "../store/slices/authSlice";
 
-import { fetchEnrollments } from "../store/slices/learningSlice";
+import { fetchEnrollments } from "../features/skill-learning/store/learningSlice";
 import { setClerkTokenGetter } from "../api/axios";
 
 const authBootstrapInFlightByClerkId = new Map();

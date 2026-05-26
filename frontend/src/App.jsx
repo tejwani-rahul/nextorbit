@@ -1,46 +1,46 @@
 import { Route, Routes } from 'react-router-dom';
-import { ProtectedRoute, PublicOnlyRoute } from './components/auth/ProtectedRoute';
-import AuthInitializer from './components/auth/AuthInitializer';
+import { ProtectedRoute, PublicOnlyRoute } from './features/auth/components/ProtectedRoute';
+import AuthInitializer from './features/auth/components/AuthInitializer';
 import { lazy, Suspense } from 'react';
 
 // Public Pages
-import LandingPage from './landingpage/LandingPage';
-import SignInPage from './pages/SignInPage';
-import SignUpPage from './pages/SignUpPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import SSOCallbackPage from './pages/SSOCallbackPage';
+import LandingPage from './pages/LandingPage';
+import SignInPage from './features/auth/pages/SignInPage';
+import SignUpPage from './features/auth/pages/SignUpPage';
+import ForgotPasswordPage from './features/auth/pages/ForgotPasswordPage';
+import SSOCallbackPage from './features/auth/pages/SSOCallbackPage';
 
 // Protected Pages
-import Dashboard from './components/dashboard/Dashboard';
-import CareerCounseling from './components/career/CareerCounseling';
-import CourseDetail from './components/skills/CourseDetail';
-import SkillProgress from './components/progress/SkillProgress';
+import Dashboard from './pages/DashboardPage';
+import CareerCounseling from './features/career-counseling/components/CareerCounseling';
+import CourseDetail from './features/skill-learning/components/CourseDetail';
+import SkillProgress from './features/skill-learning/components/SkillProgress';
 
 // Lazy Loaded Skeletons
-import { SkillLearningSkeleton } from './components/skills/SkillLearning';
-import { CourseOverviewSkeleton } from './components/skills/CourseOverview';
-import { LevelLearningSkeleton } from './components/skills/LevelLearning';
-import { TopicQuizPageSkeleton } from './components/skills/TopicQuizPage';
+import { SkillLearningSkeleton } from './features/skill-learning/components/SkillLearning';
+import { CourseOverviewSkeleton } from './features/skill-learning/components/CourseOverview';
+import { LevelLearningSkeleton } from './features/skill-learning/components/LevelLearning';
+import { TopicQuizPageSkeleton } from './features/skill-learning/components/TopicQuizPage';
 
 // Lazy Loaded Pages
-const SkillLearning = lazy(() => import('./components/skills/SkillLearning'));
-const CourseOverview = lazy(() => import('./components/skills/CourseOverview'));
-const LevelLearning = lazy(() => import('./components/skills/LevelLearning'));
-const TopicQuizPage = lazy(() => import('./components/skills/TopicQuizPage'));
-import Settings from './components/settings/Settings';
-import CertificatesPage from './components/certificates/CertificatesPage';
-import PublicCertificateView from './components/certificates/PublicCertificateView';
-import PublicRoadmapReportView from './components/career/PublicRoadmapReportView';
+const SkillLearning = lazy(() => import('./features/skill-learning/components/SkillLearning'));
+const CourseOverview = lazy(() => import('./features/skill-learning/components/CourseOverview'));
+const LevelLearning = lazy(() => import('./features/skill-learning/components/LevelLearning'));
+const TopicQuizPage = lazy(() => import('./features/skill-learning/components/TopicQuizPage'));
+import Settings from './features/settings/components/Settings';
+import CertificatesPage from './features/certificates/components/CertificatesPage';
+import PublicCertificateView from './features/certificates/components/PublicCertificateView';
+import PublicRoadmapReportView from './features/career-roadmap/components/PublicRoadmapReportView';
 
-import CareerRoadmapBuilder from './components/career/CareerRoadmapBuilder';
-import CareerRoadmapsList from './components/career/CareerRoadmapsList';
+import CareerRoadmapBuilder from './features/career-roadmap/components/CareerRoadmapBuilder';
+import CareerRoadmapsList from './features/career-roadmap/components/CareerRoadmapsList';
 
-import HomeFeed from './pages/forum/HomeFeed';
-import PostDetailPage from './pages/forum/PostDetailPage';
-import UserProfilePage from './pages/forum/UserProfilePage';
-import SearchPage from './pages/forum/SearchPage';
-import CommunityPage from './pages/forum/CommunityPage';
-import NotificationCenter from './pages/NotificationCenter';
+import HomeFeed from './features/community-forum/pages/HomeFeed';
+import PostDetailPage from './features/community-forum/pages/PostDetailPage';
+import UserProfilePage from './features/community-forum/pages/UserProfilePage';
+import SearchPage from './features/community-forum/pages/SearchPage';
+import CommunityPage from './features/community-forum/pages/CommunityPage';
+import NotificationCenter from './features/community-forum/pages/NotificationCenter';
 
 // Error Pages
 import NotFoundPage from './pages/NotFoundPage';

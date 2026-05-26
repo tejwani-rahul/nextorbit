@@ -6,7 +6,7 @@ import {
   fetchCareerRoadmaps,
   selectCareerRoadmaps,
   selectCareerRoadmapsLoading
-} from '../../store/slices/careerRoadmapSlice';
+} from '../../features/career-roadmap/store/careerRoadmapSlice';
 
 const ProgressCard = () => {
   const dispatch = useDispatch();
@@ -114,12 +114,14 @@ const ProgressCard = () => {
         </p>
       </div>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <button
-          onClick={() => navigate('/career-roadmap')}
-          className="px-4 py-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 transition w-fit"
-        >
-          Resume learning
-        </button>
+        {progressData.progress < 100 && (
+          <button
+            onClick={() => navigate('/career-roadmap')}
+            className="px-4 py-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 transition w-fit"
+          >
+            Resume learning
+          </button>
+        )}
         {roadmaps.length > 1 && (
           <button
             onClick={() => navigate('/career-roadmap')}
